@@ -7,6 +7,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 ### Added
 
 - ChatGPT subscriptions: `ach-cli subscription login chatgpt` stores your own ChatGPT login (Plus, Pro, Business…) in ACH with a one-time code; `status` and `logout` show and remove it. A model whose LiteLLM provider is `chatgpt` then runs on the caller's own subscription, whatever the client (any tool, a script, curl) and whatever ACH credential it sends: your sign-in, `ach-cli token`, or an `ek-` key you own. A client that sends its own ChatGPT login keeps it, and ACH passes it on. ACH renews the stored login; a caller with neither gets `403 chatgpt_login_required`. The LiteLLM deployment needs no `api_key`. The forwarder must reach `https://auth.openai.com`. This uses the login of OpenAI's Codex CLI, which OpenAI does not document for other clients and can change without notice.
+- `ach-cli launch codex` keeps Codex's own ChatGPT login and sends its model traffic through ACH, as `launch claude` does for Claude: a local port adds your ACH sign-in (or `--key`) to every request, and Codex's built-in OpenAI provider points at it for that run only (`-c openai_base_url`, `-c model_provider="openai"`; nothing written to your config). Models whose provider is `chatgpt` then run on your subscription through ACH. `launch codex --models` starts Codex on the ACH provider as before, without the local port.
 
 ### Changed
 

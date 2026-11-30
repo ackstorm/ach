@@ -85,7 +85,10 @@ func (l *launchCred) forget() {
 // Only the tool may use it: the base URL holds a random path prefix, the
 // Host must be the listener's (no DNS rebinding from a browser), and only
 // /v1/ is forwarded, so the user's credential never reaches /platform/*.
-func startLaunchProxy(src *launchCred, upstream string) (string, func(), error) {
+//
+// writeErr answers a request the proxy itself cannot serve, in the error
+// shape the tool shows to the user.
+func startLaunchProxy(src *launchCred, upstream string, writeErr errorWriter) (string, func(), error) {
 	target, err := url.Parse(upstream)
 	if err != nil {
 		return "", nil, err
@@ -113,7 +116,7 @@ func startLaunchProxy(src *launchCred, upstream string) (string, func(), error) 
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			if !errors.Is(err, context.Canceled) {
-				writeAnthropicError(w, http.StatusBadGateway, "api_error", "ACH unreachable: "+err.Error())
+				writeErr(w, http.StatusBadGateway, "api_error", "ACH unreachable: "+err.Error())
 			}
 		},
 	}
@@ -126,7 +129,7 @@ func startLaunchProxy(src *launchCred, upstream string) (string, func(), error) 
 			}
 			c, err := src.get(r.Context())
 			if err != nil {
-				writeAnthropicError(w, http.StatusUnauthorized, "authentication_error",
+				writeErr(w, http.StatusUnauthorized, "authentication_error",
 					"ACH: "+err.Error()+" (in another terminal)")
 				return
 			}
@@ -158,11 +161,21 @@ func isACHCredential(vs []string, bearer string) bool {
 	return false
 }
 
-// writeAnthropicError answers in the Anthropic error shape, which the tool
-// shows to the user: the proxy cannot write to a terminal the tool is
-// drawing on.
+// errorWriter answers with an HTTP status, an error type and a message.
+type errorWriter func(w http.ResponseWriter, status int, typ, msg string)
+
+// writeAnthropicError and writeOpenAIError answer in the error shape the
+// tool shows to the user (claude, codex): the proxy cannot write to a
+// terminal the tool is drawing on.
 func writeAnthropicError(w http.ResponseWriter, status int, typ, msg string) {
 	body, _ := json.Marshal(map[string]any{"type": "error", "error": map[string]string{"type": typ, "message": msg}})
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write(body)
+}
+
+func writeOpenAIError(w http.ResponseWriter, status int, typ, msg string) {
+	body, _ := json.Marshal(map[string]any{"error": map[string]string{"type": typ, "message": msg}})
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_, _ = w.Write(body)

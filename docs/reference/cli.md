@@ -936,8 +936,12 @@ claude keeps its own Claude login and sends its model traffic through ACH:
 launch serves the profile's URL on a local port for as long as claude runs,
 adding your ACH sign-in (or --key) to every request. ANTHROPIC_BASE_URL and
 ANTHROPIC_CUSTOM_HEADERS in your shell are ignored; a Claude settings file
-that sets ANTHROPIC_BASE_URL stops the launch. --models is refused for
-claude.
+that sets ANTHROPIC_BASE_URL stops the launch. codex does the same with its
+own ChatGPT login: launch points its OpenAI provider at that local port
+(-c openai_base_url, -c model_provider="openai"), so ACH passes your ChatGPT
+login on to models whose provider is chatgpt. --models is refused for
+claude; codex --models starts codex on the ACH provider hydrate wrote
+(your ACH sign-in, and the ChatGPT login stored in ACH), without the port.
 
 Tools: agy, claude, codex, opencode, pi
 

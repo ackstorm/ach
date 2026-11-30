@@ -206,7 +206,8 @@ ach-cli environment uninstall <environment>                # remove what hydrate
                 note="Hydrate and start the tool in one step (agy, claude, codex, opencode or pi)."
                 code={`ach-cli launch claude --environment <environment>
 ach-cli launch opencode --update-environments   # update this folder's Environments first
-ach-cli launch claude      # any folder: your Claude login, model traffic through ACH`}
+ach-cli launch claude      # any folder: your Claude login, model traffic through ACH
+ach-cli launch codex       # the same with Codex's own ChatGPT login`}
               />
               <p className="font-sans text-sm leading-relaxed text-text-secondary">
                 Hydrated MCP servers sign in from inside each tool; see{' '}
