@@ -8,7 +8,9 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 
+	"github.com/ackstorm/ach/internal/chatgpt"
 	"github.com/ackstorm/ach/internal/chatgptlogin"
 	"github.com/ackstorm/ach/internal/forwarder/metrics"
 	"github.com/ackstorm/ach/internal/litellm"
@@ -32,15 +34,22 @@ func chatgptCredFromCtx(ctx context.Context) (chatgptCred, bool) {
 }
 
 // admitChatGPT gives a /v1 request for a model whose LiteLLM provider is
-// chatgpt the caller's own ChatGPT login: the Director sends it as
-// Authorization, and LiteLLM's chatgpt provider uses a ChatGPT token found
+// chatgpt a ChatGPT login: the one the client sends in Authorization (a
+// tool keeping its own login, such as Codex under `ach-cli launch codex`),
+// else the one stored for the caller, which the Director sends as
+// Authorization. LiteLLM's chatgpt provider uses a ChatGPT token found
 // there instead of a credential of its own. An ek_ uses its owner's login.
-// A caller with no login is refused (403); a request without an ACH
+// A caller with neither is refused (403); a request without an ACH
 // identity, a body that is not JSON or names no model, and every other
 // model pass unchanged.
 func admitChatGPT(w http.ResponseWriter, r *http.Request, deps HandlerDeps) (*http.Request, bool) {
 	kc, ok := middleware.KeyContextFromCtx(r.Context())
 	if deps.ChatGPT == nil || deps.Deps.Caps == nil || !ok || r.Method != http.MethodPost || r.GetBody == nil {
+		return r, true
+	}
+	// Authn has removed the ACH credential it read: what is left in
+	// Authorization is the client's own.
+	if _, err := chatgpt.ParseAccessToken(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")); err == nil {
 		return r, true
 	}
 	model := bodyModel(r)

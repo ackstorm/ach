@@ -15,6 +15,8 @@ ach-cli subscription logout chatgpt    # removes it from ACH (not from OpenAI)
   the user run it in their own terminal. It needs a personal sign-in
   (`ach-cli login`), not `--key`.
 - The ChatGPT account may use another email than the ACH sign-in.
+- A client that sends its own ChatGPT token in `Authorization` keeps it; the
+  stored login is used only when there is none.
 - `403 chatgpt_login_required` on a model call: no login stored, or OpenAI
   refused it (expired, signed out in ChatGPT). Run `login` again.
 - `503 chatgpt_unreachable`: the login could not be renewed right now; retry.
