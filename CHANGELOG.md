@@ -4,6 +4,10 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Fixed
+
+- `ach-cli a2a call` and the `/a2a/<agent>/mcp` tool return the reply of an A2A agent that puts its answer in the task's artifacts and completes without a status message (Hermes does). They returned only the `context_id` line.
+
 ## [1.3.12] - 2026-11-30
 
 ### Added

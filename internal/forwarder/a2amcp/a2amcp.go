@@ -90,6 +90,7 @@ func send(ctx context.Context, hc *http.Client, agentURL string, cred map[string
 		}
 	}
 	var taskID a2a.TaskID
+	var artifacts []*a2a.Artifact
 	for ev, err := range cl.SendStreamingMessage(ctx, &a2a.SendMessageRequest{Message: msg}) {
 		if err != nil {
 			if taskID == "" {
@@ -104,12 +105,18 @@ func send(ctx context.Context, hc *http.Client, agentURL string, cred map[string
 			return result(e.ContextID, e.Parts, false), nil, nil
 		case *a2a.Task:
 			taskID, status, contextID = e.ID, e.Status, e.ContextID
+			artifacts = e.Artifacts
+		case *a2a.TaskArtifactUpdateEvent:
+			// ponytail: an appended chunk counts as its own artifact, so chunks join with
+			// newlines; merge chunks by artifact ID if an agent streams its reply that way.
+			artifacts = append(artifacts, e.Artifact)
+			continue
 		case *a2a.TaskStatusUpdateEvent:
 			taskID, status, contextID = e.TaskID, e.Status, e.ContextID
 		default:
 			continue
 		}
-		if res := settled(status, contextID); res != nil {
+		if res := settled(status, contextID, artifacts); res != nil {
 			return res, nil, nil
 		}
 		if text := statusText(status); status.State == a2a.TaskStateWorking && text != "" {
@@ -141,7 +148,7 @@ func await(ctx context.Context, cl *a2aclient.Client, id a2a.TaskID, progress fu
 		task, err := cl.GetTask(pctx, &a2a.GetTaskRequest{ID: id})
 		pcancel()
 		if err == nil {
-			if res := settled(task.Status, task.ContextID); res != nil {
+			if res := settled(task.Status, task.ContextID, task.Artifacts); res != nil {
 				return res, nil, nil
 			}
 			if t := statusText(task.Status); t != "" {
@@ -153,11 +160,19 @@ func await(ctx context.Context, cl *a2aclient.Client, id a2a.TaskID, progress fu
 }
 
 // settled returns the tool result for a status that ends the call, or nil
-// while the task is still running.
-func settled(status a2a.TaskStatus, contextID string) *mcp.CallToolResult {
+// while the task is still running. The reply is the final status message;
+// without one, the task's artifacts (where A2A puts a task's output).
+func settled(status a2a.TaskStatus, contextID string, artifacts []*a2a.Artifact) *mcp.CallToolResult {
 	var parts a2a.ContentParts
 	if status.Message != nil {
 		parts = status.Message.Parts
+	}
+	if joinText(parts) == "" {
+		for _, a := range artifacts {
+			if a != nil {
+				parts = append(parts, a.Parts...)
+			}
+		}
 	}
 	switch status.State {
 	case a2a.TaskStateCompleted, a2a.TaskStateInputRequired:
