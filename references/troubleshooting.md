@@ -705,7 +705,7 @@ admin; they are not routable through ACH.
 **Symptom:** a granted model works when called by name but is not in the
 `/v1/models` list (LibreChat's picker, an SDK's `models.list()`).
 
-**Cause:** the forwarder lists only `chat`/`completion` models by default
+**Cause:** the forwarder lists only `chat`/`completion`/`responses` models by default
 (`internal/forwarder/proxy/models.go`). Call `/v1/models?types=embedding`
 (any LiteLLM mode, comma-separated) or `?types=all`. A chat model that is
 missing has the wrong `mode` in LiteLLM: set `model_info.mode: chat` on its
@@ -713,6 +713,18 @@ deployment. A model with no `mode` at all is always listed.
 The console Models page and `ach-cli environment describe` are not affected — they do
 not read `/v1/models`; if a model is missing THERE, it is a grant/projection
 problem, not this filter.
+
+### ❌ `/v1` answers 403 `chatgpt_login_required` or 503 `chatgpt_unreachable`
+
+The model's LiteLLM provider is `chatgpt`, so the forwarder sends the caller's
+own ChatGPT login. 403: the caller (or, for an `ek_`, its owner) has no stored
+login, or OpenAI refused its refresh token for good (expired, reused, revoked
+in ChatGPT) and the forwarder deleted it; the forwarder log says `chatgpt:
+login dropped`. Fix: `ach-cli subscription login chatgpt`. 503: the access
+token expired and the refresh failed for another reason (OpenAI down, egress
+to `auth.openai.com` blocked); the log says `chatgpt: refresh failed`. A
+`chatgpt/` model answering LiteLLM's 400 "device-code login needs a human"
+was added less than an hour ago: the forwarder's model cache has not seen it.
 
 ### ❌ LibreChat (trusted IdP / Dex token): 403 `ach_login_required`
 

@@ -198,6 +198,15 @@ func New(deps Deps) *httputil.ReverseProxy {
 			// body injection only ever reached /v1 + /gemini).
 			stampTags(req, deps.TestTagsHeader)
 
+			// The caller's own ChatGPT login on /v1 for a chatgpt model
+			// (admitChatGPT): LiteLLM's chatgpt provider takes the ChatGPT
+			// token from Authorization; x-litellm-api-key still authenticates
+			// the caller. It overwrites any Authorization the client sent.
+			if c, ok := chatgptCredFromCtx(req.Context()); ok {
+				req.Header.Set("Authorization", "Bearer "+c.token)
+				req.Header.Set("ChatGPT-Account-ID", c.accountID)
+			}
+
 			// JWT write LAST — overwrites whatever Authorization the client
 			// sent: on /mcp + /a2a the per-target ACH JWT is the credential.
 			if token, present := jwtFromCtx(req.Context()); present {

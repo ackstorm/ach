@@ -177,8 +177,9 @@ func buildConfig(base, provider, defModel, defSmall string, groups []litellm.Mod
 		// OpenCode cannot use embeddings, TTS, image, transcription. A model
 		// with no mode stays, as on GET /v1/models: LiteLLM leaves it unset
 		// when neither its config nor its cost map knows the model, which is
-		// common for a custom chat model.
-		if caps.Mode != nil && *caps.Mode != "" && *caps.Mode != "chat" {
+		// common for a custom chat model. A responses model (chatgpt/) serves
+		// chat completions too: LiteLLM bridges them to the Responses API.
+		if caps.Mode != nil && *caps.Mode != "" && *caps.Mode != "chat" && *caps.Mode != "responses" {
 			continue
 		}
 		models[g.Name] = model(g.Name, caps)
