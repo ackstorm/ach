@@ -8,6 +8,12 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 - `ach-cli a2a call` and the `/a2a/<agent>/mcp` tool return the reply of an A2A agent that puts its answer in the task's artifacts and completes without a status message (Hermes does). They returned only the `context_id` line.
 
+## [1.3.13] - 2026-11-30
+
+### Fixed
+
+- `ach-cli launch codex` turns off Codex's request compression for that run (`-c features.enable_request_compression=false`). Signed in to ChatGPT, Codex compresses request bodies, and ACH answered every request with `400 invalid_request` ("request body is not valid").
+
 ## [1.3.12] - 2026-11-30
 
 ### Added
