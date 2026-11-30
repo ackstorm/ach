@@ -14,22 +14,23 @@ Usage:
   ach-cli [command]
 
 Available Commands:
-  a2a         Discover agents and send them messages
-  admin       Admin operations (inventory, keys, user budgets and limits, refresh)
-  completion  Generate the autocompletion script for the specified shell
-  environment Inspect environments visible to the active credential
-  help        Help about any command
-  keys        Manage your environment keys (ek-…)
-  launch      Start the agent tool, hydrating an Environment first when asked
-  local       Local, ungoverned developer package path (repo/plugin/skill)
-  login       Sign in to a Hub (browser on this machine, or a code from any browser)
-  logout      Sign out of the active profile
-  mcp         Discover and call MCP tools through ACH
-  profile     Manage your profiles (~/.config/ach/config.yaml)
-  refresh     Re-read your identity provider groups and update your access
-  token       Print the active profile's token, or its key (credential helper)
-  upgrade     Replace this ach-cli with the latest release
-  whoami      Show who you are signed in as, your budget and your key allowance
+  a2a          Discover agents and send them messages
+  admin        Admin operations (inventory, keys, user budgets and limits, refresh)
+  completion   Generate the autocompletion script for the specified shell
+  environment  Inspect environments visible to the active credential
+  help         Help about any command
+  keys         Manage your environment keys (ek-…)
+  launch       Start the agent tool, hydrating an Environment first when asked
+  local        Local, ungoverned developer package path (repo/plugin/skill)
+  login        Sign in to a Hub (browser on this machine, or a code from any browser)
+  logout       Sign out of the active profile
+  mcp          Discover and call MCP tools through ACH
+  profile      Manage your profiles (~/.config/ach/config.yaml)
+  refresh      Re-read your identity provider groups and update your access
+  subscription Connect your own ChatGPT subscription
+  token        Print the active profile's token, or its key (credential helper)
+  upgrade      Replace this ach-cli with the latest release
+  whoami       Show who you are signed in as, your budget and your key allowance
 
 Flags:
   -h, --help      help for ach-cli
@@ -1609,6 +1610,81 @@ Usage:
 Flags:
   -h, --help             help for refresh
       --key string       Authenticate with an environment key (ek-…)
+      --profile string   Use this profile instead of the active one
+      --verbose          Dump request headers to stderr (credentials redacted)
+```
+
+## ach-cli subscription
+
+```text
+Connect your own ChatGPT subscription (Plus, Pro, Business…) to ACH. A model
+whose provider is chatgpt then runs on your subscription whenever you call it,
+with your login, an ACH token or any environment key you own. Only chatgpt is
+supported.
+
+Usage:
+  ach-cli subscription [flags]
+  ach-cli subscription [command]
+
+Available Commands:
+  login       Sign in to ChatGPT and store the login in ACH
+  logout      Remove the ChatGPT login stored in ACH
+  status      Show whether a ChatGPT login is stored
+
+Flags:
+  -h, --help   help for subscription
+
+Use "ach-cli subscription [command] --help" for more information about a command.
+```
+
+### ach-cli subscription login
+
+```text
+Sign in to ChatGPT with a one-time code and store the login in ACH. ACH
+renews it; run login again when ACH answers chatgpt_login_required. The
+ChatGPT account does not have to use the same email as your ACH login.
+Logging in again replaces the stored login.
+
+Usage:
+  ach-cli subscription login chatgpt [flags]
+
+Examples:
+  ach-cli subscription login chatgpt
+
+Flags:
+  -h, --help             help for login
+      --key string       Authenticate with an environment key (ek-…)
+      --profile string   Use this profile instead of the active one
+      --verbose          Dump request headers to stderr (credentials redacted)
+```
+
+### ach-cli subscription logout
+
+```text
+Remove the ChatGPT login stored in ACH
+
+Usage:
+  ach-cli subscription logout chatgpt [flags]
+
+Flags:
+  -h, --help             help for logout
+      --key string       Authenticate with an environment key (ek-…)
+      --profile string   Use this profile instead of the active one
+      --verbose          Dump request headers to stderr (credentials redacted)
+```
+
+### ach-cli subscription status
+
+```text
+Show whether a ChatGPT login is stored
+
+Usage:
+  ach-cli subscription status chatgpt [flags]
+
+Flags:
+  -h, --help             help for status
+      --key string       Authenticate with an environment key (ek-…)
+  -o, --output string    Output format: table|json (default "table")
       --profile string   Use this profile instead of the active one
       --verbose          Dump request headers to stderr (credentials redacted)
 ```

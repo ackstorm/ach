@@ -12,6 +12,7 @@ import (
 // (GET /v2/model/info). nil = LiteLLM did not say.
 type ModelCaps struct {
 	Mode                    *string  `json:"mode"`
+	LiteLLMProvider         *string  `json:"litellm_provider"`
 	MaxInputTokens          *float64 `json:"max_input_tokens"`
 	MaxOutputTokens         *float64 `json:"max_output_tokens"`
 	InputCostPerToken       *float64 `json:"input_cost_per_token"`

@@ -153,6 +153,12 @@ ach-cli logout               # end the session; the URL stays`}
                 code={`export ACH_URL=${url}
 export ACH_KEY=ek-...`}
               />
+              <Step
+                note="Models whose provider is chatgpt run on your own ChatGPT subscription. Connect it once with a code you approve in a browser; your keys then use it too."
+                code={`ach-cli subscription login chatgpt
+ach-cli subscription status chatgpt
+ach-cli subscription logout chatgpt`}
+              />
             </div>
           </Section>
 

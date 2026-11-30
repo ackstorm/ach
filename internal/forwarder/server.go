@@ -51,6 +51,8 @@ type Deps struct {
 	// TestTagsHeader mirrors the budget tags into X-Achtest-Tags
 	// (ACH_TEST_TAGS_HEADER). See proxy.Deps.
 	TestTagsHeader bool
+	// ChatGPT hands out callers' ChatGPT logins. See proxy.HandlerDeps.
+	ChatGPT proxy.ChatGPTTokens
 }
 
 // New returns the traffic handler — middleware chain + anonymous JWKS +
@@ -91,6 +93,7 @@ func New(deps Deps) http.Handler {
 		},
 		BaseURL:        deps.BaseURL,
 		MCPShareSecret: deps.MCPShareSecret,
+		ChatGPT:        deps.ChatGPT,
 	}
 
 	// OAuth discovery, ANONYMOUS by design (a client fetches these precisely

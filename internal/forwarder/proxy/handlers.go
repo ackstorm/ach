@@ -49,6 +49,9 @@ type HandlerDeps struct {
 	// MCPShareSecret keys the "key_share" claim on /mcp tokens
 	// (ACH_MCP_KEY_SHARE_SECRET). Empty: no claim.
 	MCPShareSecret []byte
+	// ChatGPT hands out the caller's ChatGPT login for /v1 requests to a
+	// chatgpt model (chatgpt.go). Nil: those requests pass unchanged.
+	ChatGPT ChatGPTTokens
 }
 
 // taggedPassthrough builds the no-precheck passthrough handler shared by
@@ -60,16 +63,19 @@ func taggedPassthrough(deps HandlerDeps, routeLabel string) http.HandlerFunc {
 }
 
 // taggedPassthroughChecked is taggedPassthrough with an optional admit step
-// that runs on the scanned body and answers the request itself when it
-// returns false.
-func taggedPassthroughChecked(deps HandlerDeps, routeLabel string, admit func(http.ResponseWriter, *http.Request) bool) http.HandlerFunc {
+// that runs on the scanned body, may return the request with values added
+// to its context, and answers the request itself when it returns false.
+func taggedPassthroughChecked(deps HandlerDeps, routeLabel string, admit func(http.ResponseWriter, *http.Request) (*http.Request, bool)) http.HandlerFunc {
 	rp := New(deps.Deps)
 	inner := func(w http.ResponseWriter, r *http.Request) {
 		if !stripTagsOrReject(w, r, routeLabel) {
 			return
 		}
-		if admit != nil && !admit(w, r) {
-			return
+		if admit != nil {
+			var ok bool
+			if r, ok = admit(w, r); !ok {
+				return
+			}
 		}
 		metrics.IncRequests(routeLabel, keyTypeFor(r.Context()), "forwarded")
 		rp.ServeHTTP(w, prepareModelList(r))
@@ -117,8 +123,13 @@ func HandlerModelInfo(deps HandlerDeps) http.HandlerFunc {
 }
 
 // HandlerV1 returns the /v1/* proxy handler. No precheck, no JWT — LiteLLM
-// handles model-level auth via the shared key + key_id headers.
-func HandlerV1(deps HandlerDeps) http.HandlerFunc { return taggedPassthrough(deps, "/v1") }
+// handles model-level auth via the shared key + key_id headers. A request
+// for a chatgpt model carries the caller's ChatGPT login (admitChatGPT).
+func HandlerV1(deps HandlerDeps) http.HandlerFunc {
+	return taggedPassthroughChecked(deps, "/v1", func(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
+		return admitChatGPT(w, r, deps)
+	})
+}
 
 // HandlerGemini mirrors HandlerV1 for /gemini/*.
 //
@@ -126,20 +137,20 @@ func HandlerV1(deps HandlerDeps) http.HandlerFunc { return taggedPassthrough(dep
 // otherwise), and a POST body must be JSON and name no model but the path's
 // (400 model_mismatch), checked on the body the tag scan already buffered.
 func HandlerGemini(deps HandlerDeps) http.HandlerFunc {
-	next := taggedPassthroughChecked(deps, "/gemini", func(w http.ResponseWriter, r *http.Request) bool {
+	next := taggedPassthroughChecked(deps, "/gemini", func(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
 		model, _ := geminiPathModel(r, deps.Deps.GeminiStripModelPrefixes)
 		if r.Method != http.MethodPost || r.GetBody == nil {
-			return true
+			return r, true
 		}
 		rc, _ := r.GetBody()
 		body, err := io.ReadAll(rc)
 		if err == nil && bodyModelMatches(r, body, model, deps.Deps.GeminiStripModelPrefixes) {
-			return true
+			return r, true
 		}
 		metrics.IncRequests("/gemini", keyTypeFor(r.Context()), "model_mismatch")
 		render.Error(w, http.StatusBadRequest, "model_mismatch",
 			"the body model must name the model in the path", middleware.RequestIDFromCtx(r.Context()))
-		return false
+		return r, false
 	})
 	return func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := geminiPathModel(r, deps.Deps.GeminiStripModelPrefixes); !ok {

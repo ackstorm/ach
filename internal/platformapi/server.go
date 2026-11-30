@@ -28,6 +28,7 @@ import (
 	"github.com/ackstorm/ach/internal/platformapi/objects"
 	"github.com/ackstorm/ach/internal/platformapi/opencode"
 	"github.com/ackstorm/ach/internal/platformapi/store"
+	"github.com/ackstorm/ach/internal/platformapi/subscriptions"
 )
 
 // Deps is the top-level dependency bag cmd/platform-api/main.go
@@ -302,6 +303,8 @@ func New(deps Deps) http.Handler {
 		r.Post("/platform/hydrate/version", hydrate.VersionHandler(hydrateDeps))
 
 		envkeys.MountKeys(r, envkeysDeps)
+		subscriptions.Mount(r, subscriptions.Deps{Store: subscriptions.DBStore{Pool: deps.Pool},
+			DEK: deps.KeyEncryptionKey, Audit: deps.Audit, Logger: deps.Logger})
 
 		// ach-cli refresh: on-demand IdP re-read + login team enrolment.
 		if deps.OAuth != nil {

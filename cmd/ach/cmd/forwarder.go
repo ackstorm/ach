@@ -57,6 +57,8 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
 	achv1alpha1 "github.com/ackstorm/ach/api/ach/v1alpha1"
+	"github.com/ackstorm/ach/internal/chatgpt"
+	"github.com/ackstorm/ach/internal/chatgptlogin"
 	"github.com/ackstorm/ach/internal/config"
 	"github.com/ackstorm/ach/internal/credhash/pepperenv"
 	"github.com/ackstorm/ach/internal/db"
@@ -453,6 +455,8 @@ func buildForwarderDeps(ctx context.Context, cfg *forwarderConfig, logger *slog.
 		},
 		GeminiStripModelPrefixes: cfg.GeminiStripModelPrefixes,
 		TestTagsHeader:           cfg.TestTagsHeader,
+		ChatGPT: &chatgptlogin.Store{Pool: pool, DEK: cfg.KeyEncryptionKey, Logger: logger,
+			Client: chatgpt.Client{HTTP: &http.Client{Timeout: 15 * time.Second}}},
 	}
 	return out, nil
 }
