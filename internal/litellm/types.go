@@ -28,6 +28,8 @@ type ModelInfo struct {
 	Tier                string `json:"tier,omitempty"`
 	TeamID              string `json:"team_id,omitempty"`
 	TeamPublicModelName string `json:"team_public_model_name,omitempty"`
+	// AccessGroups are the model access-group tags spec.runtime.modelGroups names.
+	AccessGroups []string `json:"access_groups,omitempty"`
 }
 
 // ModelInfoResponse is one entry in a GET /model/info response Data

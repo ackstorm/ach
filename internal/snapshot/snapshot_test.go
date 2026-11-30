@@ -483,7 +483,7 @@ func TestSnapshotter_TeamsLandInSnapshot(t *testing.T) {
 }
 
 // TestSnapshotter_GroupsByTag asserts the tag -> names maps the
-// EnvironmentReconciler expands mcpServerGroups / agentGroups against:
+// EnvironmentReconciler expands the runtime group tags against:
 // sorted, deduped, empty names skipped, and non-nil even with no tags.
 func TestSnapshotter_GroupsByTag(t *testing.T) {
 	fake := &fakeLiteLLM{
@@ -493,6 +493,12 @@ func TestSnapshotter_GroupsByTag(t *testing.T) {
 			{ServerName: "", MCPAccessGroups: []string{"default"}},
 		},
 		agents: []litellm.AgentEntry{{AgentName: "x", AgentAccessGroups: []string{"agents"}}},
+		// Two deployments of one model_name, only one of them tagged.
+		models: []litellm.ModelInfoResponse{
+			{ModelName: "m2", ModelInfo: litellm.ModelInfo{AccessGroups: []string{"g"}}},
+			{ModelName: "m1"},
+			{ModelName: "m1", ModelInfo: litellm.ModelInfo{AccessGroups: []string{"g"}}},
+		},
 	}
 	s := NewSnapshotter(fake, logr.Discard())
 	if ok := s.refresh(context.Background()); !ok {
@@ -507,6 +513,9 @@ func TestSnapshotter_GroupsByTag(t *testing.T) {
 	}
 	if got := snap.A2AAgentGroups["agents"]; !slices.Equal(got, []string{"x"}) {
 		t.Errorf("A2AAgentGroups[agents] = %v; want [x]", got)
+	}
+	if got := snap.ModelGroups["g"]; !slices.Equal(got, []string{"m1", "m2"}) {
+		t.Errorf("ModelGroups[g] = %v; want [m1 m2]", got)
 	}
 
 	empty := NewSnapshotter(&fakeLiteLLM{}, logr.Discard())

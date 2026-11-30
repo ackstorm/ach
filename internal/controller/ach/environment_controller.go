@@ -718,7 +718,7 @@ func (r *EnvironmentReconciler) writeEnvironmentProjection(
 		ContextPlugins:                      env.Spec.Context.Plugins,
 		ContextArtifacts:                    env.Spec.Context.Artifacts,
 		ContextSkills:                       env.Spec.Context.Skills,
-		RuntimeModels:                       env.Spec.Runtime.Models,
+		RuntimeModels:                       projectedModels(env),
 		RuntimeMCPServers:                   append(slices.Clone(env.Spec.Runtime.MCPServers), expMCP...),
 		RuntimeA2AAgents:                    append(slices.Clone(env.Spec.Runtime.A2AAgents), expAgents...),
 		RuntimeGuardrails:                   env.Spec.Runtime.Guardrails,
@@ -962,7 +962,7 @@ func (r *EnvironmentReconciler) reconcileAccessGroup(
 	}
 
 	// Model group tags go to LiteLLM as-is: it expands them at request time,
-	// and they may change at any moment, so ACH never resolves them.
+	// so a newly tagged model is callable before the next snapshot refresh.
 	desiredModels := unionSorted(env.Spec.Runtime.Models, env.Spec.Runtime.ModelGroups)
 
 	if hasUnresolved {

@@ -55,11 +55,14 @@ type RuntimeBlock struct {
 	// ModelGroups lists LiteLLM model access-group TAGS
 	// (model_info.access_groups, e.g. "openai"). They are passed through to
 	// the LiteLLM access group alongside Models and LiteLLM expands them at
-	// request time; ACH never resolves them, so they never appear in the
-	// hydrate manifest or the console. A tag matching no model grants nothing.
+	// request time. The operator also expands them on every reconcile into
+	// the models carrying any of the tags, unioned with Models, so hydrate
+	// and the console list them; the names it added are reported in
+	// status.expandedRuntime. A tag matching no model grants nothing.
 	//
 	// SECURITY: this widens automatically — tagging a new model in LiteLLM
-	// grants it to every Environment naming the tag, with no CR change.
+	// grants it to every Environment naming the tag, with no CR change
+	// (listed within the 5-minute LiteLLM snapshot refresh).
 	// +optional
 	// +kubebuilder:validation:items:MaxLength=253
 	// +kubebuilder:validation:items:Pattern=`^[^?#%\s\x00-\x1f\x7f]+$`
@@ -307,9 +310,10 @@ type EnvironmentStatus struct {
 	// +optional
 	UnresolvedRuntime *UnresolvedRuntime `json:"unresolvedRuntime,omitempty"`
 
-	// ExpandedRuntime lists the MCP servers and A2A agents granted ONLY via
-	// spec.runtime.mcpServerGroups / agentGroups (names also listed
-	// explicitly are omitted). Nil when the groups grant nothing extra.
+	// ExpandedRuntime lists the models, MCP servers and A2A agents granted
+	// ONLY via spec.runtime.modelGroups / mcpServerGroups / agentGroups (names
+	// also listed explicitly are omitted). Nil when the groups grant nothing
+	// extra.
 	// +optional
 	ExpandedRuntime *ExpandedRuntime `json:"expandedRuntime,omitempty"`
 
@@ -363,6 +367,9 @@ type EnvironmentStatus struct {
 // names the specific entries that did not resolve against LiteLLM.
 // ExpandedRuntime is the group-derived part of the effective runtime.
 type ExpandedRuntime struct {
+	// +optional
+	Models []string `json:"models,omitempty"`
+
 	// +optional
 	MCPServers []string `json:"mcpServers,omitempty"`
 

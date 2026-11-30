@@ -649,7 +649,7 @@ concrete names (mirrors alitellm-operator's `LiteLLMAccessGroup`):
 
 | Field | LiteLLM tag | Who expands it |
 |-------|-------------|----------------|
-| `modelGroups` | `model_info.access_groups` | **LiteLLM**, at request time. The tag is unioned into the access group's `access_model_names` as-is. ACH never resolves it (tags change at any moment), so tag-granted models are absent from the hydrate manifest and the console. |
+| `modelGroups` | `model_info.access_groups` | **LiteLLM**, at request time: the tag is unioned into the access group's `access_model_names` as-is, so a newly tagged model is callable at once. **The operator** also expands it every reconcile from the cached `LiteLLMSnapshot` into `runtime_models`, which is what hydrate, `/platform/hydrate/version` and the Environment views list; a tag change shows there within the snapshot refresh plus the next reconcile (up to ~10 min). |
 | `mcpServerGroups` | `mcp_access_groups` | **The operator**, every reconcile, from the cached `LiteLLMSnapshot` (tag → names). `access_mcp_server_ids` takes IDs, and the forwarder precheck + hydrate read concrete names from `runtime_mcp_servers`, so the expanded names join that projection and the IDs join the access group. |
 | `agentGroups` | `agent_access_groups` | The operator, as above. **Stock LiteLLM does not store `agent_access_groups` on an agent** (POST accepts it, GET returns none) — only a proxy with the ackstorm patch does; on stock LiteLLM the field grants nothing. |
 
