@@ -61,7 +61,7 @@ adding your ACH sign-in (or --key) to every request. ANTHROPIC_BASE_URL and
 ANTHROPIC_CUSTOM_HEADERS in your shell are ignored; a Claude settings file
 that sets ANTHROPIC_BASE_URL stops the launch. codex does the same with its
 own ChatGPT login: launch points its OpenAI provider at that local port
-(-c openai_base_url, -c model_provider="openai"), so ACH passes your ChatGPT
+(-c openai_base_url, -c model_provider="openai", request compression off), so ACH passes your ChatGPT
 login on to models whose provider is chatgpt. --models is refused for
 claude; codex --models starts codex on the ACH provider hydrate wrote
 (your ACH sign-in, and the ChatGPT login stored in ACH), without the port.
@@ -275,9 +275,12 @@ func claudeEnv(environ []string, addr string) []string {
 
 // codexArgs points codex's built-in OpenAI provider at the proxy: codex
 // keeps its own login (auth.json) and sends it there. model_provider
-// overrides one a config file selects, which would go past ACH.
+// overrides one a config file selects, which would go past ACH. Codex
+// compresses request bodies when signed in to ChatGPT; ACH reads every
+// /v1 body as JSON and refuses a compressed one (400 invalid_request).
 func codexArgs(addr string) []string {
-	return []string{"-c", `openai_base_url="` + addr + `/v1"`, "-c", `model_provider="openai"`}
+	return []string{"-c", `openai_base_url="` + addr + `/v1"`, "-c", `model_provider="openai"`,
+		"-c", "features.enable_request_compression=false"}
 }
 
 func init() {
