@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.3.16] - 2026-11-30
+
 ### Fixed
 
 - Hydrate: an Environment lists the models it grants through `spec.runtime.modelGroups`, not only those named in `spec.runtime.models`. The operator expands each tag into the models carrying it, as it does for `mcpServerGroups` and `agentGroups`, and reports the added names in `status.expandedRuntime.models`. `ach-cli environment hydrate`, `describe`, `search` and the console show the same set, and an agent whose default model comes from a group starts. A model tagged or untagged in LiteLLM shows in hydrate within about 10 minutes; calling it works at once, as before.
