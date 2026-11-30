@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -124,6 +125,24 @@ func TestStore_Token(t *testing.T) {
 	row, _ := db.GetChatGPTLogin(ctx, pool, "ana@corp.example")
 	if rt, _ := keycrypt.Open(dek, row.RefreshTokenEnc); string(rt) != "rt2" || !row.AccessExpiresAt.Equal(now.Add(240*time.Hour)) {
 		t.Fatalf("stored after refresh: rt=%q exp=%v", rt, row.AccessExpiresAt)
+	}
+
+	// Five concurrent requests while the token is due: OpenAI is called once.
+	put(now.Add(time.Minute))
+	before := calls.Load()
+	var wg sync.WaitGroup
+	for range 5 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if tok, _, err := s.Token(ctx, "ana@corp.example"); err != nil || tok != fresh {
+				t.Errorf("concurrent: %q %v", tok, err)
+			}
+		}()
+	}
+	wg.Wait()
+	if n := calls.Load() - before; n != 1 {
+		t.Fatalf("concurrent refreshes called OpenAI %d times, want 1", n)
 	}
 
 	// OpenAI down, token still valid for 2 minutes: the old token is used.
