@@ -4,6 +4,7 @@ package proxy
 
 import (
 	"context"
+	"encoding/base64"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -31,6 +32,10 @@ func (chatgptCaps) ModelGroupAliases(context.Context) (map[string]string, error)
 	return map[string]string{"sol": "chatgpt/gpt-5.6-sol"}, nil
 }
 
+// clientChatGPTToken is an unsigned JWT carrying the ChatGPT auth claim.
+var clientChatGPTToken = "h." + base64.RawURLEncoding.EncodeToString([]byte(
+	`{"exp":4102444800,"https://api.openai.com/auth":{"chatgpt_account_id":"client-acc"}}`)) + ".s"
+
 type fakeLogins struct {
 	err    error
 	owners []string
@@ -57,11 +62,14 @@ func TestHandlerV1_ChatGPTLogin(t *testing.T) {
 		name       string
 		kc         middleware.KeyContext
 		body       string
+		clientAuth string // "" = a non-ChatGPT bearer
 		loginErr   error
 		wantStatus int
 		wantAuth   string // upstream Authorization; "" = none
 		wantOwner  string // "" = no lookup
 	}{
+		{name: "the client's own ChatGPT login wins", kc: pk, body: `{"model":"chatgpt/gpt-5.6-sol"}`,
+			clientAuth: "Bearer " + clientChatGPTToken, wantStatus: 200, wantAuth: "Bearer " + clientChatGPTToken},
 		{name: "chatgpt model", kc: pk, body: `{"model":"chatgpt/gpt-5.6-sol"}`,
 			wantStatus: 200, wantAuth: "Bearer chatgpt-token-ana@corp.example", wantOwner: "ana@corp.example"},
 		{name: "alias of a chatgpt model", kc: pk, body: `{"model":"sol","input":"hi"}`,
@@ -84,7 +92,10 @@ func TestHandlerV1_ChatGPTLogin(t *testing.T) {
 			deps.ChatGPT = logins
 
 			r := requestWithKC(t, http.MethodPost, "/v1/responses", tc.kc, tc.body)
-			r.Header.Set("Authorization", "Bearer someone-elses-chatgpt-token")
+			r.Header.Set("Authorization", "Bearer not-a-chatgpt-token")
+			if tc.clientAuth != "" {
+				r.Header.Set("Authorization", tc.clientAuth)
+			}
 			w := httptest.NewRecorder()
 			HandlerV1(deps).ServeHTTP(w, r)
 
@@ -103,11 +114,15 @@ func TestHandlerV1_ChatGPTLogin(t *testing.T) {
 				}
 				return
 			}
-			if tc.wantAuth != "" {
+			if tc.clientAuth != "" {
+				if gotAuth != tc.wantAuth || gotAccount != "" {
+					t.Fatalf("upstream Authorization %q account %q, want the client's untouched", gotAuth, gotAccount)
+				}
+			} else if tc.wantAuth != "" {
 				if gotAuth != tc.wantAuth || gotAccount != "acc-1" {
 					t.Fatalf("upstream Authorization %q account %q", gotAuth, gotAccount)
 				}
-			} else if gotAccount != "" || gotAuth != "Bearer someone-elses-chatgpt-token" {
+			} else if gotAccount != "" || gotAuth != "Bearer not-a-chatgpt-token" {
 				t.Fatalf("a non-chatgpt model's headers changed: %q %q", gotAuth, gotAccount)
 			}
 		})

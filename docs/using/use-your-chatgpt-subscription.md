@@ -39,6 +39,9 @@ curl https://<ach-host>/v1/chat/completions \
 `/v1/responses` works too, including image generation with
 `"tools": [{"type": "image_generation"}]`.
 
+A client that sends its own ChatGPT login in `Authorization` keeps it: ACH
+passes it on and uses the stored login only when there is none.
+
 ## Good to know
 
 - Each call carries about 1,600 extra input tokens of instructions that the

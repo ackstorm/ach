@@ -717,8 +717,8 @@ problem, not this filter.
 ### ❌ `/v1` answers 403 `chatgpt_login_required` or 503 `chatgpt_unreachable`
 
 The model's LiteLLM provider is `chatgpt`, so the forwarder sends the caller's
-own ChatGPT login. 403: the caller (or, for an `ek_`, its owner) has no stored
-login, or OpenAI refused its refresh token for good (expired, reused, revoked
+own ChatGPT login. 403: the client sent no ChatGPT token of its own and the caller (or, for an
+`ek_`, its owner) has no stored login, or OpenAI refused its refresh token for good (expired, reused, revoked
 in ChatGPT) and the forwarder deleted it; the forwarder log says `chatgpt:
 login dropped`. Fix: `ach-cli subscription login chatgpt`. 503: the access
 token expired and the refresh failed for another reason (OpenAI down, egress
