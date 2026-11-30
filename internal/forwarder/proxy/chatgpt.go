@@ -13,7 +13,6 @@ import (
 	"github.com/ackstorm/ach/internal/chatgpt"
 	"github.com/ackstorm/ach/internal/chatgptlogin"
 	"github.com/ackstorm/ach/internal/forwarder/metrics"
-	"github.com/ackstorm/ach/internal/litellm"
 	"github.com/ackstorm/ach/internal/platformapi/middleware"
 	"github.com/ackstorm/ach/internal/platformapi/render"
 )
@@ -56,8 +55,7 @@ func admitChatGPT(w http.ResponseWriter, r *http.Request, deps HandlerDeps) (*ht
 	if model == "" {
 		return r, true
 	}
-	caps, aliases := deps.Deps.Caps.Get(r.Context())
-	if p := litellm.DeploymentCaps(caps, aliases, model).LiteLLMProvider; p == nil || *p != "chatgpt" {
+	if p := deps.Deps.Caps.Lookup(r.Context(), model).LiteLLMProvider; p == nil || *p != "chatgpt" {
 		return r, true
 	}
 	reqID := middleware.RequestIDFromCtx(r.Context())
