@@ -42,7 +42,9 @@ alias codex='ach-cli launch codex --'       # every codex goes through ACH
 the model traffic through ACH, the same way as `launch claude`: a local port
 adds your ACH sign-in (or `--key ek-…`) to every request, and Codex's
 built-in OpenAI provider is pointed at it for that run only
-(`-c openai_base_url=…`, `-c model_provider="openai"`); nothing is written to
+(`-c openai_base_url=…`, `-c model_provider="openai"`, and
+`-c features.enable_request_compression=false`, since ACH reads request
+bodies as JSON); nothing is written to
 your config. ACH passes your ChatGPT login on to models whose provider is
 `chatgpt`, so they run on your subscription. Ask for a model by the name
 your Environment lists, with `-m <name>` or `--model <name>`.

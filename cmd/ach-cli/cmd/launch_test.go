@@ -247,7 +247,7 @@ func TestLaunch_CodexGoesThroughProxy(t *testing.T) {
 	}
 	args := strings.Split(strings.TrimSpace(string(b)), "\n")[1]
 	if !strings.HasPrefix(args, `-c openai_base_url="http://127.0.0.1:`) ||
-		!strings.HasSuffix(args, `/v1" -c model_provider="openai" exec hi`) {
+		!strings.HasSuffix(args, `/v1" -c model_provider="openai" -c features.enable_request_compression=false exec hi`) {
 		t.Fatalf("codex args = %q", args)
 	}
 	if !strings.Contains(stderr, "ChatGPT login kept") {
