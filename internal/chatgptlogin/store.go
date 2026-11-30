@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/sync/singleflight"
 
 	"github.com/ackstorm/ach/internal/chatgpt"
 	"github.com/ackstorm/ach/internal/db"
@@ -32,8 +33,12 @@ const (
 	// refreshWindow is Codex's: refresh once the access token has under
 	// 5 minutes left (codex-rs CHATGPT_ACCESS_TOKEN_REFRESH_WINDOW_MINUTES).
 	refreshWindow = 5 * time.Minute
-	// refreshTimeout bounds the refresh call and the row lock held over it.
+	// refreshTimeout bounds the call to OpenAI; it starts once the row
+	// lock is held, so time spent waiting for the lock never shortens it.
 	refreshTimeout = 15 * time.Second
+	// lockedTimeout bounds the whole transaction: the lock wait (another
+	// replica's refresh of the same login), the call and the commit.
+	lockedTimeout = time.Minute
 )
 
 // Store reads and refreshes logins in chatgpt_logins.
@@ -43,6 +48,11 @@ type Store struct {
 	Client chatgpt.Client
 	Logger *slog.Logger
 	Now    func() time.Time // tests
+
+	// flight runs one refresh per owner at a time on this replica: the
+	// others wait here, not on the row lock, so they hold no Postgres
+	// connection while OpenAI answers.
+	flight singleflight.Group
 }
 
 func (s *Store) now() time.Time {
@@ -65,16 +75,17 @@ func (s *Store) Token(ctx context.Context, owner string) (string, string, error)
 		return s.open(l)
 	}
 
-	// The refresh outlives the caller: once OpenAI has rotated the token,
-	// a cancelled request must not roll the new one back.
-	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), refreshTimeout)
-	defer cancel()
-	refreshed, err := db.UpdateChatGPTLogin(rctx, s.Pool, owner, func(cur db.ChatGPTLogin) (*db.ChatGPTLogin, error) {
-		return s.refresh(rctx, cur)
+	v, err, _ := s.flight.Do(l.OwnerEmail, func() (any, error) {
+		// The refresh outlives the caller: once OpenAI has rotated the
+		// token, a cancelled request must not roll the new one back.
+		tctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), lockedTimeout)
+		defer cancel()
+		return db.UpdateChatGPTLogin(tctx, s.Pool, owner, s.refresh)
 	})
+	refreshed, _ := v.(*db.ChatGPTLogin)
 	switch {
 	case err == nil && refreshed == nil:
-		s.Logger.Info("chatgpt: login dropped, refresh token refused", "owner", owner)
+		s.Logger.Info("chatgpt: login dropped: refresh token refused, or the user logged out", "owner", owner)
 		return "", "", ErrLoginRequired
 	case err == nil:
 		return s.open(refreshed)
@@ -88,7 +99,7 @@ func (s *Store) Token(ctx context.Context, owner string) (string, string, error)
 
 // refresh runs under the row lock: another replica may have refreshed
 // while this one waited, in which case the row is kept as it is.
-func (s *Store) refresh(ctx context.Context, cur db.ChatGPTLogin) (*db.ChatGPTLogin, error) {
+func (s *Store) refresh(cur db.ChatGPTLogin) (*db.ChatGPTLogin, error) {
 	if cur.AccessExpiresAt.After(s.now().Add(refreshWindow)) {
 		return &cur, nil
 	}
@@ -96,6 +107,8 @@ func (s *Store) refresh(ctx context.Context, cur db.ChatGPTLogin) (*db.ChatGPTLo
 	if err != nil {
 		return nil, nil // sealed under another DEK: unusable, the person logs in again
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), refreshTimeout)
+	defer cancel()
 	toks, err := s.Client.Refresh(ctx, string(rt))
 	if errors.Is(err, chatgpt.ErrRefreshRejected) {
 		return nil, nil
