@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.3.12] - 2026-11-30
+
 ### Added
 
 - ChatGPT subscriptions: `ach-cli subscription login chatgpt` stores your own ChatGPT login (Plus, Pro, Business…) in ACH with a one-time code; `status` and `logout` show and remove it. A model whose LiteLLM provider is `chatgpt` then runs on the caller's own subscription, whatever the client (any tool, a script, curl) and whatever ACH credential it sends: your sign-in, `ach-cli token`, or an `ek-` key you own. A client that sends its own ChatGPT login keeps it, and ACH passes it on. ACH renews the stored login; a caller with neither gets `403 chatgpt_login_required`. The LiteLLM deployment needs no `api_key`. The forwarder must reach `https://auth.openai.com`. This uses the login of OpenAI's Codex CLI, which OpenAI does not document for other clients and can change without notice.
