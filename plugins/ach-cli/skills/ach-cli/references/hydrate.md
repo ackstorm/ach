@@ -91,6 +91,13 @@ for claude. If the ACH session ends while claude runs, claude shows `API Error: 
 Claude's `/remote-control` stays unavailable: Claude Code turns it off behind any gateway.
 It takes over the terminal: tell the user to run it themselves, never run it yourself.
 
+`launch codex` does the same with Codex's own ChatGPT login (its `auth.json`): the same
+local port, and Codex's built-in OpenAI provider pointed at it for that run
+(`-c openai_base_url=…`, `-c model_provider="openai"`, request compression off, written nowhere). ACH passes that
+login on to models whose provider is `chatgpt`. `launch codex --models` skips the port and
+starts Codex on the ACH provider `--models` writes (the ChatGPT login stored with
+`ach-cli subscription login chatgpt`, no Codex login needed).
+
 ## Plugins the tool installs itself
 
 A plugin the administrator marked for native delivery is installed whole under

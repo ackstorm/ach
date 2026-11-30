@@ -20,7 +20,7 @@ import (
 // read LiteLLM / the projection directly and are never filtered; any future
 // ACH-internal call through here MUST pass ?types=all
 // (TestNoInternalModelListWithoutTypesAll is a heuristic guard for it).
-var textModes = []string{"chat", "completion"}
+var textModes = []string{"chat", "completion", "responses"}
 
 type modelModesKey struct{}
 

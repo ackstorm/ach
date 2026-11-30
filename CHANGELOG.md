@@ -8,6 +8,35 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 - Hydrate: an Environment lists the models it grants through `spec.runtime.modelGroups`, not only those named in `spec.runtime.models`. The operator expands each tag into the models carrying it, as it does for `mcpServerGroups` and `agentGroups`, and reports the added names in `status.expandedRuntime.models`. `ach-cli environment hydrate`, `describe`, `search` and the console show the same set, and an agent whose default model comes from a group starts. A model tagged or untagged in LiteLLM shows in hydrate within about 10 minutes; calling it works at once, as before.
 
+## [1.3.15] - 2026-11-30
+
+### Fixed
+
+- A `chatgpt/` model added to LiteLLM uses the caller's stored ChatGPT subscription from its first request. The forwarder took up to an hour to notice the model, and until then LiteLLM answered 400 "device-code login needs a human".
+
+## [1.3.14] - 2026-11-30
+
+### Fixed
+
+- `ach-cli a2a call` and the `/a2a/<agent>/mcp` tool return the reply of an A2A agent that puts its answer in the task's artifacts and completes without a status message (Hermes does). They returned only the `context_id` line.
+
+## [1.3.13] - 2026-11-30
+
+### Fixed
+
+- `ach-cli launch codex` turns off Codex's request compression for that run (`-c features.enable_request_compression=false`). Signed in to ChatGPT, Codex compresses request bodies, and ACH answered every request with `400 invalid_request` ("request body is not valid").
+
+## [1.3.12] - 2026-11-30
+
+### Added
+
+- ChatGPT subscriptions: `ach-cli subscription login chatgpt` stores your own ChatGPT login (Plus, Pro, Business…) in ACH with a one-time code; `status` and `logout` show and remove it. A model whose LiteLLM provider is `chatgpt` then runs on the caller's own subscription, whatever the client (any tool, a script, curl) and whatever ACH credential it sends: your sign-in, `ach-cli token`, or an `ek-` key you own. A client that sends its own ChatGPT login keeps it, and ACH passes it on. ACH renews the stored login; a caller with neither gets `403 chatgpt_login_required`. The LiteLLM deployment needs no `api_key`. The forwarder must reach `https://auth.openai.com`. This uses the login of OpenAI's Codex CLI, which OpenAI does not document for other clients and can change without notice.
+- `ach-cli launch codex` keeps Codex's own ChatGPT login and sends its model traffic through ACH, as `launch claude` does for Claude: a local port adds your ACH sign-in (or `--key`) to every request, and Codex's built-in OpenAI provider points at it for that run only (`-c openai_base_url`, `-c model_provider="openai"`; nothing written to your config). Models whose provider is `chatgpt` then run on your subscription through ACH. `launch codex --models` starts Codex on the ACH provider as before, without the local port.
+
+### Changed
+
+- `GET /v1/models` and the OpenCode model list include models whose LiteLLM mode is `responses` (such as `chatgpt/` models), as they already did `chat` models.
+
 ## [1.3.11] - 2026-11-27
 
 ### Fixed

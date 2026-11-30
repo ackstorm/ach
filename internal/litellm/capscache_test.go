@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -16,9 +17,11 @@ type fakeCapsSource struct {
 	aliases map[string]string
 	err     error
 	delay   time.Duration
+	calls   atomic.Int32
 }
 
 func (f *fakeCapsSource) ListDeploymentCapabilities(context.Context) (map[string]ModelCaps, error) {
+	f.calls.Add(1)
 	time.Sleep(f.delay)
 	return f.deps, f.err
 }
@@ -66,5 +69,25 @@ func TestCapsCache_FailedColdLoadReturnsNothing(t *testing.T) {
 	c := NewCapsCache(&fakeCapsSource{err: errors.New("down")}, discard())
 	if deps, aliases := c.Get(context.Background()); deps != nil || aliases != nil {
 		t.Fatalf("Get = %v, %v; want nil", deps, aliases)
+	}
+}
+
+func TestCapsCache_LookupRefreshesOnUnknownName(t *testing.T) {
+	src := &fakeCapsSource{deps: map[string]ModelCaps{"old": {}}}
+	c := NewCapsCache(src, discard())
+	c.Get(context.Background())
+	c.mu.Lock()
+	c.started = time.Now().Add(-2 * capsMissRefresh)
+	c.mu.Unlock()
+	provider := "chatgpt"
+	src.deps = map[string]ModelCaps{"old": {}, "new": {LiteLLMProvider: &provider}}
+
+	if p := c.Lookup(context.Background(), "new").LiteLLMProvider; p == nil || *p != provider {
+		t.Fatalf("Lookup(new) provider = %v, want %q", p, provider)
+	}
+	c.Lookup(context.Background(), "old")
+	c.Lookup(context.Background(), "missing")
+	if n := src.calls.Load(); n != 2 {
+		t.Fatalf("source called %d times, want 2 (cold load + one miss refresh per minute)", n)
 	}
 }

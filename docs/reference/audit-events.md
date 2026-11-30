@@ -77,6 +77,8 @@ An event never holds a key, a token, a request or response body, or raw error te
 | `platform.ek.budget` | platform-api | The budget of an environment key changes | `environment` | |
 | `platform.ek.exchange` | platform-api | A ServiceAccount token is exchanged, from the body check onwards | `environment` | `exchange.identity`, `exchange.requester`, `exchange.pod_name`, `exchange.pod_uid`; `exchange.reason` on a refusal |
 | `platform.pk.revoke` | platform-api | A personal key is revoked, by its owner or an admin | | |
+| `platform.subscription.login` | platform-api | A user stores their ChatGPT subscription login | `subscription`, `chatgpt` | |
+| `platform.subscription.logout` | platform-api | A user removes their stored ChatGPT login | `subscription`, `chatgpt` | |
 | `platform.hydrate` | platform-api | An Environment is hydrated | `environment` | |
 | `platform.admin.refresh` | platform-api | An admin forces a refresh of a resource | the resource kind and name | |
 | `platform.admin.authz` | platform-api | A caller without admin rights is refused on an admin route | | |

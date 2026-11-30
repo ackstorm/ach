@@ -153,6 +153,12 @@ ach-cli logout               # end the session; the URL stays`}
                 code={`export ACH_URL=${url}
 export ACH_KEY=ek-...`}
               />
+              <Step
+                note="Models whose provider is chatgpt run on your own ChatGPT subscription. Connect it once with a code you approve in a browser; your keys then use it too."
+                code={`ach-cli subscription login chatgpt
+ach-cli subscription status chatgpt
+ach-cli subscription logout chatgpt`}
+              />
             </div>
           </Section>
 
@@ -200,7 +206,8 @@ ach-cli environment uninstall <environment>                # remove what hydrate
                 note="Hydrate and start the tool in one step (agy, claude, codex, opencode or pi)."
                 code={`ach-cli launch claude --environment <environment>
 ach-cli launch opencode --update-environments   # update this folder's Environments first
-ach-cli launch claude      # any folder: your Claude login, model traffic through ACH`}
+ach-cli launch claude      # any folder: your Claude login, model traffic through ACH
+ach-cli launch codex       # the same with Codex's own ChatGPT login`}
               />
               <p className="font-sans text-sm leading-relaxed text-text-secondary">
                 Hydrated MCP servers sign in from inside each tool; see{' '}

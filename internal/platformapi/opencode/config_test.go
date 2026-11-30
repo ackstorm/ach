@@ -234,6 +234,18 @@ func TestConfig_ModelWithoutModeIsListed(t *testing.T) {
 	}
 }
 
+// A responses model (LiteLLM's chatgpt/ provider) is listed like a chat model.
+func TestConfig_ResponsesModelIsListed(t *testing.T) {
+	groups := []litellm.ModelGroupInfo{
+		{Name: "chatgpt/gpt-5.6-sol", Mode: ptr("responses")},
+		{Name: "veo", Mode: ptr("video_generation")},
+	}
+	ms := buildConfig("https://ach.test", "acme", "", "", groups, nil, nil)["provider"].(map[string]any)["acme"].(map[string]any)["models"].(map[string]any)
+	if len(ms) != 1 || ms["chatgpt/gpt-5.6-sol"] == nil {
+		t.Fatalf("models %v", ms)
+	}
+}
+
 func TestConfig_UpstreamDownServesCacheThenBareFallback(t *testing.T) {
 	f := newFixture(t)
 	_, first := f.get(t, "Bearer "+goodTok)

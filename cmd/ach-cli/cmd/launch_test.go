@@ -228,3 +228,37 @@ func TestLaunch_ClaudeSettingsBaseURLStops(t *testing.T) {
 		t.Fatal("tool ran")
 	}
 }
+
+// codex keeps its own ChatGPT login: launch points its built-in OpenAI
+// provider at the proxy with -c overrides, ahead of the user's arguments,
+// and leaves its environment alone.
+func TestLaunch_CodexGoesThroughProxy(t *testing.T) {
+	setupClone(t, false)
+	out := fakeNamedTool(t, "codex")
+	t.Setenv("ACH_ENVIRONMENT", "")
+
+	_, stderr, code, _ := executeCommand(t, newLaunchCmd(), "codex", "--", "exec", "hi")
+	if code != exit.Code(3) {
+		t.Fatalf("exit code = %d, want the tool's 3\n%s", code, stderr)
+	}
+	b, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatalf("tool did not run: %v", err)
+	}
+	args := strings.Split(strings.TrimSpace(string(b)), "\n")[1]
+	if !strings.HasPrefix(args, `-c openai_base_url="http://127.0.0.1:`) ||
+		!strings.HasSuffix(args, `/v1" -c model_provider="openai" -c features.enable_request_compression=false exec hi`) {
+		t.Fatalf("codex args = %q", args)
+	}
+	if !strings.Contains(stderr, "ChatGPT login kept") {
+		t.Errorf("stderr:\n%s", stderr)
+	}
+
+	// --models: codex runs on the provider hydrate wrote, not through the port.
+	_, stderr, _, _ = executeCommand(t, newLaunchCmd(), "codex", "--models", "--", "exec", "hi")
+	b, _ = os.ReadFile(out)
+	args = strings.Split(strings.TrimSpace(string(b)), "\n")[1]
+	if args != "exec hi" || strings.Contains(stderr, "login kept") {
+		t.Fatalf("codex --models args = %q\n%s", args, stderr)
+	}
+}

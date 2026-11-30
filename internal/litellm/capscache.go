@@ -10,8 +10,9 @@ import (
 )
 
 const (
-	capsTTL     = time.Hour
-	capsTimeout = 15 * time.Second
+	capsTTL         = time.Hour
+	capsTimeout     = 15 * time.Second
+	capsMissRefresh = time.Minute
 )
 
 // CapsSource is what CapsCache reads with the master key (*RESTClient).
@@ -24,14 +25,16 @@ type CapsSource interface {
 // map), refreshed every capsTTL, stale-while-revalidate: a stale copy is
 // served at once while ONE background refresh runs; only a cold start waits,
 // bounded by the request. A failed refresh logs a warning and keeps the old
-// copy (possibly none). It only DESCRIBES models; which ones a caller may use
-// is decided elsewhere. ponytail: per replica; replicas refresh independently.
+// copy (possibly none). Lookup refreshes sooner for a name it does not know.
+// It only DESCRIBES models; which ones a caller may use is decided elsewhere.
+// ponytail: per replica; replicas refresh independently.
 type CapsCache struct {
 	src CapsSource
 	log *slog.Logger
 
 	mu         sync.Mutex
 	at         time.Time
+	started    time.Time
 	refreshing chan struct{}
 	deps       map[string]ModelCaps
 	aliases    map[string]string
@@ -46,10 +49,8 @@ func NewCapsCache(src CapsSource, log *slog.Logger) *CapsCache {
 // when no refresh has ever succeeded.
 func (c *CapsCache) Get(ctx context.Context) (map[string]ModelCaps, map[string]string) {
 	c.mu.Lock()
-	if time.Since(c.at) > capsTTL && c.refreshing == nil {
-		done := make(chan struct{})
-		c.refreshing = done
-		go c.refresh(done)
+	if time.Since(c.at) > capsTTL {
+		c.startRefreshLocked()
 	}
 	loaded, wait := !c.at.IsZero(), c.refreshing
 	c.mu.Unlock()
@@ -62,6 +63,43 @@ func (c *CapsCache) Get(ctx context.Context) (map[string]ModelCaps, map[string]s
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.deps, c.aliases
+}
+
+// Lookup returns the capabilities of the deployment serving name. A name the
+// cache does not know starts a refresh, at most one per capsMissRefresh, and
+// waits for it bounded by ctx, so a model added to LiteLLM is described
+// within seconds instead of after capsTTL.
+func (c *CapsCache) Lookup(ctx context.Context, name string) ModelCaps {
+	deps, aliases := c.Get(ctx)
+	_, isDep := deps[name]
+	_, isAlias := aliases[name]
+	if isDep || isAlias {
+		return DeploymentCaps(deps, aliases, name)
+	}
+	c.mu.Lock()
+	if time.Since(c.started) > capsMissRefresh {
+		c.startRefreshLocked()
+	}
+	wait := c.refreshing
+	c.mu.Unlock()
+	if wait != nil {
+		select {
+		case <-wait:
+		case <-ctx.Done():
+		}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return DeploymentCaps(c.deps, c.aliases, name)
+}
+
+func (c *CapsCache) startRefreshLocked() {
+	if c.refreshing != nil {
+		return
+	}
+	done := make(chan struct{})
+	c.refreshing, c.started = done, time.Now()
+	go c.refresh(done)
 }
 
 func (c *CapsCache) refresh(done chan struct{}) {

@@ -60,6 +60,7 @@ announcing a next step: run it in the same reply, or end with a question.
 | Install an Environment globally or into a folder, start a tool on it (`launch`), keep it updated, remove it | [hydrate](references/hydrate.md) |
 | Find or call an MCP tool or A2A agent, or sign in to an MCP server | [mcp](references/mcp.md) |
 | A key for an agent, CI job or script (`ek-`) | [keys](references/keys.md) |
+| Run models on the user's own ChatGPT subscription, `chatgpt_login_required` | [subscription](references/subscription.md) |
 | Install a plugin or skill straight from a git repo, without an Environment | [local](references/local.md) |
 | An error, an exit code, admin commands | [troubleshooting](references/troubleshooting.md) |
 

@@ -303,3 +303,56 @@ func TestSendMessageNamesTheTaskWhenTheWaitRunsOut(t *testing.T) {
 		t.Errorf("GetTask calls = %d, want the poll to keep retrying", gets.Load())
 	}
 }
+
+// artifactAgent answers the way Hermes does: the reply is an artifact and the
+// completed status carries no message. With stream false, the stream ends on
+// a working update and GetTask returns the completed task with its artifacts.
+func artifactAgent(t *testing.T, stream bool) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			ID     json.RawMessage
+			Method string
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		switch req.Method {
+		case "SendStreamingMessage":
+			w.Header().Set("Content-Type", "text/event-stream")
+			events := []string{`{"statusUpdate":{"taskId":"task-1","contextId":"ctx-1","status":{"state":"TASK_STATE_WORKING"}}}`}
+			if stream {
+				events = append(events,
+					`{"artifactUpdate":{"taskId":"task-1","contextId":"ctx-1","artifact":{"artifactId":"a1","parts":[{"text":"pong","mediaType":"text/plain"}]}}}`,
+					`{"statusUpdate":{"taskId":"task-1","contextId":"ctx-1","status":{"state":"TASK_STATE_COMPLETED"}}}`)
+			}
+			for _, e := range events {
+				_, _ = fmt.Fprintf(w, `data: {"jsonrpc":"2.0","id":%s,"result":%s}`+"\n\n", req.ID, e)
+			}
+		case "GetTask":
+			_, _ = fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"result":{"id":"task-1","contextId":"ctx-1",`+
+				`"status":{"state":"TASK_STATE_COMPLETED"},"artifacts":[{"artifactId":"a1","parts":[{"text":"pong"}]}]}}`, req.ID)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+func TestSendMessageAnswersFromArtifactsWithoutStatusMessage(t *testing.T) {
+	fastPoll(t, time.Minute)
+	for _, tc := range []struct {
+		name   string
+		stream bool
+	}{{"streamed artifact", true}, {"artifact from GetTask", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			cs := connect(t, artifactAgent(t, tc.stream), func(string) {})
+			res, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: "send_message", Arguments: map[string]any{"message": "hi"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if text := res.Content[0].(*mcp.TextContent).Text; res.IsError || text != "pong\n\ncontext_id: ctx-1" {
+				t.Fatalf("result isError=%v text=%q", res.IsError, text)
+			}
+		})
+	}
+}

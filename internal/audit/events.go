@@ -59,6 +59,8 @@ const (
 	ActionAdminUserBudget      = "platform.admin.user.budget"
 	ActionAdminUserLimits      = "platform.admin.user.limits"
 	ActionEkExchange           = "platform.ek.exchange"
+	ActionSubscriptionLogin    = "platform.subscription.login"
+	ActionSubscriptionLogout   = "platform.subscription.logout"
 	ActionOrphanCleanup        = "operator.orphan-cleanup"
 
 	// ActionContentGet is the Content Service emission action (Phase 5
