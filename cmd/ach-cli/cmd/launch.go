@@ -30,8 +30,11 @@ var launchTools = map[string]string{
 
 const launchToolList = "agy, claude, codex, opencode, pi"
 
-// claudeCodeID is the target launch fronts with its proxy.
-const claudeCodeID = "claude-code"
+// The targets launch fronts with its proxy: each keeps its own model login.
+const (
+	claudeCodeID = "claude-code"
+	codexID      = "codex"
+)
 
 // newLaunchCmd builds `ach-cli launch <tool>`: `environment hydrate` for one target,
 // then the tool started in the hydrated folder with the terminal handed over.
@@ -56,8 +59,12 @@ claude keeps its own Claude login and sends its model traffic through ACH:
 launch serves the profile's URL on a local port for as long as claude runs,
 adding your ACH sign-in (or --key) to every request. ANTHROPIC_BASE_URL and
 ANTHROPIC_CUSTOM_HEADERS in your shell are ignored; a Claude settings file
-that sets ANTHROPIC_BASE_URL stops the launch. --models is refused for
-claude.
+that sets ANTHROPIC_BASE_URL stops the launch. codex does the same with its
+own ChatGPT login: launch points its OpenAI provider at that local port
+(-c openai_base_url, -c model_provider="openai"), so ACH passes your ChatGPT
+login on to models whose provider is chatgpt. --models is refused for
+claude; codex --models starts codex on the ACH provider hydrate wrote
+(your ACH sign-in, and the ChatGPT login stored in ACH), without the port.
 
 Tools: ` + launchToolList + `
 
@@ -92,7 +99,9 @@ Example:
 				src *launchCred
 				c   cred
 			)
-			if id == claudeCodeID {
+			// codex --models keeps its hydrated ACH provider (the login stored
+			// in ACH), so only claude refuses the flag.
+			if id == claudeCodeID || (id == codexID && !in.models) {
 				if in.models {
 					return &exit.CodedError{Code: exit.General,
 						Msg: "--models writes apiKeyHelper, which replaces your Claude login; " +
@@ -105,7 +114,7 @@ Example:
 					return err
 				}
 				for _, k := range []string{"ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS"} {
-					if os.Getenv(k) != "" {
+					if id == claudeCodeID && os.Getenv(k) != "" {
 						u.verb("Warning", "ignoring %s from your shell; launch connects claude to ACH itself", k)
 					}
 				}
@@ -122,7 +131,8 @@ Example:
 				line += "   (in " + in.output + ")"
 			}
 			var env []string
-			if src != nil {
+			toolArgs := args[1:]
+			if src != nil && id == claudeCodeID {
 				if file := claudeSettingsBaseURL(in.output); file != "" {
 					return &exit.CodedError{Code: exit.General,
 						Msg: file + " sets env.ANTHROPIC_BASE_URL, which overrides launch and bypasses ACH\n" +
@@ -137,20 +147,31 @@ Example:
 				if w := claudeTrustWarning(dir, files); w != "" {
 					u.verb("Warning", "%s", w)
 				}
-				addr, stop, err := startLaunchProxy(src, c.BaseURL)
+			}
+			if src != nil {
+				writeErr := writeAnthropicError
+				if id == codexID {
+					writeErr = writeOpenAIError
+				}
+				addr, stop, err := startLaunchProxy(src, c.BaseURL, writeErr)
 				if err != nil {
 					return &exit.CodedError{Code: exit.General, Msg: "launch proxy: " + err.Error(), Wrapped: err}
 				}
 				defer stop()
-				env = claudeEnv(os.Environ(), addr)
 				via := "models via " + c.BaseURL
 				if in.cred.Profile != "" || os.Getenv("ACH_PROFILE") != "" {
 					via += ", profile " + c.ProfileName
 				}
-				line += "   (" + via + ", Claude login kept)"
+				if id == claudeCodeID {
+					env = claudeEnv(os.Environ(), addr)
+					line += "   (" + via + ", Claude login kept)"
+				} else {
+					toolArgs = append(codexArgs(addr), toolArgs...)
+					line += "   (" + via + ", ChatGPT login kept)"
+				}
 			}
 			u.verb("Launching", "%s", line)
-			return runTool(cmd, path, args[1:], in.output, env)
+			return runTool(cmd, path, toolArgs, in.output, env)
 		},
 	}
 	cmd.Flags().StringVar(&flagEnv, "environment", "",
@@ -250,6 +271,13 @@ func claudeEnv(environ []string, addr string) []string {
 		}
 	}
 	return append(out, "ANTHROPIC_BASE_URL="+addr)
+}
+
+// codexArgs points codex's built-in OpenAI provider at the proxy: codex
+// keeps its own login (auth.json) and sends it there. model_provider
+// overrides one a config file selects, which would go past ACH.
+func codexArgs(addr string) []string {
+	return []string{"-c", `openai_base_url="` + addr + `/v1"`, "-c", `model_provider="openai"`}
 }
 
 func init() {

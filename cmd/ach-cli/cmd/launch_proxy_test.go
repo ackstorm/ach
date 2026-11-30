@@ -19,7 +19,7 @@ import (
 // sends one request with hdr through it.
 func proxyThrough(t *testing.T, f credFlags, upstream string, hdr http.Header) *http.Response {
 	t.Helper()
-	addr, stop, err := startLaunchProxy(&launchCred{f: f}, upstream)
+	addr, stop, err := startLaunchProxy(&launchCred{f: f}, upstream, writeAnthropicError)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestLaunchProxy_RefusesOtherCallers(t *testing.T) {
 	credTestEnv(t)
 	t.Setenv("ACH_INSECURE", "1")
 	seedProfile(t, "prod", oauthProfile(up.URL))
-	addr, stop, err := startLaunchProxy(&launchCred{}, up.URL)
+	addr, stop, err := startLaunchProxy(&launchCred{}, up.URL, writeAnthropicError)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,5 +187,15 @@ func TestLaunchCred_PinsProfileURL(t *testing.T) {
 	l.forget()
 	if _, err := l.get(context.Background()); err == nil || !strings.Contains(err.Error(), "restart launch") {
 		t.Fatalf("err = %v, want the pinned-URL refusal", err)
+	}
+}
+
+// The proxy answers codex in the OpenAI error shape.
+func TestLaunchProxy_OpenAIErrorShape(t *testing.T) {
+	w := httptest.NewRecorder()
+	writeOpenAIError(w, http.StatusUnauthorized, "authentication_error", "ACH: run ach-cli login")
+	if w.Code != http.StatusUnauthorized ||
+		w.Body.String() != `{"error":{"message":"ACH: run ach-cli login","type":"authentication_error"}}` {
+		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 }

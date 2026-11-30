@@ -31,6 +31,27 @@ names the file. If your ACH session ends while claude runs, claude shows
 message works without restarting claude. `/remote-control` stays
 unavailable: Claude Code turns it off behind any gateway.
 
+## Codex on your ChatGPT subscription
+
+```bash
+ach-cli launch codex                        # add --environment <env> to hydrate first
+alias codex='ach-cli launch codex --'       # every codex goes through ACH
+```
+
+`launch codex` keeps Codex's own ChatGPT login (its `auth.json`) and sends
+the model traffic through ACH, the same way as `launch claude`: a local port
+adds your ACH sign-in (or `--key ek-…`) to every request, and Codex's
+built-in OpenAI provider is pointed at it for that run only
+(`-c openai_base_url=…`, `-c model_provider="openai"`); nothing is written to
+your config. ACH passes your ChatGPT login on to models whose provider is
+`chatgpt`, so they run on your subscription. Ask for a model by the name
+your Environment lists, with `-m <name>` or `--model <name>`.
+
+`launch codex --models` instead starts Codex on the ACH provider that
+`--models` writes (below): no Codex login needed, and `chatgpt` models use
+the login you stored with
+[`ach-cli subscription login chatgpt`](use-your-chatgpt-subscription.md).
+
 ## Claude Code and Codex
 
 Add `--models` when you hydrate:
@@ -45,7 +66,8 @@ project's `.codex/config.toml`, so for Codex `--models` needs `--global` and is
 refused without it.
 
 `environment clone` and `launch` take `--models` too, except `launch claude`,
-which routes claude through ACH on its own (see above).
+which routes claude through ACH on its own (see above). Without `--models`,
+`launch codex` also routes codex through ACH on its own.
 
 Pass `--models` every time you hydrate or `launch` in that folder. A run
 without it removes what `--models` wrote, which is also how you go back to
