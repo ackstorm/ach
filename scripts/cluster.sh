@@ -371,21 +371,6 @@ reconcile_litellm() {
       }' 2>&1)"
   echo "[cluster.sh]   model 'demo.demo-flash' → ${seed_out}"
 
-  # A chatgpt/ deployment with no credential: the forwarder sends the
-  # caller's own ChatGPT login to it (TestChatGPTSubscription_LoginRequired).
-  # Never granted, never called upstream: the forwarder answers first.
-  for mid in $(curl -s http://localhost:4001/v1/model/info \
-        -H "Authorization: Bearer ${mk}" \
-      | jq -r '.data[] | select(.model_name=="e2e-chatgpt") | .model_info.id'); do
-    curl -s -X POST http://localhost:4001/model/delete \
-      -H "Authorization: Bearer ${mk}" -H 'Content-Type: application/json' \
-      -d "{\"id\":\"${mid}\"}" >/dev/null
-  done
-  seed_out="$(curl -s -X POST http://localhost:4001/model/new \
-      -H "Authorization: Bearer ${mk}" -H 'Content-Type: application/json' \
-      -d '{"model_name": "e2e-chatgpt", "litellm_params": {"model": "chatgpt/gpt-5.2"}}' 2>&1)"
-  echo "[cluster.sh]   model 'e2e-chatgpt' → ${seed_out}"
-
   # 2) Seed the demo Environment's three MCP servers (BIP closed-loop).
   #
   # Both point at the SAME ach-mcp-echo backend; the only difference is the
