@@ -16,10 +16,11 @@ Reconciles ACH CRDs; `Environment.spec.budget` → the `environment:<name>` tag 
   IDs each reconcile, then `POST /v1/access_group`) — plus the per-Environment deny-all shell team (`ShellTeamFailed` when it cannot be provisioned/repaired). Composite `Available=True`
   rolls both up — that's what `ach-cli environment hydrate` / the demo gate on.
   `spec.runtime.{modelGroups,mcpServerGroups,agentGroups}` take LiteLLM
-  access-group TAGS: model tags pass through to LiteLLM (never resolved by
-  ACH, so absent from hydrate/console); MCP/agent tags are expanded by the
-  operator from the LiteLLM snapshot into `runtime_*` + the access group
-  (`status.expandedRuntime`); no-match tags are ignored; stock LiteLLM stores
+  access-group TAGS, all expanded by the operator from the LiteLLM snapshot
+  into `runtime_*` (`status.expandedRuntime`), which hydrate and the
+  Environment views read. MCP/agent expansions also go to the access group by
+  id; a model tag goes to the access group as-is and LiteLLM expands it at
+  request time. No-match tags are ignored; stock LiteLLM stores
   no `agent_access_groups` — see `references/litellm-permission-model.md` §17.
   `spec.runtime.guardrails` (LiteLLM guardrail names) **requires a LiteLLM
   Enterprise licence** — team-scoped guardrails are premium-gated, so on an

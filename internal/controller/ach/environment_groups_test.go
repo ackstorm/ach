@@ -55,9 +55,34 @@ func TestExpandRuntimeGroups_ColdSnapshotWaits(t *testing.T) {
 	if !ok || !slices.Equal(mcp, []string{"s"}) || env.Status.ExpandedRuntime == nil {
 		t.Fatalf("warm snapshot: mcp=%v ok=%v status=%+v", mcp, ok, env.Status.ExpandedRuntime)
 	}
+	models := &achv1alpha1.Environment{Spec: achv1alpha1.EnvironmentSpec{
+		Runtime: achv1alpha1.RuntimeBlock{ModelGroups: []string{"g"}},
+	}}
+	if _, _, ok := expandRuntimeGroups(models, snapshot.LiteLLMSnapshot{}); ok {
+		t.Fatal("cold snapshot with modelGroups: ok = true, want false")
+	}
 	noGroups := &achv1alpha1.Environment{}
 	if _, _, ok := expandRuntimeGroups(noGroups, snapshot.LiteLLMSnapshot{}); !ok {
 		t.Fatal("no groups declared: a cold snapshot must not block")
+	}
+}
+
+// TestExpandRuntimeGroups_Models: the models an Environment grants are its
+// named ones plus every member of its model groups, each once.
+func TestExpandRuntimeGroups_Models(t *testing.T) {
+	snap := snapshot.LiteLLMSnapshot{
+		ModelGroups:     map[string][]string{"g": {"a", "b", "c"}},
+		MCPServerGroups: map[string][]string{},
+		A2AAgentGroups:  map[string][]string{},
+	}
+	env := &achv1alpha1.Environment{Spec: achv1alpha1.EnvironmentSpec{
+		Runtime: achv1alpha1.RuntimeBlock{Models: []string{"a"}, ModelGroups: []string{"g"}},
+	}}
+	if _, _, ok := expandRuntimeGroups(env, snap); !ok {
+		t.Fatal("warm snapshot: ok = false")
+	}
+	if got := projectedModels(env); !slices.Equal(got, []string{"a", "b", "c"}) {
+		t.Fatalf("projected models = %v, want [a b c]", got)
 	}
 }
 

@@ -50,10 +50,12 @@ type LiteLLMSnapshot struct {
 	// AgentEntry.AgentName field — D-13).
 	A2AAgents map[string]struct{}
 
-	// MCPServerGroups / A2AAgentGroups map an access-group tag
-	// (mcp_access_groups / agent_access_groups) to the sorted names carrying
-	// it. Non-nil after any successful refresh, so nil means "never
-	// refreshed" — the EnvironmentReconciler must not expand groups then.
+	// ModelGroups / MCPServerGroups / A2AAgentGroups map an access-group tag
+	// (model_info.access_groups / mcp_access_groups / agent_access_groups) to
+	// the sorted names carrying it. Non-nil after any successful refresh, so
+	// nil means "never refreshed" — the EnvironmentReconciler must not expand
+	// groups then.
+	ModelGroups     map[string][]string
 	MCPServerGroups map[string][]string
 	A2AAgentGroups  map[string][]string
 
@@ -306,6 +308,9 @@ func (s *Snapshotter) refresh(ctx context.Context) bool {
 		Models:     toSet(models, func(m litellm.ModelInfoResponse) string { return m.ModelName }),
 		MCPServers: toSet(mcps, func(m litellm.MCPServerEntry) string { return m.ServerName }),
 		A2AAgents:  toSet(agents, func(a litellm.AgentEntry) string { return a.AgentName }),
+		ModelGroups: groupsByTag(models, func(m litellm.ModelInfoResponse) (string, []string) {
+			return m.ModelName, m.ModelInfo.AccessGroups
+		}),
 		MCPServerGroups: groupsByTag(mcps, func(m litellm.MCPServerEntry) (string, []string) {
 			return m.ServerName, m.MCPAccessGroups
 		}),

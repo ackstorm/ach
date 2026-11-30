@@ -69,7 +69,7 @@ with only `authorizedTeams` is valid.
 | Field | Holds | Resolution |
 |-------|-------|------------|
 | `models` | LiteLLM `model_name` values | Exact string match. Provider-prefixed names (`openai/gpt-4o`) are allowed |
-| `modelGroups` | LiteLLM model access-group tags (`model_info.access_groups`) | Passed to LiteLLM as-is, expanded at request time. Never resolved by ACH, so tag-granted models do not appear in hydrate output or the console |
+| `modelGroups` | LiteLLM model access-group tags (`model_info.access_groups`) | Passed to LiteLLM as-is, which grants the tagged models at request time. The operator also expands them every reconcile so hydrate and the console list them; extras show in `status.expandedRuntime.models`. No need to repeat a group's models under `models` |
 | `mcpServers` | LiteLLM MCP `server_name` values | Must exist in LiteLLM. No `/` allowed: the name is the `/mcp/<name>` route |
 | `mcpServerGroups` | MCP access-group tags (`mcp_access_groups`) | The operator expands them every reconcile; extras show in `status.expandedRuntime.mcpServers` |
 | `a2aAgents` | LiteLLM A2A agent names | Must exist in LiteLLM. Same no-`/` rule as MCP |
@@ -172,7 +172,7 @@ people using their personal login.
 Useful status fields: `status.unresolvedRuntime.{models,mcpServers,a2aAgents,guardrails}`,
 `status.unresolvedContextPlugins`, `status.unresolvedContextSkills`,
 `status.unresolvedContextPrompts`, `status.unresolvedContextInstructions`,
-`status.expandedRuntime.{mcpServers,a2aAgents}` (granted only through a group).
+`status.expandedRuntime.{models,mcpServers,a2aAgents}` (granted only through a group).
 
 What each condition blocks:
 
