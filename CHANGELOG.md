@@ -4,6 +4,10 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Fixed
+
+- A `chatgpt/` model added to LiteLLM uses the caller's stored ChatGPT subscription from its first request. The forwarder took up to an hour to notice the model, and until then LiteLLM answered 400 "device-code login needs a human".
+
 ## [1.3.14] - 2026-11-30
 
 ### Fixed

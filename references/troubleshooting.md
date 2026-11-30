@@ -724,7 +724,8 @@ login dropped`. Fix: `ach-cli subscription login chatgpt`. 503: the access
 token expired and the refresh failed for another reason (OpenAI down, egress
 to `auth.openai.com` blocked); the log says `chatgpt: refresh failed`. A
 `chatgpt/` model answering LiteLLM's 400 "device-code login needs a human"
-was added less than an hour ago: the forwarder's model cache has not seen it.
+was added less than a minute after the forwarder last refreshed its model
+cache for an unknown model; retry after a minute.
 
 ### ❌ LibreChat (trusted IdP / Dex token): 403 `ach_login_required`
 
