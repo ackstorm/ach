@@ -17,8 +17,9 @@ import (
 var Version = "dev"
 
 var rootCmd = &cobra.Command{
-	Use:     "ach-cli",
-	Short:   "ACH CLI — operator/developer client for the ACH control plane. Agent? Run `ach-cli --skill` for the agent guide.",
+	Use: "ach-cli",
+	Short: "ACH CLI — operator/developer client for the ACH control plane. " +
+		"Agent? Run `ach-cli --skill` for the agent guide.",
 	Version: Version,
 	// main.go renders errors via exit.DispatchAndRender (the single §9.3
 	// renderer). Silence cobra's own error + usage dump so failures
