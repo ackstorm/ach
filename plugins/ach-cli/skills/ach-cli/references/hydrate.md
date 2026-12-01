@@ -7,7 +7,7 @@ ach-cli environment status <environment> -g                         # already th
 ach-cli environment hydrate <environment> -g --target <tool>         # e.g. --target claude-code
 ```
 
-Use this for the organization's baseline Environment. It writes into the tool's global
+Use this for the organization's baseline and your team's Environment. It writes into the tool's global
 config (`~/.claude/`, `~/.codex/`, `~/.config/opencode/`, …).
 
 ## One folder per Environment

@@ -183,12 +183,22 @@ What each condition blocks:
 
 ## Patterns
 
-- **Baseline plus add-ons.** One Environment everyone gets (`authorizedTeams: [default]`)
-  with the daily tools, then one per department that lists only what it adds; grants
-  are a union, so do not repeat the baseline.
+- **Layers, named by prefix.** The name says who uses an Environment and where it is
+  hydrated:
+  - a baseline everyone gets (`authorizedTeams: [default]`), hydrated globally;
+  - `team-<dept>`, hydrated globally by that team: its instructions and generic skills.
+    Keep MCP servers out of it, or they load in every member's session;
+  - `extras-<what>`, opt-in and hydrated globally: capabilities used the same way in any
+    project (search, browser, mail, voice);
+  - `tools-<what>`, hydrated in the project folders that need it: one tool or capability
+    with its MCP servers, skills and A2A agents together;
+  - `grants-<what>`: access only, never hydrated;
+  - `agents-<name>`: one per service agent (below).
+
+  Grants are a union, so a layer lists only what it adds to the baseline.
 - **Read-only vs read-write.** Keep `-ro` and `-rw` MCP servers in separate
   Environments and authorize the write one to fewer teams.
 - **One Environment per service agent.** An automated agent gets its own Environment,
   its own team, a `budget`, and one `ek-` key; revoking it never touches people.
-- **Multiple documents per file** are fine (`---`), grouped by audience, with a comment
-  above each explaining who it is for and why.
+- **One file per Environment**, named after it, in a folder named after its prefix: any
+  Environment is found from its name. A comment above each says who it is for and why.
