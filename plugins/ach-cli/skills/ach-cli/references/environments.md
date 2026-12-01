@@ -26,6 +26,6 @@ in again will not help: a platform administrator grants it by adding one of the 
 teams to that Environment. Administrators can see every Environment with
 `environment list --admin` (others get `403 not_admin`).
 
-A user can belong to several Environments: grants add up. A common shape is one
-organization-wide baseline installed globally plus one team or project Environment per
-folder.
+A user can belong to several Environments: grants add up. A common shape is the
+organization-wide baseline and the user's team Environment installed globally, plus one
+Environment per tool (`tools-*`) installed in the project folders that use it.
