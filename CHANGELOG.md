@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.3.17] - 2026-12-01
+
 ### Fixed
 
 - Codex through ACH starts each session on HTTPS straight away. ACH answers its Responses WebSocket with 426, the status Codex treats as "use HTTPS"; it was refused with 403, so Codex retried about five times and printed a fallback warning. Realtime WebSockets (`/v1/realtime`) are unchanged.
