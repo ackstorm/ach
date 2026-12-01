@@ -1,6 +1,6 @@
 ---
 name: {{skill}}
-description: Entry point to the organization's AI platform (ACH) at {{base}}. Environments are ACH objects, not local files or folders, so never search the disk for one. Use whenever the user mentions an Environment or wants to hydrate, install, list or find one, even by name alone ("hydrate the X environment here"); wants to get started or onboard; wants to install or sign in to ach-cli; sees no ACH models in OpenCode; asks to look up a contact or call an ACH tool or agent from an unconfigured repo; or asks how to get the organization's MCP servers, skills and plugins into OpenCode.
+description: Entry point to the organization's AI platform (ACH) at {{base}}. Environments are ACH objects, not local files or folders, so never search the disk for one. Use whenever the user mentions an Environment or wants to hydrate, install, list or find one, even by name alone ("hydrate the X environment here"); wants to set up, configure, get started with or onboard to ACH, in any language ("help me set up ACH", "ayúdame a configurar ACH"); wants to install or sign in to ach-cli; sees no ACH models in OpenCode; asks to look up a contact or call an ACH tool or agent from an unconfigured repo; or asks how to get the organization's MCP servers, skills and plugins into OpenCode.
 ---
 
 # {{provider}} platform (ACH): first setup
