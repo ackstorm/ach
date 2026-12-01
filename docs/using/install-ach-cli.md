@@ -69,3 +69,5 @@ ach-cli --version
 ```
 
 It prints the version you installed. Next: [sign in](sign-in.md).
+
+An agent learns `ach-cli` from the binary itself: `ach-cli --skill` prints its guide.

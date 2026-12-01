@@ -121,6 +121,10 @@ export function HowToCli() {
                 </TabsContent>
               </Tabs>
               <Step
+                note="Using ach-cli from an agent? Tell it to read the guide the binary ships."
+                code={`ach-cli --skill`}
+              />
+              <Step
                 note="Update in place. Your profiles are untouched."
                 code={`ach-cli upgrade                    # the latest release
 ach-cli upgrade --version <x.y.z>  # a given release`}

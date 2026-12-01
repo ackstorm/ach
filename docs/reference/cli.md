@@ -7,7 +7,7 @@ Every `ach-cli` command, as printed by `--help`.
 ## ach-cli
 
 ```text
-ACH CLI — operator/developer client for the ACH control plane
+ACH CLI — operator/developer client for the ACH control plane. Agent? Run `ach-cli --skill` for the agent guide.
 
 Usage:
   ach-cli [flags]
@@ -34,6 +34,7 @@ Available Commands:
 
 Flags:
   -h, --help      help for ach-cli
+      --skill     Print the agent guide for ach-cli
   -v, --version   version for ach-cli
 
 Use "ach-cli [command] --help" for more information about a command.
