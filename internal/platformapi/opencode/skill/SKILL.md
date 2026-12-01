@@ -15,14 +15,9 @@ installs it first. After installing or signing in, restart OpenCode: on OpenCode
 starts); the models appear a few seconds later.
 
 This skill gets `ach-cli` working, the user's Environments visible and a named
-Environment installed. Everything after that (folder layouts, MCP sign-in, keys) is the
-`ach-cli` skill, which an Environment brings when it is installed: load it then.
-
-For a lookup from the shell, a signed-in `ach-cli` is enough. Run
-`ach-cli mcp search <words...>`, inspect the returned pair with
-`ach-cli mcp describe <server> <tool>`, and use `ach-cli mcp call` with the schema's
-arguments. For another agent, use `ach-cli a2a search` and `ach-cli a2a call`.
-These paths work without hydrating an Environment or configuring a local MCP server.
+Environment installed. For everything else (calling a tool or agent from the shell,
+folder layouts, keys), run `ach-cli --skill` once `ach-cli` is installed: it prints the
+guide that matches the installed `ach-cli`.
 
 Never ask for, print, paste or commit a key or token.
 
@@ -90,8 +85,8 @@ Windows, run it from Git Bash.
 ach-cli environment list
 ```
 
-An Environment is what a tool may use: models, MCP servers, skills, plugins. If one the
-user needs is missing, they do not have access to it: an ACH administrator grants it.
+If one the user needs is missing, they do not have access to it: an ACH administrator
+grants it.
 
 If the user named an Environment, install that one into the current folder:
 
@@ -113,7 +108,7 @@ This writes into `~/.config/opencode/` its MCP servers (enabled), skills, comman
 agents, including the `ach-cli` skill. Do not restart OpenCode afterwards: it picks up
 the new MCP servers by itself within seconds, and restarting from inside a session
 breaks that session. For anything else (another Environment, a folder per project,
-keys), load the `ach-cli` skill.
+keys), run `ach-cli --skill`.
 
 {{/default_env}}
 ### Sign in to MCP servers

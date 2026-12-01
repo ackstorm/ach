@@ -10,6 +10,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ### Changed
 
+- The OpenCode setup skill covers only the first setup and points to `ach-cli --skill` for the rest, instead of repeating how to call tools and agents from the shell.
 - The OpenCode setup skill also loads when the user asks to set up or configure ACH, in any language ("ayúdame a configurar ACH"), not only "get started" or "onboard".
 
 ## [1.3.17] - 2026-12-01
