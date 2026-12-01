@@ -45,7 +45,7 @@ StringSlice (comma OR repeat), ONE parser (`parseTargets`, pkgcmd.go) shared by
 
 ```
 # agent guide: the embedded plugins/ach-cli skill (package plugins)
-ach-cli --skill | --skill=<topic>
+ach-cli --skill
 
 # session + profiles
 ach-cli login [url] [--profile p] [--no-browser] | logout | whoami | token

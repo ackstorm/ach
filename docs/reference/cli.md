@@ -33,9 +33,9 @@ Available Commands:
   whoami       Show who you are signed in as, your budget and your key allowance
 
 Flags:
-  -h, --help                   help for ach-cli
-      --skill topic[="main"]   Print the agent guide for ach-cli, or one of its topics with --skill=topic
-  -v, --version                version for ach-cli
+  -h, --help      help for ach-cli
+      --skill     Print the agent guide for ach-cli
+  -v, --version   version for ach-cli
 
 Use "ach-cli [command] --help" for more information about a command.
 ```

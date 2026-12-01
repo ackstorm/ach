@@ -41,8 +41,9 @@ var rootCmd = &cobra.Command{
 // `--help`, `--version`, and every subcommand short-circuit before this
 // RunE, so no other invocation surfaces it.
 func runRoot(cmd *cobra.Command) error {
-	if skillRequested(cmd) {
-		return writeSkill(cmd.OutOrStdout(), skillFlag)
+	if skillFlag {
+		writeSkill(cmd.OutOrStdout())
+		return nil
 	}
 	if isTerminal(cmd.OutOrStdout()) {
 		writeBanner(cmd.OutOrStdout())

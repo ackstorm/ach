@@ -4,7 +4,7 @@
 // that matches the binary, with no plugin installed.
 package plugins
 
-import "embed"
+import _ "embed"
 
-//go:embed ach-cli/skills/ach-cli/SKILL.md ach-cli/skills/ach-cli/references/*.md
-var ACHCLISkill embed.FS
+//go:embed ach-cli/skills/ach-cli/SKILL.md
+var ACHCLISkill string

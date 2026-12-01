@@ -8,56 +8,32 @@ import (
 	"testing"
 )
 
-func runSkill(t *testing.T, args ...string) (string, error) {
-	t.Helper()
+func TestAgentGuide_PrintsTheShippedSkill(t *testing.T) {
 	t.Cleanup(func() {
-		skillFlag = ""
-		rootCmd.Flags().Lookup("skill").Changed = false
+		skillFlag = false
 		rootCmd.SetArgs(nil)
 		rootCmd.SetOut(nil)
 	})
+	src, err := os.ReadFile("../../../plugins/ach-cli/skills/ach-cli/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
 	var out bytes.Buffer
 	rootCmd.SetOut(&out)
-	rootCmd.SetArgs(args)
-	err := rootCmd.Execute()
-	return out.String(), err
-}
-
-func TestAgentGuide_PrintsTheShippedGuide(t *testing.T) {
-	want, err := os.ReadFile("../../../plugins/ach-cli/skills/ach-cli/SKILL.md")
-	if err != nil {
+	rootCmd.SetArgs([]string{"--skill"})
+	if err := rootCmd.Execute(); err != nil {
 		t.Fatal(err)
 	}
-	got, err := runSkill(t, "--skill")
-	if err != nil {
-		t.Fatal(err)
+	got := out.String()
+	firstLine := strings.SplitN(string(src), "\n", 3)[1]
+	if !strings.Contains(got, firstLine) || !strings.Contains(got, "## Route the request") {
+		t.Fatalf("--skill does not print the ach-cli skill:\n%.300s", got)
 	}
-	if !strings.HasPrefix(got, string(want)) {
-		t.Fatalf("--skill does not start with SKILL.md")
+	if strings.Contains(got, "references/") {
+		t.Fatal("--skill still links to references/ files the agent does not have")
 	}
-	if !strings.Contains(got, "ach-cli --skill=<topic>") || !strings.Contains(got, "hydrate") {
-		t.Fatalf("--skill does not list the topics:\n%s", got[len(want):])
-	}
-}
-
-func TestAgentGuide_PrintsATopic(t *testing.T) {
-	want, err := os.ReadFile("../../../plugins/ach-cli/skills/ach-cli/references/hydrate.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := runSkill(t, "--skill=hydrate")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasPrefix(got, string(want)) {
-		t.Fatalf("--skill=hydrate does not print references/hydrate.md")
-	}
-}
-
-func TestAgentGuide_UnknownTopicNamesTheTopics(t *testing.T) {
-	_, err := runSkill(t, "--skill=nope")
-	if err == nil || !strings.Contains(err.Error(), "topics: ") || !strings.Contains(err.Error(), "login") {
-		t.Fatalf("want an error listing the topics, got %v", err)
+	if !strings.Contains(got, "| install |") {
+		t.Fatal("the routing table lost its labels")
 	}
 }
 

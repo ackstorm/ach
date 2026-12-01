@@ -6,7 +6,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ### Added
 
-- `ach-cli --skill` prints the guide for agents that use `ach-cli` (the `ach-cli` skill shipped in the binary, matching its version), and `ach-cli --skill=<topic>` one part of it (`hydrate`, `login`, `mcp`, `keys`…). `ach-cli --help` points agents at it. An agent in any tool can learn `ach-cli` as soon as it is installed, before any Environment is hydrated.
+- `ach-cli --skill` prints the guide for agents that use `ach-cli`: the `ach-cli` skill shipped in the binary, matching its version. `ach-cli --help` points agents at it. An agent in any tool can learn `ach-cli` as soon as it is installed, before any Environment is hydrated.
 
 ### Changed
 
