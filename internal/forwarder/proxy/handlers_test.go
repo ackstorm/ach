@@ -258,6 +258,35 @@ func TestHandlerV1_PkPassthrough(t *testing.T) {
 	}
 }
 
+// A WebSocket on /v1/responses is answered 426 without reaching LiteLLM; the
+// same upgrade on /v1/realtime is still forwarded.
+func TestHandlerV1_ResponsesWebSocket426(t *testing.T) {
+	upstream, rec := upstreamSpy()
+	defer upstream.Close()
+	deps := mkDeps(t, upstream, &mockSigner{}, precheck.Deps{EnvProvider: newEnvProvider()}, newBIPResolver())
+	kc := middleware.KeyContext{KeyType: keys.PrefixPk, OwnerEmail: "u@e"}
+
+	r := requestWithKC(t, http.MethodGet, "/v1/responses", kc, "")
+	r.Header.Set("Connection", "Upgrade")
+	r.Header.Set("Upgrade", "websocket")
+	w := httptest.NewRecorder()
+	HandlerV1(deps)(w, r)
+	if w.Code != http.StatusUpgradeRequired {
+		t.Errorf("status = %d; want 426", w.Code)
+	}
+	if rec.Calls() != 0 {
+		t.Errorf("upstream calls = %d; want 0", rec.Calls())
+	}
+
+	r = requestWithKC(t, http.MethodGet, "/v1/realtime", kc, "")
+	r.Header.Set("Connection", "Upgrade")
+	r.Header.Set("Upgrade", "websocket")
+	HandlerV1(deps)(httptest.NewRecorder(), r)
+	if rec.Calls() != 1 {
+		t.Errorf("realtime upstream calls = %d; want 1", rec.Calls())
+	}
+}
+
 // H14: HandlerV1 with ek_ + Environment → the three budget tags ride the
 // x-litellm-tags header and the body reaches LiteLLM byte-for-byte (the
 // FWD-06 metadata.tags rewrite is gone).

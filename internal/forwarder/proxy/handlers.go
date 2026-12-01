@@ -125,10 +125,24 @@ func HandlerModelInfo(deps HandlerDeps) http.HandlerFunc {
 // HandlerV1 returns the /v1/* proxy handler. No precheck, no JWT — LiteLLM
 // handles model-level auth via the shared key + key_id headers. A request
 // for a chatgpt model carries the caller's ChatGPT login (admitChatGPT).
+//
+// A WebSocket on /v1/responses gets 426: LiteLLM's WebSocket auth reads only
+// Authorization, which carries a ChatGPT login for chatgpt models, and its
+// frames would skip the body checks above. 426 makes Codex use HTTPS at once
+// instead of retrying.
 func HandlerV1(deps HandlerDeps) http.HandlerFunc {
-	return taggedPassthroughChecked(deps, "/v1", func(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
+	next := taggedPassthroughChecked(deps, "/v1", func(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
 		return admitChatGPT(w, r, deps)
 	})
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/responses" && hasUpgradeToken(r.Header["Connection"]) {
+			metrics.IncRequests("/v1", keyTypeFor(r.Context()), "websocket_not_supported")
+			render.Error(w, http.StatusUpgradeRequired, "websocket_not_supported",
+				"the Responses API is served over HTTPS only through ACH", middleware.RequestIDFromCtx(r.Context()))
+			return
+		}
+		next(w, r)
+	}
 }
 
 // HandlerGemini mirrors HandlerV1 for /gemini/*.
