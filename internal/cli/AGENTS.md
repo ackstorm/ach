@@ -44,6 +44,9 @@ StringSlice (comma OR repeat), ONE parser (`parseTargets`, pkgcmd.go) shared by
 `environment hydrate` and `local`, ids + aliases from `adapter.Lookup`.
 
 ```
+# agent guide: the embedded plugins/ach-cli skill (package plugins)
+ach-cli --skill | --skill=<topic>
+
 # session + profiles
 ach-cli login [url] [--profile p] [--no-browser] | logout | whoami | token
 ach-cli profile list | show [name] [--reveal] | use <name> | add <name> --url U --key ek-… | rename | remove

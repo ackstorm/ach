@@ -18,7 +18,7 @@ var Version = "dev"
 
 var rootCmd = &cobra.Command{
 	Use:     "ach-cli",
-	Short:   "ACH CLI — operator/developer client for the ACH control plane",
+	Short:   "ACH CLI — operator/developer client for the ACH control plane. Agent? Run `ach-cli --skill` for the agent guide.",
 	Version: Version,
 	// main.go renders errors via exit.DispatchAndRender (the single §9.3
 	// renderer). Silence cobra's own error + usage dump so failures
@@ -41,6 +41,9 @@ var rootCmd = &cobra.Command{
 // `--help`, `--version`, and every subcommand short-circuit before this
 // RunE, so no other invocation surfaces it.
 func runRoot(cmd *cobra.Command) error {
+	if skillRequested(cmd) {
+		return writeSkill(cmd.OutOrStdout(), skillFlag)
+	}
 	if isTerminal(cmd.OutOrStdout()) {
 		writeBanner(cmd.OutOrStdout())
 	}
