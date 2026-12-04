@@ -234,6 +234,25 @@ func TestConfig_ModelWithoutModeIsListed(t *testing.T) {
 	}
 }
 
+// A re-pointed alias: LiteLLM's live group row already describes the new
+// target while the cached admin view still holds the old one. The row wins;
+// the admin view only fills what the row lacks.
+func TestConfig_LiveGroupRowWinsOverCachedAlias(t *testing.T) {
+	groups := []litellm.ModelGroupInfo{{Name: "ackstorm.lite", Mode: ptr("chat"),
+		MaxInputTokens: ptr(524288.0), InputCostPerToken: ptr(1.5e-06), SupportsVision: true, SupportsReasoning: true}}
+	deps := map[string]litellm.ModelCaps{"old.target": {Mode: ptr("chat"), MaxInputTokens: ptr(128000.0),
+		MaxOutputTokens: ptr(16384.0), InputCostPerToken: ptr(1.5e-07), CacheReadInputTokenCost: ptr(3e-08),
+		SupportsVision: ptr(false), SupportsReasoning: ptr(false), SupportsPDFInput: ptr(true)}}
+	aliases := map[string]string{"ackstorm.lite": "old.target"}
+	lite := buildConfig("https://ach.test", "acme", "", "", groups, deps, aliases)["provider"].(map[string]any)["acme"].(map[string]any)["models"].(map[string]any)["ackstorm.lite"].(map[string]any)
+	limit, cost := lite["limit"].(map[string]any), lite["cost"].(map[string]any)
+	in := lite["modalities"].(map[string]any)["input"].([]string)
+	if limit["context"] != 524288 || lite["reasoning"] != true || len(in) != 3 || in[1] != "image" || in[2] != "pdf" ||
+		cost["input"] != 1.5 || limit["output"] != 16384 || cost["cache_read"] != 0.03 {
+		t.Fatalf("lite %v", lite)
+	}
+}
+
 // A responses model (LiteLLM's chatgpt/ provider) is listed like a chat model.
 func TestConfig_ResponsesModelIsListed(t *testing.T) {
 	groups := []litellm.ModelGroupInfo{

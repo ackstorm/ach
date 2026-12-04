@@ -13,6 +13,10 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 - The OpenCode setup skill covers only the first setup and points to `ach-cli --skill` for the rest, instead of repeating how to call tools and agents from the shell.
 - The OpenCode setup skill also loads when the user asks to set up or configure ACH, in any language ("ayúdame a configurar ACH"), not only "get started" or "onboard".
 
+### Fixed
+
+- The OpenCode config describes a re-pointed model alias as its new target at once. It kept the old target's context, input types, reasoning and prices for up to an hour, and fetches could alternate between the two descriptions. The config now takes every field LiteLLM's own model group answer carries, and uses ACH's cached copy only for what that answer lacks. That cached copy, which also feeds hydrate's model limits and the forwarder's `/v2/model/info` row for an alias, now refreshes every 5 minutes instead of every hour.
+
 ## [1.3.17] - 2026-12-01
 
 ### Fixed
