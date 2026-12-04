@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.3.18] - 2026-12-04
+
 ### Added
 
 - `ach-cli --skill` prints the guide for agents that use `ach-cli`: the `ach-cli` skill shipped in the binary, matching its version. `ach-cli --help` points agents at it. An agent in any tool can learn `ach-cli` as soon as it is installed, before any Environment is hydrated.
