@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	capsTTL         = time.Hour
+	capsTTL         = 5 * time.Minute
 	capsTimeout     = 15 * time.Second
 	capsMissRefresh = time.Minute
 )

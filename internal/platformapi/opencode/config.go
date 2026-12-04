@@ -173,7 +173,10 @@ func buildConfig(base, provider, defModel, defSmall string, groups []litellm.Mod
 			// list, which never holds agents, so every call is refused.
 			continue
 		}
-		caps := overlay(capsFromGroup(g), litellm.DeploymentCaps(deps, aliases, g.Name))
+		// The caller's live group row wins: LiteLLM resolves an alias there at
+		// once, while the admin view may still describe the old target. The
+		// admin view only fills what the row lacks (cache read, pdf/audio/video).
+		caps := overlay(litellm.DeploymentCaps(deps, aliases, g.Name), capsFromGroup(g))
 		// OpenCode cannot use embeddings, TTS, image, transcription. A model
 		// with no mode stays, as on GET /v1/models: LiteLLM leaves it unset
 		// when neither its config nor its cost map knows the model, which is
@@ -204,40 +207,44 @@ func buildConfig(base, provider, defModel, defSmall string, groups []litellm.Mod
 }
 
 func capsFromGroup(g litellm.ModelGroupInfo) litellm.ModelCaps {
-	return litellm.ModelCaps{Mode: g.Mode, MaxInputTokens: g.MaxInputTokens, MaxOutputTokens: g.MaxOutputTokens,
+	mode := g.Mode
+	if mode != nil && *mode == "" {
+		mode = nil // LiteLLM did not say; the deployment's mode may
+	}
+	return litellm.ModelCaps{Mode: mode, MaxInputTokens: g.MaxInputTokens, MaxOutputTokens: g.MaxOutputTokens,
 		InputCostPerToken: g.InputCostPerToken, OutputCostPerToken: g.OutputCostPerToken,
 		SupportsVision: &g.SupportsVision, SupportsFunctionCalling: &g.SupportsFunctionCalling,
 		SupportsReasoning: &g.SupportsReasoning}
 }
 
-// overlay returns base with every field dep knows replacing base's.
-func overlay(base, dep litellm.ModelCaps) litellm.ModelCaps {
-	pick := func(b, d *float64) *float64 {
-		if d != nil {
-			return d
+// overlay returns base with every field top knows replacing base's.
+func overlay(base, top litellm.ModelCaps) litellm.ModelCaps {
+	pick := func(b, t *float64) *float64 {
+		if t != nil {
+			return t
 		}
 		return b
 	}
-	pickB := func(b, d *bool) *bool {
-		if d != nil {
-			return d
+	pickB := func(b, t *bool) *bool {
+		if t != nil {
+			return t
 		}
 		return b
 	}
-	if dep.Mode != nil {
-		base.Mode = dep.Mode
+	if top.Mode != nil {
+		base.Mode = top.Mode
 	}
-	base.MaxInputTokens = pick(base.MaxInputTokens, dep.MaxInputTokens)
-	base.MaxOutputTokens = pick(base.MaxOutputTokens, dep.MaxOutputTokens)
-	base.InputCostPerToken = pick(base.InputCostPerToken, dep.InputCostPerToken)
-	base.OutputCostPerToken = pick(base.OutputCostPerToken, dep.OutputCostPerToken)
-	base.CacheReadInputTokenCost = pick(base.CacheReadInputTokenCost, dep.CacheReadInputTokenCost)
-	base.SupportsVision = pickB(base.SupportsVision, dep.SupportsVision)
-	base.SupportsPDFInput = pickB(base.SupportsPDFInput, dep.SupportsPDFInput)
-	base.SupportsAudioInput = pickB(base.SupportsAudioInput, dep.SupportsAudioInput)
-	base.SupportsVideoInput = pickB(base.SupportsVideoInput, dep.SupportsVideoInput)
-	base.SupportsFunctionCalling = pickB(base.SupportsFunctionCalling, dep.SupportsFunctionCalling)
-	base.SupportsReasoning = pickB(base.SupportsReasoning, dep.SupportsReasoning)
+	base.MaxInputTokens = pick(base.MaxInputTokens, top.MaxInputTokens)
+	base.MaxOutputTokens = pick(base.MaxOutputTokens, top.MaxOutputTokens)
+	base.InputCostPerToken = pick(base.InputCostPerToken, top.InputCostPerToken)
+	base.OutputCostPerToken = pick(base.OutputCostPerToken, top.OutputCostPerToken)
+	base.CacheReadInputTokenCost = pick(base.CacheReadInputTokenCost, top.CacheReadInputTokenCost)
+	base.SupportsVision = pickB(base.SupportsVision, top.SupportsVision)
+	base.SupportsPDFInput = pickB(base.SupportsPDFInput, top.SupportsPDFInput)
+	base.SupportsAudioInput = pickB(base.SupportsAudioInput, top.SupportsAudioInput)
+	base.SupportsVideoInput = pickB(base.SupportsVideoInput, top.SupportsVideoInput)
+	base.SupportsFunctionCalling = pickB(base.SupportsFunctionCalling, top.SupportsFunctionCalling)
+	base.SupportsReasoning = pickB(base.SupportsReasoning, top.SupportsReasoning)
 	return base
 }
 
