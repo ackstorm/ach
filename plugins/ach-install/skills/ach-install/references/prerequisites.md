@@ -28,6 +28,9 @@ the release namespace.
   (`system:auth-delegator`) and the `<release>-keygrant-editor` ClusterRole;
   the operator's RBAC is namespaced. With `scope: namespace` (which requires
   `installCRDs: false`) the release creates nothing outside its namespace;
+  the installer needs `admin` on the namespace plus every verb on the
+  `ach.ackstorm.ai` resources there (`admin` alone is refused: Kubernetes lets
+  nobody create a Role granting more than they hold), and
   someone with cluster rights applies the CRDs once per cluster:
   `kubectl apply -k "https://github.com/ackstorm/ach/config/crd?ref=v<X.Y.Z>"`.
 

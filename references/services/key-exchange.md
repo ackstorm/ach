@@ -12,7 +12,12 @@ in that namespace, each required to exist with the token's UID and not deleted
 more than 60 s ago (the API server's own rule); Role
 `<release>-platform-api-token-review`. Every refusal there is audited as
 `exchange.reason=unauthenticated`, a ServiceAccount of another namespace
-included; a failed read is 503 `not_ready`.
+included; a failed read is 503 `not_ready`, and both reads share one 5 s
+deadline. Not at parity with TokenReview: the JWKS cache (10 min) is the only
+signature authority, so a signing key removed from the cluster is accepted
+until the cache refreshes, and the token's `kubernetes.io.node` claim is not
+compared with the pod's node. In either scope a refused review logs
+`envkeys.exchange: token refused` with `why` and the review's own reason.
 
 Key exchange (`POST /platform/keys/exchange`, outside the `pk_`/`ek_` Authn
 subtree): `Authorization: Bearer <pod-bound ServiceAccount token>` whose

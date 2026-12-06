@@ -190,18 +190,32 @@ From Flux, that is a Kustomization on `./config/crd` of this repository at the
 release tag. All releases in the cluster share the definitions, so upgrade the
 releases together.
 
+Whoever installs the release needs, in its namespace, the built-in `admin`
+role and every verb on the `ach.ackstorm.ai` resources. `admin` alone is
+refused: the chart creates Roles that grant those resources, and Kubernetes
+lets nobody create a Role granting more than they hold.
+
 With `scope: namespace`:
 
 - [ServiceAccount token exchange](../integrate/exchange-a-serviceaccount-token.md)
   accepts only ServiceAccounts of the release namespace, so each customer's
   agents run in that customer's namespace. A `KeyGrant` naming a ServiceAccount
   of another namespace grants nothing.
+- **Agents share the namespace with ACH's secrets.** Anyone who can create a
+  pod there can mount the token signing keys, the LiteLLM master key and the
+  database credentials, not only run as an agent's ServiceAccount. Let only
+  your GitOps tool and the ach-agent operator create pods in it.
 - platform-api may read the pods and ServiceAccounts of its namespace, to
   confirm that a token's pod still exists.
 - `<release>-keygrant-editor` is a Role in the release namespace.
+- The LiteLLM master-key Secret stays in the release namespace:
+  `litellmConnection.masterKeySecretRef.namespace` naming another one fails
+  the render.
 
 With `scope: cluster` (the default), two releases need different release
-names: the ClusterRole and the ClusterRoleBinding are named after the release.
+names (the ClusterRole and the ClusterRoleBinding are named after the
+release) and `installCRDs: false` on every release but the first, which owns
+the resource definitions.
 
 ## Metrics and dashboards
 

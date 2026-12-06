@@ -627,7 +627,8 @@ ach-cli login <url>`. `ek-` keys in the old file still work server-side — use
 one with `ach-cli profile add <name> --url <url> --key ek-…`, or revoke it.
 
 ### ❌ Key exchange answers 401 `invalid_token` for a valid pod token (`scope=namespace`)
-The audit event says `exchange.reason=unauthenticated`. ✅ With Helm
+The audit event says `exchange.reason=unauthenticated`; the platform-api log
+line `envkeys.exchange: token refused` names the reason (`review=`). ✅ With Helm
 `scope=namespace` platform-api accepts only ServiceAccounts of its own
 namespace and reads the token's pod and ServiceAccount there: the agent runs
 in another namespace, or its pod or ServiceAccount was deleted or recreated

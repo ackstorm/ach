@@ -15,9 +15,10 @@ for Dex, and the namespace `ach`.
 - Rights to create cluster-scoped objects: the chart creates the ACH custom
   resource definitions (`*.ach.ackstorm.ai`), one ClusterRole and one
   ClusterRoleBinding. With `scope: namespace` (which requires
-  `installCRDs: false`) it creates nothing outside its namespace, so rights on
-  that namespace are enough once someone has applied the resource definitions
-  to the cluster;
+  `installCRDs: false`) it creates nothing outside its namespace: once
+  someone has applied the resource definitions to the cluster, the installer
+  needs the `admin` role on that namespace plus every verb on the
+  `ach.ackstorm.ai` resources there;
   see [Several releases in one cluster](choose-a-topology.md#several-releases-in-one-cluster).
 
 The chart is `oci://ghcr.io/ackstorm/charts/ach` and the image is

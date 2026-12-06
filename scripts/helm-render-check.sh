@@ -115,6 +115,8 @@ if out="$(helm template ach "$CHART" --set scope=namespace 2>&1)"; then
   fail "scope=namespace with installCRDs=true must fail the render"
 fi
 grep -q "kubectl apply -k" <<<"$out" || fail "scope=namespace with installCRDs=true: the error must name the kustomize command"
+helm template ach "$CHART" "${ns[@]}" --set litellmConnection.masterKeySecretRef.namespace=other >/dev/null 2>&1 \
+  && fail "scope=namespace: a master-key Secret in another namespace must fail the render (it needs a Role there)"
 
 # No rule of the operator's ClusterRole/Role may let it author a KeyGrant.
 # Each rule starts at a "- apiGroups" line; a rule naming the bare keygrants

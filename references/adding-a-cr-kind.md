@@ -30,7 +30,9 @@ first, then walk the matrix.
 
 1. **CRD + CEL** — `api/ach/v1alpha1/<kind>_types.go` with kubebuilder validation
    markers and CEL `x-kubernetes-validations` for cross-field invariants. Run
-   `make gen-code` (deepcopy + CRD bases) and `make gen-crd-ref-docs`.
+   `make gen-code` (deepcopy + CRD bases) and `make gen-crd-ref-docs`, and add
+   the new `bases/` file to `config/crd/kustomization.yaml` (the published
+   `kubectl apply -k` install; `make helm-sync-check` fails without it).
 2. **Projection table + `with_tx_notify`** — a Postgres projection table written
    **only by the operator**, emitting `NOTIFY ach_<kind>_changed` from the same
    transaction (`with_tx_notify`). Reader services (platform-api, forwarder,

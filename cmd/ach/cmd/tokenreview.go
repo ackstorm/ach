@@ -49,13 +49,11 @@ const (
 )
 
 // boundObject adapts a typed client's Get to the namespace review: what it
-// needs of a pod or a ServiceAccount, bounded like one TokenReview.
+// needs of a pod or a ServiceAccount.
 func boundObject[T metav1.Object](
 	get func(context.Context, string, metav1.GetOptions) (T, error),
 ) envkeys.BoundObjectFunc {
 	return func(ctx context.Context, name string) (envkeys.BoundObject, bool, error) {
-		ctx, cancel := context.WithTimeout(ctx, tokenReviewTimeout)
-		defer cancel()
 		o, err := get(ctx, name, metav1.GetOptions{})
 		if apierrors.IsNotFound(err) {
 			return envkeys.BoundObject{}, false, nil
@@ -96,8 +94,14 @@ func inClusterExchangeAuth(scope, namespace string) (
 		if err != nil {
 			return nil, nil, err
 		}
-		return envkeys.NamespaceTokenReview(namespace, verifier.Claims,
-			boundObject(c.Pods(namespace).Get), boundObject(c.ServiceAccounts(namespace).Get)), verifier.Verify, nil
+		review := envkeys.NamespaceTokenReview(namespace, verifier.Claims,
+			boundObject(c.Pods(namespace).Get), boundObject(c.ServiceAccounts(namespace).Get))
+		// Both reads share the bound of one TokenReview.
+		return func(ctx context.Context, token, audience string) (authnv1.TokenReviewStatus, error) {
+			ctx, cancel := context.WithTimeout(ctx, tokenReviewTimeout)
+			defer cancel()
+			return review(ctx, token, audience)
+		}, verifier.Verify, nil
 	}
 	c, err := authnv1client.NewForConfig(cfg)
 	if err != nil {

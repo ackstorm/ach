@@ -182,6 +182,7 @@ func ExchangeHandler(d ExchangeDeps) http.HandlerFunc {
 		}
 		requester, why := reviewedRequester(st, aud)
 		if why != "" {
+			d.Logger.Info("envkeys.exchange: token refused", "why", why, "review", st.Error)
 			deny(http.StatusUnauthorized, audit.OutcomeInvalidToken, "invalid ServiceAccount token", why)
 			return
 		}

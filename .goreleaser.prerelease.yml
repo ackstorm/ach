@@ -278,11 +278,10 @@ release:
     helm install ach oci://ghcr.io/ackstorm/charts/ach --version {{ .Version }}
     ```
 
-    #### Using kubectl
+    #### CRDs without Helm (`installCRDs: false`, required with `scope: namespace`)
 
     ```bash
-    kubectl apply -k https://github.com/ackstorm/ach/config/crd?ref={{ .Tag }}
-    kubectl apply -k https://github.com/ackstorm/ach/config/default?ref={{ .Tag }}
+    kubectl apply -k "https://github.com/ackstorm/ach/config/crd?ref={{ .Tag }}"
     ```
 
     ### What's New in this Pre-release:

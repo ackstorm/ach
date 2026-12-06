@@ -112,8 +112,9 @@ otherwise it answers 404.
   ServiceAccount in its own namespace and requires both to exist with the
   identifiers the token was issued for, as TokenReview does. A ServiceAccount
   of any other namespace gets 401 `invalid_token`, so agents run in ACH's
-  namespace, and anyone who can create a pod there can run it as an agent's
-  ServiceAccount.
+  namespace. Anyone who can create a pod there can run it as an agent's
+  ServiceAccount and can also mount ACH's own Secrets: the token signing keys,
+  the LiteLLM master key and the database credentials.
 - Before TokenReview, platform-api verifies the token's signature against the
   cluster's ServiceAccount JWKS (`GET /openid/v1/jwks` and
   `GET /.well-known/openid-configuration`). Kubernetes lets any authenticated
@@ -130,9 +131,10 @@ otherwise it answers 404.
   audit level `Request` or `RequestResponse`. Set level `Metadata` for
   `tokenreviews` in the API server audit policy (on EKS, check the control-plane
   audit policy).
-- Run agents in a namespace dedicated to them, where only Flux and the
-  ach-agent operator can create pods: anyone who can create a pod there can run
-  it as an agent's ServiceAccount.
+- With `scope: cluster`, run agents in a namespace dedicated to them, where
+  only Flux and the ach-agent operator can create pods: anyone who can create a
+  pod there can run it as an agent's ServiceAccount. With `scope: namespace`
+  that namespace is ACH's own, so the same restriction applies to it.
 
 ## Audit
 
@@ -159,6 +161,11 @@ they are counted in `ach_key_exchange_rejected_total{reason}` with reason
   cache, which accepts a deleted pod's token for up to 60 seconds. With
   `scope: namespace` the bound is the same: a pod being deleted keeps its
   token for 60 seconds.
+- With `scope: namespace` the cluster's ServiceAccount signing keys are read
+  through a 10 minute cache and nothing else checks the signature: a signing
+  key removed from the cluster is accepted for up to 10 minutes, where
+  TokenReview refuses it at once. The token's node binding is not compared
+  with the node the pod runs on.
 - Grant removal, key revoke and key suspend take effect within the 60 second
   resolver cache; suspend does not purge the cached JWT resolutions. When the
   operator revokes a key, forwarded LiteLLM traffic stops at once because the

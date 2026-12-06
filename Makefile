@@ -578,6 +578,10 @@ helm-sync-check: helm-sync ## CI gate: fail if `make helm-sync` left uncommitted
 	  grep -qxF -- "- bases/$$(basename $$f)" config/crd/kustomization.yaml || { \
 	    echo "config/crd/kustomization.yaml does not list $$f: \`kubectl apply -k config/crd\` would skip that CRD."; exit 1; }; \
 	done
+	@sed -n 's/^- //p' config/crd/kustomization.yaml | while read -r f; do \
+	  [ -f "config/crd/$$f" ] || { \
+	    echo "config/crd/kustomization.yaml lists $$f, which does not exist: \`kubectl apply -k config/crd\` would fail."; exit 1; }; \
+	done
 	@drift="$$(git status --porcelain -- deploy/helm/ach/crd-sources/)"; \
 	if [ -n "$$drift" ]; then \
 	  echo "CHART DRIFT: deploy/helm/ach/crd-sources/ is out of sync with config/crd/bases. Run \`make helm-sync\` and commit."; \

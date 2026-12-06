@@ -178,7 +178,7 @@ Helm (`cluster.sh`, `helm-sync`) is the only supported deploy path.
 | `gen-crd-ref-docs` | A | Render `docs/api-reference/` from CRD Go types. |
 | `gen-cli-ref-docs` | A | Render `docs/reference/cli.md` from the `ach-cli` command tree. |
 | `helm-sync` | A | Copy the chart's ONE mirrored surface: the generated CRDs (`config/crd/bases` → `deploy/helm/ach/crd-sources/`). The Grafana dashboards under `deploy/helm/ach/dashboards/` are NOT mirrored — they live there. |
-| `helm-sync-check` | A | Drift gate for both mirrored dirs (CI lint job). Fails when `helm-sync` produces a diff, or when `config/crd/kustomization.yaml` (the published `kubectl apply -k` install of the CRDs) does not list a file of `config/crd/bases/`. |
+| `helm-sync-check` | A | Drift gate for both mirrored dirs (CI lint job). Fails when `helm-sync` produces a diff, or when `config/crd/kustomization.yaml` (the published `kubectl apply -k` install of the CRDs) and the files of `config/crd/bases/` differ (one missing from it, or one it lists that does not exist). |
 | `helm-render-check` | A | Render-smoke of non-default chart topologies (gateway off / ingress on / G16 standalone CS). Runs in CI lint job. |
 
 ### Tests (`test-`)
