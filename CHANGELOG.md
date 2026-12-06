@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.3.20] - 2026-12-06
+
 ### Fixed
 
 - `ach-cli` no longer loses its login when a token refresh is interrupted. With `ach-cli launch`, a request the tool dropped while the refresh was in flight left the profile with a spent refresh token, and every later command answered `oauth session: token endpoint: invalid_grant; run ach-cli login`. The refresh now completes and saves the new token pair whatever the caller does, and every command refreshes under the same lock, not only `token` and `launch`.
