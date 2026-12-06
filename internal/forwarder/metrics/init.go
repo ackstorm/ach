@@ -10,14 +10,12 @@
 // Concurrency contract:
 //
 //   - Production: called ONCE in runForwarder before any traffic is
-//     served. Subsequent reads from Inc* delegations see the assigned
-//     values via process-start happens-before (no races possible
-//     because nothing else has started yet).
+//     served.
 //   - Tests: may call multiple times across test cases — last-init-wins
 //     so per-test isolation is achievable via t.Cleanup that resets the
-//     package vars to nil. NOT goroutine-safe to call concurrently
-//     across goroutines (no atomic / mutex — the production startup is
-//     single-threaded, and tests serialize within each function).
+//     package vars to nil. The vars are atomic pointers: a handler an
+//     earlier test left finishing may read them while the next test swaps
+//     them.
 //
 // Absence of an InitCollectors call yields zero-cost no-op delegations
 // from counters.go — same behavior as Phase 4 stubs. This is by design
@@ -42,9 +40,9 @@ import (
 //
 // Returns no error — the caller has already obtained the collectors
 // via metrics.NewForwarderCollectors and metrics.MustRegisterLitellmUnreachable
-// which panic on registry conflicts; this function is purely a
-// pointer assignment.
+// which panic on registry conflicts; this function only stores the two
+// pointers.
 func InitCollectors(c *coremetrics.ForwarderCollectors, lu *prometheus.CounterVec) {
-	collectors = c
-	litellmUnreachable = lu
+	collectors.Store(c)
+	litellmUnreachable.Store(lu)
 }

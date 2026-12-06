@@ -435,9 +435,15 @@ helper wiring and no empty MCP file. Without a model Claude Code
 sends its own default name and Codex takes the first entry of `/v1/models`,
 which can be an A2A agent. An `ek-` bearer
 (agents / CI) NEVER gets it: no interactive login to fall back on. `ach-cli
-token` prints the OAuth access token (refresh under `<configDir>/token.lock`
-— the AS rotates refresh tokens, so two concurrent helpers must not both
-refresh) or, for a machine profile, its `key`.
+token` prints the OAuth access token or, for a machine profile, its `key`.
+
+**Every refresh goes through `profileBearer` (bearer.go)**, whatever the
+command: under `<configDir>/token.lock` it re-reads the profile, refreshes if
+the token is still near expiry, and saves the rotated pair. The AS spends the
+refresh token as it answers, so a process that waited takes the saved pair and
+never presents the spent token, and the refresh and the save run detached from
+the caller's context: a tool that drops the request that triggered the refresh
+(the `launch` proxy) must not leave the profile with a dead refresh token.
 
 ### Instruction delivery (`adapter.InstructionTarget`, `hydrate/wiring_instructions.go`)
 

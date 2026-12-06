@@ -58,8 +58,8 @@ import (
 func resetCollectors(t *testing.T) {
 	t.Helper()
 	t.Cleanup(func() {
-		collectors = nil
-		litellmUnreachable = nil
+		collectors.Store(nil)
+		litellmUnreachable.Store(nil)
 	})
 }
 
