@@ -13,8 +13,12 @@ for Dex, and the namespace `ach`.
   mode is `ReadWriteOnce`; see [Choose a topology](choose-a-topology.md) for
   the case that needs `ReadWriteMany`.
 - Rights to create cluster-scoped objects: the chart creates the ACH custom
-  resource definitions (`*.ach.ackstorm.ai`), ClusterRoles and
-  ClusterRoleBindings.
+  resource definitions (`*.ach.ackstorm.ai`), one ClusterRole and one
+  ClusterRoleBinding. With `scope: namespace` (which requires
+  `installCRDs: false`) it creates nothing outside its namespace, so rights on
+  that namespace are enough once someone has applied the resource definitions
+  to the cluster;
+  see [Several releases in one cluster](choose-a-topology.md#several-releases-in-one-cluster).
 
 The chart is `oci://ghcr.io/ackstorm/charts/ach` and the image is
 `ghcr.io/ackstorm/ach` (amd64 and arm64, public). Chart `X.Y.Z` runs image

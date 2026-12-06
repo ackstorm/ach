@@ -78,7 +78,7 @@ extraEnv:
 
 | Key | Default | Meaning |
 |-----|---------|---------|
-| `installCRDs` | `true` | Ship the CRDs as managed templates, upgraded with the release and kept on `helm uninstall` (`helm.sh/resource-policy: keep`). Set `false` only when CRDs are applied out of band. |
+| `installCRDs` | `true` | Ship the CRDs as managed templates, upgraded with the release and kept on `helm uninstall` (`helm.sh/resource-policy: keep`). Set `false` only when CRDs are applied out of band (`kubectl apply -k "https://github.com/ackstorm/ach/config/crd?ref=v<X.Y.Z>"`). Must be `false` with `scope: namespace`: the render fails otherwise. |
 | `enterprise.enabled` | `false` | Turns on the Enterprise features; see `references/enterprise.md`. |
 | `image.repo` | `ghcr.io/ackstorm/ach` | The single image. |
 | `image.tag` | the chart's version | Pin it. |
@@ -116,6 +116,7 @@ release's `ACH_BASE_URL`, never foreign keys.
 
 | Key | Default | Meaning |
 |-----|---------|---------|
+| `scope` | `cluster` | `cluster`: ClusterRoleBinding to `system:auth-delegator` (TokenReview), `<release>-keygrant-editor` ClusterRole, a `KeyGrant` may name any namespace's ServiceAccount. `namespace`: no ClusterRole/ClusterRoleBinding (one release per namespace); platform-api reads the token's pod and ServiceAccount in its own namespace (Role, `get`), only that namespace's ServiceAccounts can exchange, `<release>-keygrant-editor` is a Role. Other values fail the render. Requires `installCRDs: false`. |
 | `platformApi.enabled` | `true` | REST API, OAuth server, console. |
 | `platformApi.replicas` | `1` | |
 | `platformApi.resources` | `{}` | |

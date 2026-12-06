@@ -626,6 +626,15 @@ with `pk:`/`ek:` is refused, with no migration: `rm ~/.config/ach/config.yaml &&
 ach-cli login <url>`. `ek-` keys in the old file still work server-side — use
 one with `ach-cli profile add <name> --url <url> --key ek-…`, or revoke it.
 
+### ❌ Key exchange answers 401 `invalid_token` for a valid pod token (`scope=namespace`)
+The audit event says `exchange.reason=unauthenticated`. ✅ With Helm
+`scope=namespace` platform-api accepts only ServiceAccounts of its own
+namespace and reads the token's pod and ServiceAccount there: the agent runs
+in another namespace, or its pod or ServiceAccount was deleted or recreated
+(new UID) after the token was issued. Move the agent into ACH's namespace, or
+install with `scope=cluster`. A 503 `not_ready` instead means the read
+failed: check the Role `<release>-platform-api-token-review`.
+
 ### ❌ ach-mcp-echo returns 401 invalid_token from /mcp/demo-mcp-echo
 ```bash
 curl -i -H 'Authorization: Bearer pk_demo' https://forwarder.local/mcp/demo-mcp-echo

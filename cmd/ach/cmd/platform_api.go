@@ -140,6 +140,7 @@ type platformAPIConfig struct {
 	OAuthAccessTTL  time.Duration // ACH_OAUTH_ACCESS_TTL, default 1h
 	OAuthRefreshTTL time.Duration // ACH_OAUTH_REFRESH_TTL, default 720h
 	KeyExchangeTTL  time.Duration // ACH_KEY_EXCHANGE_TOKEN_TTL, default 15m, 1m..1h
+	Scope           string        // ACH_SCOPE (Helm scope): cluster (default) or namespace
 }
 
 //nolint:gocyclo // linear env-to-config table
@@ -234,6 +235,9 @@ func validatePlatformAPIConfig() (*platformAPIConfig, error) {
 	}
 	if cfg.KeyExchangeTTL > maxKeyExchangeTTL {
 		return nil, fmt.Errorf("config: ACH_KEY_EXCHANGE_TOKEN_TTL=%s is above maximum %s", cfg.KeyExchangeTTL, maxKeyExchangeTTL)
+	}
+	if cfg.Scope = config.EnvOr("ACH_SCOPE", scopeCluster); cfg.Scope != scopeCluster && cfg.Scope != scopeNamespace {
+		return nil, fmt.Errorf("config: ACH_SCOPE=%q must be %q or %q", cfg.Scope, scopeCluster, scopeNamespace)
 	}
 	if cfg.Teams, err = teamPolicyFromEnv(); err != nil {
 		return nil, err
@@ -574,7 +578,7 @@ func buildPlatformAPIDeps(ctx context.Context, cfg *platformAPIConfig, logger *s
 		return out, fmt.Errorf("keystore.NewCachedResolver: %w", err)
 	}
 
-	tokenReview, verifySA, trErr := inClusterExchangeAuth()
+	tokenReview, verifySA, trErr := inClusterExchangeAuth(cfg.Scope, cfg.Namespace)
 	if trErr != nil {
 		logger.Warn("POST /platform/keys/exchange disabled: no in-cluster Kubernetes config", "err", trErr)
 	}

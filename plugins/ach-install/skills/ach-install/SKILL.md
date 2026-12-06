@@ -197,6 +197,15 @@ the schema back. Full procedure: `references/upgrade.md`.
   audit log (on EKS, check the control-plane audit policy). The chart also ships the
   `<release>-keygrant-editor` ClusterRole bound to nobody: bind it to platform admins only,
   since writing a `KeyGrant` is acting as its identity.
+- **Several releases in one cluster (one per customer namespace): `scope: namespace` plus
+  `installCRDs: false` on each** (the render fails with `installCRDs: true`); apply the CRDs
+  once per cluster and before each upgrade with
+  `kubectl apply -k "https://github.com/ackstorm/ach/config/crd?ref=v<X.Y.Z>"`. No ClusterRole or ClusterRoleBinding is created; token
+  exchange then accepts only ServiceAccounts of the release namespace (agents run there),
+  platform-api gets `get` on pods and serviceaccounts in it, and
+  `<release>-keygrant-editor` is a Role. With the default `scope: cluster`, two releases
+  need different release names. Each release still needs its own LiteLLM, Postgres, Valkey
+  and Dex.
 - Writing a content CR (`Plugin`, `Skill`, `Prompt`, `Instruction`, `Artifact`, the marketplaces) or a
   `LiteLLMConnection` is equivalent to reading every Secret in the ACH namespace: the
   operator resolves `authSecretRef` with its own identity. Give anyone who can write those

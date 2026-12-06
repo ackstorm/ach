@@ -2,6 +2,18 @@
 
 A pod trades its ServiceAccount token for an Environment-scoped ACH JWT. Read before changing `POST /platform/keys/exchange`, the exchange resolver or the `KeyGrant` reconciler. User-facing guide: `docs/integrate/exchange-a-serviceaccount-token.md`.
 
+The token review depends on Helm `scope` (→ `ACH_SCOPE`, refused at start
+unless `cluster` or `namespace`). `cluster`: a Kubernetes TokenReview through
+the `system:auth-delegator` ClusterRoleBinding. `namespace`:
+`envkeys.NamespaceTokenReview` answers the same `TokenReviewStatus` with no
+cluster-scoped call: verified claims (audience, `nbf`, `kubernetes.io`
+namespace = `POD_NAMESPACE`), then a `get` of the ServiceAccount and the pod
+in that namespace, each required to exist with the token's UID and not deleted
+more than 60 s ago (the API server's own rule); Role
+`<release>-platform-api-token-review`. Every refusal there is audited as
+`exchange.reason=unauthenticated`, a ServiceAccount of another namespace
+included; a failed read is 503 `not_ready`.
+
 Key exchange (`POST /platform/keys/exchange`, outside the `pk_`/`ek_` Authn
 subtree): `Authorization: Bearer <pod-bound ServiceAccount token>` whose
 audience is `ACH_BASE_URL` without a trailing slash, body
@@ -37,4 +49,4 @@ from the body check onwards, never a token; requests the earlier guards
 reject, and a global-limit 429 after a valid signature, are counted in
 `ach_key_exchange_rejected_total{reason}` and not audited. Only RS256/ES256
 ServiceAccount signing keys are supported.
-The operator projects `KeyGrant` CRs into `key_grants` (no NOTIFY: readers query it per resolve) and, after every grant change and on the 5-minute resync, revokes (LiteLLM first) each exchange key no grant allows and removes any budget from the `key:<id>` tag of each key the reconciled grant covers (one `/tag/info` read per key; a bound budget is deleted with `DeleteKeyBudget`), so the Environment's `spec.budget` is the only ceiling on an exchange key. Each sweep also deletes `key_grants` rows whose `KeyGrant` no longer exists; deleting a grant revokes only the keys it covered. `Ready=False` reasons: `IdentityUnknown` (LiteLLM `/user/info` has no such user: the identity must log in to ACH once), `EnvironmentMissing`. Writing a `KeyGrant` is acting as its identity: the chart ships ClusterRole `<release>-keygrant-editor` bound to nobody and aggregates no ACH role into `admin`/`edit` (`make helm-render-check` check 8; e2e `kubectl auth can-i`).
+The operator projects `KeyGrant` CRs into `key_grants` (no NOTIFY: readers query it per resolve) and, after every grant change and on the 5-minute resync, revokes (LiteLLM first) each exchange key no grant allows and removes any budget from the `key:<id>` tag of each key the reconciled grant covers (one `/tag/info` read per key; a bound budget is deleted with `DeleteKeyBudget`), so the Environment's `spec.budget` is the only ceiling on an exchange key. Each sweep also deletes `key_grants` rows whose `KeyGrant` no longer exists; deleting a grant revokes only the keys it covered. `Ready=False` reasons: `IdentityUnknown` (LiteLLM `/user/info` has no such user: the identity must log in to ACH once), `EnvironmentMissing`. Writing a `KeyGrant` is acting as its identity: the chart ships ClusterRole `<release>-keygrant-editor` (a Role with `scope=namespace`) bound to nobody and aggregates no ACH role into `admin`/`edit` (`make helm-render-check` check 8; e2e `kubectl auth can-i`).

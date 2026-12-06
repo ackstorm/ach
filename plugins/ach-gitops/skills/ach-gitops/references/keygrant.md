@@ -23,8 +23,12 @@ spec:
   `serviceAccounts`; lists from different grants are never combined.
 - **A grant naming a shared ServiceAccount is usable by every pod running it.** Name the
   most specific ServiceAccount the agent has.
+- **When ACH is installed with `scope: namespace`, only ServiceAccounts of ACH's own
+  namespace can exchange a token.** A grant naming another namespace's ServiceAccount is
+  accepted and grants nothing (the exchange answers 401 `invalid_token`).
 - **Writing a grant is acting as its identity.** Only platform admins may author them
-  (the chart's `<release>-keygrant-editor` ClusterRole, bound to nobody by default;
+  (the chart's `<release>-keygrant-editor` ClusterRole, or Role when ACH is installed
+  with `scope: namespace`, bound to nobody by default;
   `admin` and `edit` do not include it). Never grant an identity on behalf of someone
   without their say-so, and do not widen an existing grant to make an error go away.
 - The identity must have logged in to ACH once, and its teams must intersect the

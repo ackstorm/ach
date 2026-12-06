@@ -251,3 +251,16 @@ func TestValidatePlatformAPIConfig_KeyExchangeTTL(t *testing.T) {
 		})
 	}
 }
+
+func TestValidatePlatformAPIConfig_Scope(t *testing.T) {
+	for scope, want := range map[string]string{"": scopeCluster, "cluster": scopeCluster, "namespace": scopeNamespace, "Namespace": ""} {
+		t.Run(scope, func(t *testing.T) {
+			setRequiredPlatformAPIEnv(t)
+			t.Setenv("ACH_SCOPE", scope)
+			cfg, err := validatePlatformAPIConfig()
+			if (err == nil) != (want != "") || (err == nil && cfg.Scope != want) {
+				t.Fatalf("scope %q: cfg.Scope, err = %v, %v; want %q", scope, cfg, err, want)
+			}
+		})
+	}
+}

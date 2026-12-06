@@ -45,7 +45,9 @@ spec:
 
 Writing a `KeyGrant` is the power to act as its identity. The chart ships the
 ClusterRole `<release>-keygrant-editor` (`ach-keygrant-editor` for release
-`ach`; create, update, patch, delete on `keygrants`) bound to nobody. Bind it to the platform-admin group only:
+`ach`; create, update, patch, delete on `keygrants`) bound to nobody. With
+`scope: namespace` it is a Role of the same name: use `kind: Role` in the
+`roleRef` below. Bind it to the platform-admin group only:
 
 ```yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -97,13 +99,21 @@ The JWT's lifetime (and the response's `expires_in`) is
 `platformApi.keyExchange.tokenTTL` (default `15m`, between `1m` and `1h`).
 
 The route is mounted only when platform-api has in-cluster Kubernetes
-configuration (for TokenReview) and the OAuth authorization server; otherwise
-it answers 404.
+configuration (for the token review) and the OAuth authorization server;
+otherwise it answers 404.
 
 ## Installation requirements
 
-- The chart binds the platform-api ServiceAccount to `system:auth-delegator`
-  cluster-wide, which allows TokenReview and SubjectAccessReview only.
+- With `scope: cluster` (the default) the chart binds the platform-api
+  ServiceAccount to `system:auth-delegator` cluster-wide, which allows
+  TokenReview and SubjectAccessReview only.
+- With `scope: namespace` there is no cluster-wide binding and no TokenReview.
+  After the signature check below, platform-api reads the token's pod and
+  ServiceAccount in its own namespace and requires both to exist with the
+  identifiers the token was issued for, as TokenReview does. A ServiceAccount
+  of any other namespace gets 401 `invalid_token`, so agents run in ACH's
+  namespace, and anyone who can create a pod there can run it as an agent's
+  ServiceAccount.
 - Before TokenReview, platform-api verifies the token's signature against the
   cluster's ServiceAccount JWKS (`GET /openid/v1/jwks` and
   `GET /.well-known/openid-configuration`). Kubernetes lets any authenticated
@@ -146,7 +156,9 @@ they are counted in `ach_key_exchange_rejected_total{reason}` with reason
 - A JWT is a bearer token valid until it expires; deleting the pod does not
   revoke a JWT already issued. After a pod is deleted, exposure is bounded by
   the JWT lifetime (`tokenTTL`, 15 minutes by default) plus TokenReview's own
-  cache, which accepts a deleted pod's token for up to 60 seconds.
+  cache, which accepts a deleted pod's token for up to 60 seconds. With
+  `scope: namespace` the bound is the same: a pod being deleted keeps its
+  token for 60 seconds.
 - Grant removal, key revoke and key suspend take effect within the 60 second
   resolver cache; suspend does not purge the cached JWT resolutions. When the
   operator revokes a key, forwarded LiteLLM traffic stops at once because the

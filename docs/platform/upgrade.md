@@ -19,8 +19,12 @@ database.
    replacement starts, so changes to ACH resources wait for a moment. With
    content-service in the operator Pod, installing an Environment waits too.
 
-With `installCRDs: false`, apply the resource definitions from the new chart's
-`crd-sources/` directory yourself before the upgrade.
+With `installCRDs: false` (always the case with `scope: namespace`), apply the
+new version's resource definitions yourself before the upgrade:
+
+```bash
+kubectl apply -k "https://github.com/ackstorm/ach/config/crd?ref=v<X.Y.Z>"
+```
 
 ## Procedure
 
