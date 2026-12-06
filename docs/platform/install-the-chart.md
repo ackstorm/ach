@@ -152,6 +152,11 @@ API server audit level `Metadata` for `tokenreviews`, and bind the
 `<release>-keygrant-editor` ClusterRole (`ach-keygrant-editor` for release `ach`) to platform admins only. See
 [Agent credentials by token exchange](../integrate/exchange-a-serviceaccount-token.md).
 
+With `scope: namespace` the chart creates no cluster-wide binding: the platform
+API checks the token itself, only for ServiceAccounts of its own namespace,
+and `<release>-keygrant-editor` is a Role. See
+[Several releases in one cluster](choose-a-topology.md#several-releases-in-one-cluster).
+
 ## Related
 
 - [Configure sign-in](configure-sso.md): admins, teams, budgets.

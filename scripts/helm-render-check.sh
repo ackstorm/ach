@@ -95,6 +95,29 @@ awk -v RS='\n---\n' '/aggregate-to-(admin|edit)/' <<<"$(render)" | grep -q keygr
 grep -q "keygrants/finalizers" <<<"$(render --show-only templates/operator-rbac.yaml)" \
   || fail "operator RBAC lacks keygrants"
 
+# 8b. scope=namespace: nothing cluster-scoped, CRDs included (installCRDs=true
+# fails the render); platform-api reads the token's pod and ServiceAccount in
+# its namespace; the editor role is a Role.
+ns=(--set scope=namespace --set installCRDs=false)
+out="$(render "${ns[@]}")"
+grep -qE "^kind: (ClusterRole|ClusterRoleBinding|CustomResourceDefinition)$" <<<"$out" \
+  && fail "scope=namespace: a cluster-scoped object rendered"
+grep -A1 "name: ACH_SCOPE" <<<"$out" | grep -q 'value: "namespace"' \
+  || fail "scope=namespace: ACH_SCOPE not passed to platform-api"
+grep -q 'resources: \["pods", "serviceaccounts"\]' <<<"$(render "${ns[@]}" --show-only templates/platform-api-rbac.yaml)" \
+  || fail "scope=namespace: platform-api cannot read pods and serviceaccounts"
+editor="$(render "${ns[@]}" --show-only templates/keygrant-editor-role.yaml)"
+grep -q "^kind: Role$" <<<"$editor" || fail "scope=namespace: ach-keygrant-editor must be a Role"
+grep -q "kind: RoleBinding" <<<"$editor" && fail "scope=namespace: ach-keygrant-editor must ship bound to nobody"
+grep -A1 "name: ACH_SCOPE" <<<"$(render)" | grep -q 'value: "cluster"' || fail "default: ACH_SCOPE must be \"cluster\""
+helm template ach "$CHART" --set scope=tenant >/dev/null 2>&1 && fail "scope=tenant: an unknown scope must fail the render"
+if out="$(helm template ach "$CHART" --set scope=namespace 2>&1)"; then
+  fail "scope=namespace with installCRDs=true must fail the render"
+fi
+grep -q "kubectl apply -k" <<<"$out" || fail "scope=namespace with installCRDs=true: the error must name the kustomize command"
+helm template ach "$CHART" "${ns[@]}" --set litellmConnection.masterKeySecretRef.namespace=other >/dev/null 2>&1 \
+  && fail "scope=namespace: a master-key Secret in another namespace must fail the render (it needs a Role there)"
+
 # No rule of the operator's ClusterRole/Role may let it author a KeyGrant.
 # Each rule starts at a "- apiGroups" line; a rule naming the bare keygrants
 # resource, or every resource ("*"), must carry none of the authoring verbs.
@@ -141,4 +164,4 @@ grep -q "PAPI_PROBE" <<<"$(render "${probe[@]}" --show-only templates/platform-a
 [ "$(render "${probe[@]}" | grep -c "PAPI_PROBE")" -eq 1 ] \
   || fail "platformApi.extraEnv reached a component other than platform-api"
 
-echo "helm-render-check OK (10 topologies)"
+echo "helm-render-check OK (11 topologies)"

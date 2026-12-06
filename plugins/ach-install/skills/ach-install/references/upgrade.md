@@ -25,8 +25,9 @@
 
 There is no separate CRD step: do not `kubectl apply` the CRDs by hand before
 upgrading, unless you
-run with `installCRDs: false`, in which case apply the new chart's
-`crd-sources/` yourself first.
+run with `installCRDs: false` (always with `scope: namespace`), in which case apply the
+new version's CRDs yourself first:
+`kubectl apply -k "https://github.com/ackstorm/ach/config/crd?ref=v<X.Y.Z>"`.
 
 ## Procedure
 

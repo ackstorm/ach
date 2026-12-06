@@ -14,8 +14,27 @@
 # CRDs the same way it upgrades every other resource. Each CRD carries
 # `helm.sh/resource-policy: keep` so `helm uninstall` preserves them
 # (and the user's CRs) intact. Set false when CRDs are managed out-of-band
-# (Flux/ArgoCD Kustomization, kubectl apply in CD).
+# (Flux/ArgoCD Kustomization, kubectl apply in CD):
+#   kubectl apply -k "https://github.com/ackstorm/ach/config/crd?ref=v<X.Y.Z>"
+# Must be false with scope=namespace (the render fails otherwise).
 installCRDs: true
+
+# scope: which Kubernetes grants the release holds.
+#   cluster (default): POST /platform/keys/exchange reviews ServiceAccount
+#     tokens with TokenReview, a cluster-scoped call, so the chart creates a
+#     ClusterRoleBinding to system:auth-delegator. A KeyGrant may name a
+#     ServiceAccount of any namespace. <release>-keygrant-editor is a
+#     ClusterRole.
+#   namespace: the chart creates no ClusterRole and no ClusterRoleBinding, so
+#     several releases fit in one cluster, one per namespace. platform-api
+#     checks a token itself: the cluster's signature, then that its pod and
+#     ServiceAccount still exist in the release namespace (a Role: get on pods
+#     and serviceaccounts). Only ServiceAccounts of the release namespace can
+#     exchange a token, so agents run there. <release>-keygrant-editor is a
+#     Role.
+#     The CRDs are cluster-scoped, so this scope needs installCRDs=false and
+#     the CRDs applied once per cluster (see installCRDs).
+scope: cluster
 
 # ACH Enterprise features (ee/, ACKstorm Enterprise License): conversation
 # classification, observability analytics except the console Overview, and

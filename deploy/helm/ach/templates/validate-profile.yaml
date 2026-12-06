@@ -1,2 +1,12 @@
-{{- /* Renders nothing; fails the render on an obsolete `profile:` value. */ -}}
+{{- /* Renders nothing; fails the render on an obsolete `profile:` value, an unknown `scope`, or a namespace-scoped release asked for something outside its namespace. */ -}}
 {{- include "ach.rejectIdentityProfile" . -}}
+{{- if not (has .Values.scope (list "cluster" "namespace")) -}}
+{{- fail (printf "scope must be \"cluster\" or \"namespace\", got %q" (toString .Values.scope)) -}}
+{{- end -}}
+{{- if and (eq .Values.scope "namespace") .Values.installCRDs -}}
+{{- fail (printf "scope \"namespace\" creates nothing cluster-scoped: set installCRDs=false and apply the CRDs once per cluster with: kubectl apply -k \"https://github.com/ackstorm/ach/config/crd?ref=v%s\"" .Chart.Version) -}}
+{{- end -}}
+{{- $masterKeyNS := .Values.litellmConnection.masterKeySecretRef.namespace -}}
+{{- if and (eq .Values.scope "namespace") $masterKeyNS (ne $masterKeyNS .Release.Namespace) -}}
+{{- fail (printf "scope \"namespace\" creates nothing outside the release namespace: litellmConnection.masterKeySecretRef.namespace=%q would need a Role there; keep the Secret in %q" $masterKeyNS .Release.Namespace) -}}
+{{- end -}}

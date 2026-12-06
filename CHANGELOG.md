@@ -4,6 +4,20 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Added
+
+- Helm value `scope`, `cluster` (default, unchanged behaviour) or `namespace`. With `scope: namespace` the chart creates no ClusterRole and no ClusterRoleBinding, so several releases can run in one cluster, one per namespace, each installed with rights on its namespace alone (the `admin` role plus every verb on `ach.ackstorm.ai` resources). This scope requires `installCRDs: false` (the render fails otherwise): someone with cluster rights applies the CRDs once per cluster with `kubectl apply -k "https://github.com/ackstorm/ach/config/crd?ref=v<X.Y.Z>"`. ServiceAccount token exchange keeps working without TokenReview: platform-api checks the token against the cluster's signing keys and confirms its pod and ServiceAccount still exist. In this scope only ServiceAccounts of the release namespace can exchange a token, so agents run in ACH's namespace, where anyone who can create a pod can also mount ACH's Secrets; `<release>-keygrant-editor` is a Role; and a LiteLLM master-key Secret in another namespace fails the render. See "Several releases in one cluster" in the topology guide.
+
+### Changed
+
+- The chart no longer creates the ClusterRole `<release>-platform-api` and its ClusterRoleBinding. The role had no rules and granted nothing; `helm upgrade` removes both.
+
+### Fixed
+
+- `kubectl apply -k` on `config/crd` installs all 11 CRDs. It skipped `KeyGrant`, `Skill` and `SkillMarketplace`. The release notes pin that command to the release tag; they pointed at `main`.
+- platform-api logs why it refused a ServiceAccount token at `POST /platform/keys/exchange` (`envkeys.exchange: token refused`); the audit event only said `unauthenticated`.
+- The release notes no longer offer `kubectl apply -k .../config/default` to install the operator: that overlay does not install ACH. Install with the Helm chart.
+
 ## [1.3.18] - 2026-12-04
 
 ### Added

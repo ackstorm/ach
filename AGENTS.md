@@ -65,7 +65,11 @@ local package manager `local repo`/`local plugin`/`local skill`) that drops the
 k8s.io/* + controller-runtime deps. Both
 share `internal/cli/*`. Go (controller-runtime, k8s.io/* per `go.mod`).
 
-**One install topology** (the chart fails the render on a `profile: identity` value).
+**One install topology** (the chart fails the render on a `profile: identity` value),
+in one of two scopes: Helm `scope: cluster` (default) or `scope: namespace`
+(no ClusterRole or ClusterRoleBinding, one release per namespace; requires
+`installCRDs: false`, the CRDs then come from `kubectl apply -k` on
+`config/crd`: `docs/platform/choose-a-topology.md`).
 The e2e cluster runs one release: `ach.e2e.local`.
 
 A React console lives in `ui/` (imported from `alitellm-auth`), built by
@@ -144,7 +148,9 @@ non-operator service. The platform-api UI writes `origin='ui'` draft Environment
 `ach-jwt-signing-keys` Secret informer; the platform-api's only k8s
 touchpoints are the Dex leg of the OAuth AS and TokenReview for
 `POST /platform/keys/exchange` (a cluster-wide `system:auth-delegator`
-ClusterRoleBinding; outside a cluster the route is not mounted).
+ClusterRoleBinding; with Helm `scope=namespace` no cluster-wide grant: a `get`
+on pods and ServiceAccounts in its namespace, and only that namespace's
+ServiceAccounts exchange; outside a cluster the route is not mounted).
 
 Content-service runs **by default** as a **sidecar in the operator Pod**
 (co-located because the artifact PVC is RWO) — no `ach-content-service`

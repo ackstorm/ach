@@ -1,50 +1,44 @@
 {{- if .Values.platformApi.enabled }}
+# platform-api's one Kubernetes privilege is reviewing ServiceAccount tokens
+# for POST /platform/keys/exchange.
+{{- if eq .Values.scope "namespace" }}
 ---
-# ClusterRole — platform-api needs NO K8s API access after issue #34.
-#
-# Pre-issue-34 the platform-api held a controller-runtime informer cache for
-# Secret (Dex client-secret hot-reload) and seven ACH CRD Kinds (environments,
-# plugins, prompts, instructions, artifacts, pluginmarketplaces, backendidentitypolicies),
-# plus a `patch` verb on the four external-reference kinds for the
-# ach.ackstorm.ai/force-refresh annotation write path.
-#
-# Issue #34 makes Postgres the source of truth:
-#   - Environment reads go through the pgxpool-backed store (Phase B1).
-#   - /admin/refresh signals the operator via NOTIFY ach_refresh + the
-#     force_refresh_requested_at column (Phase B2).
-#   - Dex client-secret is read from env at boot; no Secret informer.
-#
-# Result: platform-api's own ClusterRole stays empty. Its one K8s privilege
-# is TokenReview for POST /platform/keys/exchange, through the built-in
-# system:auth-delegator ClusterRole (binding below).
+# scope=namespace: platform-api checks the token's signature itself and reads
+# the pod and the ServiceAccount the token is bound to, in this namespace only.
 apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
+kind: Role
 metadata:
-  name: {{ .Release.Name }}-platform-api
+  name: {{ .Release.Name }}-platform-api-token-review
+  namespace: {{ .Release.Namespace }}
   labels:
     {{- include "ach.commonLabels" . | nindent 4 }}
     app.kubernetes.io/component: platform-api
-rules: []
+rules:
+- apiGroups: [""]
+  resources: ["pods", "serviceaccounts"]
+  verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
+kind: RoleBinding
 metadata:
-  name: {{ .Release.Name }}-platform-api
+  name: {{ .Release.Name }}-platform-api-token-review
+  namespace: {{ .Release.Namespace }}
   labels:
     {{- include "ach.commonLabels" . | nindent 4 }}
     app.kubernetes.io/component: platform-api
 roleRef:
   apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: {{ .Release.Name }}-platform-api
+  kind: Role
+  name: {{ .Release.Name }}-platform-api-token-review
 subjects:
 - kind: ServiceAccount
   name: ach-platform-api
   namespace: {{ .Release.Namespace }}
+{{- else }}
 ---
-# TokenReview for POST /platform/keys/exchange. system:auth-delegator grants
-# create on tokenreviews and subjectaccessreviews, nothing else. Cluster-scoped
-# because TokenReview is.
+# scope=cluster: TokenReview. system:auth-delegator grants create on
+# tokenreviews and subjectaccessreviews, nothing else. Cluster-scoped because
+# TokenReview is.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
@@ -60,4 +54,5 @@ subjects:
 - kind: ServiceAccount
   name: ach-platform-api
   namespace: {{ .Release.Namespace }}
+{{- end }}
 {{- end }}

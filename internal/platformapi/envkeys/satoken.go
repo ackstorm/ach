@@ -57,32 +57,38 @@ func NewSATokenVerifier(fetch OIDCFetchFunc) *SATokenVerifier {
 // issuer; ErrSATokenInvalid, or ErrSAKeysUnavailable when the keys cannot be
 // had.
 func (v *SATokenVerifier) Verify(ctx context.Context, token string) error {
+	_, err := v.Claims(ctx, token)
+	return err
+}
+
+// Claims is Verify, returning the verified payload.
+func (v *SATokenVerifier) Claims(ctx context.Context, token string) ([]byte, error) {
 	// Only asymmetric algorithms: none and HS* never parse.
 	jws, err := jose.ParseSigned(token, []jose.SignatureAlgorithm{jose.RS256, jose.ES256})
 	if err != nil || len(jws.Signatures) != 1 {
-		return ErrSATokenInvalid
+		return nil, ErrSATokenInvalid
 	}
 	kid := jws.Signatures[0].Header.KeyID
 	issuer, keys, err := v.keysFor(ctx, kid)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	cands := keys.Key(kid)
 	if kid == "" || len(cands) == 0 {
-		return ErrSATokenInvalid
+		return nil, ErrSATokenInvalid
 	}
 	payload, err := jws.Verify(cands[0].Key)
 	if err != nil {
-		return ErrSATokenInvalid
+		return nil, ErrSATokenInvalid
 	}
 	var c struct {
 		Iss string  `json:"iss"`
 		Exp float64 `json:"exp"`
 	}
 	if json.Unmarshal(payload, &c) != nil || c.Iss == "" || c.Iss != issuer || c.Exp <= float64(v.now().Unix()) {
-		return ErrSATokenInvalid
+		return nil, ErrSATokenInvalid
 	}
-	return nil
+	return payload, nil
 }
 
 // keysFor returns the cached issuer and key set, refreshing when stale or

@@ -20,7 +20,13 @@ PodDisruptionBudget with `maxUnavailable: 1` renders for `platformApi`,
 
 | Key | Default | Purpose |
 |---|---|---|
-| `installCRDs` | `true` | Install the CRDs with the release. `helm upgrade` upgrades them and `helm uninstall` keeps them. Set `false` when another tool applies the CRDs. |
+| `installCRDs` | `true` | Install the CRDs with the release. `helm upgrade` upgrades them and `helm uninstall` keeps them. Set `false` when another tool applies the CRDs: `kubectl apply -k "https://github.com/ackstorm/ach/config/crd?ref=v<X.Y.Z>"`. Must be `false` with `scope: namespace`; the render fails otherwise. |
+
+## `scope`
+
+| Key | Default | Purpose |
+|---|---|---|
+| `scope` | `cluster` | Which Kubernetes grants the release holds. `cluster`: a ClusterRoleBinding to `system:auth-delegator` (TokenReview) for ServiceAccount token exchange, a `KeyGrant` may name a ServiceAccount of any namespace, and `<release>-keygrant-editor` is a ClusterRole. `namespace`: no ClusterRole and no ClusterRoleBinding; platform-api checks a token against the cluster's signing keys and reads its pod and ServiceAccount in the release namespace (a Role with `get` on both), only ServiceAccounts of the release namespace can exchange a token, and `<release>-keygrant-editor` is a Role. Any other value fails the render. `namespace` requires `installCRDs: false`. |
 
 ## `enterprise`
 
