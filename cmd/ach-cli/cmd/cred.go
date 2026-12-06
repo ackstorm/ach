@@ -83,7 +83,7 @@ func resolveCred(ctx context.Context, f credFlags) (cred, error) {
 	}
 	switch {
 	case key == "":
-		if c.Bearer, err = profileBearer(ctx, file, path, prof); err != nil {
+		if c.Bearer, err = profileBearer(ctx, path, name, prof, f.Insecure || config.InsecureFromEnv()); err != nil {
 			return cred{}, err
 		}
 		if prof.OAuth != nil {

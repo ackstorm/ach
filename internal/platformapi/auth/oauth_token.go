@@ -57,7 +57,7 @@ func (d OAuthDeps) token(w http.ResponseWriter, r *http.Request) {
 			oauthError(w, 400, "invalid_grant", "")
 			return
 		}
-		d.issue(w, r, c.oauthUser, clientID)
+		d.issue(w, r, c.oauthUser, clientID, "")
 	case "refresh_token":
 		d.refreshToken(w, r, clientID)
 	case deviceGrantType:
@@ -88,6 +88,11 @@ func (d OAuthDeps) token(w http.ResponseWriter, r *http.Request) {
 // of a bare invalid_grant: its client waits for the winner's tokens (the
 // opencode plugin's rotation.json) as long as Dex may take, while a dead
 // token still fails at once.
+//
+// Once the grant has answered, the spent token gets the same pair again for
+// rotatingTTL: the answer may never have reached the client (killed, or the
+// connection dropped, before it saved the pair), and its retry would
+// otherwise find a dead token and force a login.
 func (d OAuthDeps) refreshToken(w http.ResponseWriter, r *http.Request, clientID string) {
 	presented := r.PostForm.Get("refresh_token")
 	var rf oauthRefresh
@@ -97,13 +102,20 @@ func (d OAuthDeps) refreshToken(w http.ResponseWriter, r *http.Request, clientID
 		return
 	}
 	if !ok {
-		if rotating, _ := d.Store.Get(r.Context(), rotatingKind, presented, new(bool)); rotating {
+		var rot rotation
+		rotating, _ := d.Store.Get(r.Context(), rotatingKind, presented, &rot)
+		switch {
+		case rotating && rot.Refresh == "":
 			d.Auth.Logger.Info("oauth: refresh refused: a concurrent refresh is rotating the token", "client_id", clientID)
 			oauthError(w, 400, "invalid_grant", errRotating)
-			return
+		case rotating && rot.ClientID == clientID && d.liveSession(r.Context(), rot.oauthUser) == nil:
+			d.Auth.Logger.Info("oauth: spent refresh token presented again; answering with the pair it was rotated to",
+				"sub", rot.Sub, "client_id", clientID)
+			writeTokenPair(w, rot.Access, rot.Refresh, time.Until(rot.Expires))
+		default:
+			d.Auth.Logger.Info("oauth: refresh refused: unknown refresh token", "client_id", clientID)
+			oauthError(w, 400, "invalid_grant", "")
 		}
-		d.Auth.Logger.Info("oauth: refresh refused: unknown refresh token", "client_id", clientID)
-		oauthError(w, 400, "invalid_grant", "")
 		return
 	}
 	// restore hands the taken token back. Uncancelable: the client may have
@@ -119,7 +131,7 @@ func (d OAuthDeps) refreshToken(w http.ResponseWriter, r *http.Request, clientID
 		oauthError(w, 400, "invalid_grant", "")
 		return
 	}
-	if err := d.Store.Put(r.Context(), rotatingKind, presented, true, rotatingTTL); err != nil {
+	if err := d.Store.Put(r.Context(), rotatingKind, presented, rotation{}, rotatingTTL); err != nil {
 		d.Auth.Logger.Warn("oauth: rotation marker not stored; a racer is told invalid_grant", "err", err)
 	}
 	// A record of an ended session never reaches Dex: the replay would rotate
@@ -144,7 +156,7 @@ func (d OAuthDeps) refreshToken(w http.ResponseWriter, r *http.Request, clientID
 		oauthError(w, 500, "server_error", "")
 		return
 	}
-	if !d.issue(w, r, rf.oauthUser, clientID) {
+	if !d.issue(w, r, rf.oauthUser, clientID, presented) {
 		// No new pair went out: the client's retry works instead of
 		// forcing a fresh login.
 		restore()
@@ -162,6 +174,16 @@ const (
 	rotatingKind = "rotating"
 	rotatingTTL  = 2 * dexRefreshTimeout
 )
+
+// rotation is the rotating record of a refresh token: empty while the grant
+// that took it runs, then the pair that grant issued and whom it was for.
+type rotation struct {
+	oauthUser
+	ClientID string    `json:"client_id,omitempty"`
+	Access   string    `json:"access,omitempty"`
+	Refresh  string    `json:"refresh,omitempty"`
+	Expires  time.Time `json:"expires,omitzero"` // of the access token
+}
 
 // errIdPRefused: the identity provider no longer honours the user — every
 // session of that user is over (the Dex token and the oauth pk_ are gone) —
@@ -291,9 +313,10 @@ func (d OAuthDeps) replayDexToken(ctx context.Context, sub string) (groups []str
 }
 
 // issue answers the grant with a new token pair; false when it answered
-// an error instead and no pair went out. Every grant crosses it, so a code or
+// an error instead and no pair went out. spent is the refresh token the grant
+// consumed ("" for a login): it keeps answering with this pair for rotatingTTL. Every grant crosses it, so a code or
 // device approval from before an EndSessions buys nothing.
-func (d OAuthDeps) issue(w http.ResponseWriter, r *http.Request, u oauthUser, clientID string) bool {
+func (d OAuthDeps) issue(w http.ResponseWriter, r *http.Request, u oauthUser, clientID, spent string) bool {
 	sub, userID := u.Sub, u.UserID
 	if err := d.liveSession(r.Context(), u); err != nil {
 		if errors.Is(err, errIdPRefused) {
@@ -327,16 +350,27 @@ func (d OAuthDeps) issue(w http.ResponseWriter, r *http.Request, u oauthUser, cl
 		oauthError(w, 500, "server_error", "")
 		return false
 	}
+	if spent != "" {
+		// Uncancelable: the client this record exists for is the one that is gone.
+		rot := rotation{oauthUser: u, ClientID: clientID, Access: access, Refresh: refresh, Expires: time.Now().Add(d.AccessTTL)}
+		if err := d.Store.Put(context.WithoutCancel(r.Context()), rotatingKind, spent, rot, rotatingTTL); err != nil {
+			d.Auth.Logger.Warn("oauth: rotated pair not kept; a retry with the spent token is told invalid_grant", "err", err)
+		}
+	}
+	writeTokenPair(w, access, refresh, d.AccessTTL)
+	return true
+}
+
+func writeTokenPair(w http.ResponseWriter, access, refresh string, expiresIn time.Duration) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Pragma", "no-cache")
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"access_token":  access,
 		"token_type":    "Bearer",
-		"expires_in":    int(d.AccessTTL / time.Second),
+		"expires_in":    int(expiresIn / time.Second),
 		"refresh_token": refresh,
 	})
-	return true
 }
 
 // ensureOAuthPK guarantees one live purpose='oauth' row for sub: reuse it

@@ -3,12 +3,10 @@
 package cmd
 
 import (
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -16,23 +14,17 @@ import (
 
 	"github.com/ackstorm/ach/internal/cli/config"
 	"github.com/ackstorm/ach/internal/cli/exit"
-	"github.com/ackstorm/ach/internal/cli/lock"
 	"github.com/ackstorm/ach/internal/cli/synthetic"
 	"github.com/ackstorm/ach/internal/keys"
 )
 
-// tokenLockTimeout bounds the wait for a concurrent helper. Claude Code and
-// Codex both exec `ach-cli token` on their own timers, so two helpers hitting
-// the refresh window together is the normal case, not contention.
-const tokenLockTimeout = 30 * time.Second
-
 // newTokenCmd prints a valid credential and NOTHING else — it is the
 // credential helper the tools run: Claude Code `apiKeyHelper`, Codex
 // `[model_providers.*].auth.command`, opencode `.well-known/opencode`.
-// An OAuth profile prints its access token (refreshed under a file lock —
-// the AS rotates refresh tokens, so two concurrent refreshes would spend
-// one and strand the other); a key profile prints its Key. Every
-// diagnostic goes to stderr.
+// An OAuth profile prints its access token, refreshed first when it is near
+// expiry (profileBearer: the tools exec this helper on their own timers, so
+// two of them inside the refresh window together is the normal case); a key
+// profile prints its Key. Every diagnostic goes to stderr.
 func newTokenCmd() *cobra.Command {
 	var (
 		flagProfile string
@@ -48,14 +40,10 @@ func newTokenCmd() *cobra.Command {
 			if err := synthetic.GuardCommand(synthetic.Params{Gate: synthetic.GateSession}); err != nil {
 				return err
 			}
-			path, release, err := acquireTokenLock(cmd.Context())
+			path, err := config.Path()
 			if err != nil {
-				return err
+				return &exit.CodedError{Code: exit.ConfigFile, Msg: err.Error(), Wrapped: err}
 			}
-			defer release()
-
-			// Load INSIDE the lock: a helper that waited sees the pair the
-			// first one just rotated and returns it without refreshing again.
 			file, err := config.Load(path)
 			if err != nil {
 				return &exit.CodedError{Code: exit.ConfigFile, Msg: err.Error(), Wrapped: err}
@@ -67,7 +55,7 @@ func newTokenCmd() *cobra.Command {
 			if err != nil {
 				return &exit.CodedError{Code: exit.General, Msg: fmt.Sprintf("%v; run `ach-cli login`", err), Wrapped: err}
 			}
-			tok, err := profileBearer(cmd.Context(), file, path, prof)
+			tok, err := profileBearer(cmd.Context(), path, name, prof, config.InsecureFromEnv())
 			if err != nil {
 				return err
 			}
@@ -137,25 +125,6 @@ func jwtExp(tok string) (time.Time, bool) {
 func jwtSub(tok string) string {
 	_, sub := jwtClaims(tok)
 	return sub
-}
-
-// acquireTokenLock takes the lock every token refresh runs under and returns
-// the config path. The AS rotates refresh tokens, so two processes refreshing
-// at once would spend one and strand the other.
-func acquireTokenLock(ctx context.Context) (string, func(), error) {
-	path, err := config.Path()
-	if err != nil {
-		return "", nil, &exit.CodedError{Code: exit.ConfigFile, Msg: err.Error(), Wrapped: err}
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return "", nil, &exit.CodedError{Code: exit.ConfigFile, Msg: err.Error(), Wrapped: err}
-	}
-	lease, err := lock.NewLocker(filepath.Join(filepath.Dir(path), "token.lock")).
-		Acquire(ctx, lock.AcquireWithTimeout, tokenLockTimeout)
-	if err != nil {
-		return "", nil, &exit.CodedError{Code: exit.General, Msg: fmt.Sprintf("token: %v", err), Wrapped: err}
-	}
-	return path, func() { _ = lease.Release() }, nil
 }
 
 func init() { rootCmd.AddCommand(newTokenCmd()) }

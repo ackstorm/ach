@@ -4,6 +4,11 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Fixed
+
+- `ach-cli` no longer loses its login when a token refresh is interrupted. With `ach-cli launch`, a request the tool dropped while the refresh was in flight left the profile with a spent refresh token, and every later command answered `oauth session: token endpoint: invalid_grant; run ach-cli login`. The refresh now completes and saves the new token pair whatever the caller does, and every command refreshes under the same lock, not only `token` and `launch`.
+- A token refresh whose answer never reached the client no longer ends the login. For 60 seconds after a refresh, platform-api answers the spent refresh token with the same token pair again, for the same client and while the session is still valid. Before, a client killed or disconnected before it saved the new pair held a dead refresh token and had to sign in again.
+
 ## [1.3.19] - 2026-12-06
 
 ### Added

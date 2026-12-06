@@ -3,6 +3,7 @@
 package cmd
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
@@ -155,6 +156,32 @@ func TestToken_ConcurrentHelpersRefreshOnce(t *testing.T) {
 	}
 	if n := oauthRefreshCalls.Load(); n != 1 {
 		t.Fatalf("refresh grants = %d, want 1 (a second refresh spends the rotated token)", n)
+	}
+}
+
+// The AS spends the refresh token as it answers: a caller that gives up while
+// the refresh is in flight (the launched tool dropped its request) must still
+// leave the rotated pair in the profile.
+func TestResolveCred_RefreshOutlivesACancelledCaller(t *testing.T) {
+	dir := loginTestEnv(t)
+	as := oauthASForTest(t)
+	path := filepath.Join(dir, "ach", "config.yaml")
+	if err := config.Save(path, &config.File{Default: "p", Profiles: map[string]*config.Profile{"p": {
+		URL:   as.URL,
+		OAuth: &config.OAuthCreds{ClientID: "oc_test", AccessToken: "a.b.c", RefreshToken: "r1", ExpiresAt: time.Now()},
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	stop := time.AfterFunc(50*time.Millisecond, cancel) // the fake AS takes 150 ms to answer
+	defer stop.Stop()
+	c, err := resolveCred(ctx, credFlags{})
+	if err != nil || c.Bearer != "d.e.f" {
+		t.Fatalf("bearer = %q, err = %v; want the refreshed token", c.Bearer, err)
+	}
+	file, _ := config.Load(path)
+	if got := file.Profiles["p"].OAuth; got.RefreshToken != "r2" {
+		t.Fatalf("rotated pair not saved: refresh token %q", got.RefreshToken)
 	}
 }
 

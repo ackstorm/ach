@@ -1428,6 +1428,15 @@ and retries once if none appear. A bare `invalid_grant` is a dead token: the
 plugin signs out after 2.5 s. An IdP refusal deletes the marker so racers of
 a session that just ended fail at once.
 
+Once the grant has answered, the same record holds the pair it issued for the
+rest of those 60 s, and the spent token presented again by the same client
+answers 200 with that pair (log: `oauth: spent refresh token presented again`).
+That covers an answer the client never saved: `ach-cli` killed mid-refresh, a
+dropped connection. Past 60 s the spent token is dead (`oauth: refresh refused:
+unknown refresh token`) and the user logs in again. `ach-cli` itself refreshes
+under `~/.config/ach/token.lock` on a context the caller cannot cancel, so a
+tool dropping its request no longer loses the pair (`internal/cli/AGENTS.md`).
+
 Dex facts (`dexidp/dex` `grants/refresh.go`): reuse, an unknown token and an
 expired one all answer 400 with the same "invalid or already claimed" family —
 not distinguishable; an upstream connector refusal (user disabled at Google)

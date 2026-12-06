@@ -25,7 +25,7 @@ import (
 
 // launchCred resolves the launched tool's ACH credential through the same
 // path as every network command (--key → ACH_KEY → the profile), holding a
-// JWT until its refresh window and refreshing under the token lock. The
+// JWT until its refresh window. The
 // first resolve pins the profile and its URL: switching the active profile
 // elsewhere must not send another deployment's credential to this upstream.
 type launchCred struct {
@@ -42,11 +42,6 @@ func (l *launchCred) get(ctx context.Context) (cred, error) {
 	if l.c.Bearer != "" && time.Now().Before(l.until) {
 		return l.c, nil
 	}
-	_, release, err := acquireTokenLock(ctx)
-	if err != nil {
-		return cred{}, err
-	}
-	defer release()
 	c, err := resolveCred(ctx, l.f)
 	if err != nil {
 		l.c = cred{}

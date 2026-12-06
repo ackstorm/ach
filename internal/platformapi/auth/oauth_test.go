@@ -623,6 +623,7 @@ func TestToken_RefreshKeepsThePresentedTokenWhenIssueFails(t *testing.T) {
 	if w := f.do(t, "POST", "/platform/oauth/token", refresh, formHdr); w.Code != 200 {
 		t.Fatalf("retry with the same refresh token: %d %s", w.Code, w.Body)
 	}
+	endRotationGrace(t, f, first.RefreshToken)
 	if w := f.do(t, "POST", "/platform/oauth/token", refresh, formHdr); w.Code != 400 {
 		t.Fatalf("a successful refresh still consumes the token: %d", w.Code)
 	}
@@ -661,9 +662,13 @@ func TestToken_ConcurrentRefreshOnlyOneWins(t *testing.T) {
 	if len(f.dexSeen) != 1 {
 		t.Fatalf("the losing racer must not reach Dex: %v", f.dexSeen)
 	}
-	// A late racer, after the winner answered, still learns the token rotated.
-	if w := f.do(t, "POST", "/platform/oauth/token", refresh, formHdr); w.Code != 400 || !strings.Contains(w.Body.String(), errRotating) {
-		t.Fatalf("late racer: %d %s", w.Code, w.Body)
+	// A late racer, after the winner answered, gets the winner's pair.
+	var won, late tokenBody
+	_ = json.Unmarshal(outer.Body.Bytes(), &won)
+	w := f.do(t, "POST", "/platform/oauth/token", refresh, formHdr)
+	_ = json.Unmarshal(w.Body.Bytes(), &late)
+	if w.Code != 200 || late.RefreshToken != won.RefreshToken || len(f.dexSeen) != 1 {
+		t.Fatalf("late racer: %d, same pair %v, dex %v", w.Code, late.RefreshToken == won.RefreshToken, f.dexSeen)
 	}
 }
 
@@ -917,6 +922,53 @@ func TestToken_Rejects(t *testing.T) {
 	}
 }
 
+// endRotationGrace is what rotatingTTL does to a spent refresh token.
+func endRotationGrace(t *testing.T, f *asFixture, spent string) {
+	t.Helper()
+	if err := f.store.Del(context.Background(), rotatingKind, spent); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The answer to a refresh may never reach the client (killed, or the
+// connection dropped, before it saved the pair). Its retry with the spent
+// token gets the same pair, without a second Dex replay; another client, or a
+// session ended meanwhile, gets nothing.
+func TestToken_SpentRefreshTokenAnswersThePairItWasRotatedTo(t *testing.T) {
+	f := newAS(t)
+	installFakePKs(f)
+	cid := registerClient(t, f)
+	seedCode(t, f, cid)
+	var first, second, again tokenBody
+	_ = json.Unmarshal(f.do(t, "POST", "/platform/oauth/token", tokenForm(cid, nil), formHdr).Body.Bytes(), &first)
+	form := func(client string) string {
+		return url.Values{"grant_type": {"refresh_token"}, "refresh_token": {first.RefreshToken}, "client_id": {client}}.Encode()
+	}
+	_ = json.Unmarshal(f.do(t, "POST", "/platform/oauth/token", form(cid), formHdr).Body.Bytes(), &second)
+
+	w := f.do(t, "POST", "/platform/oauth/token", form(cid), formHdr)
+	_ = json.Unmarshal(w.Body.Bytes(), &again)
+	if w.Code != 200 || again.AccessToken != second.AccessToken || again.RefreshToken != second.RefreshToken {
+		t.Fatalf("retry with the spent token: %d, want the pair already issued", w.Code)
+	}
+	if again.ExpiresIn <= 0 || again.ExpiresIn > second.ExpiresIn {
+		t.Fatalf("expires_in = %d, want what is left of %d", again.ExpiresIn, second.ExpiresIn)
+	}
+	if len(f.dexSeen) != 1 {
+		t.Fatalf("the retry must not replay the Dex token: %v", f.dexSeen)
+	}
+	other := registerClient(t, f, "http://127.0.0.1:5001/cb")
+	if w := f.do(t, "POST", "/platform/oauth/token", form(other), formHdr); w.Code != 400 || strings.Contains(w.Body.String(), errRotating) {
+		t.Fatalf("another client: %d %s", w.Code, w.Body)
+	}
+	if err := f.deps.EndSessions(context.Background(), "u@x.com"); err != nil {
+		t.Fatal(err)
+	}
+	if w := f.do(t, "POST", "/platform/oauth/token", form(cid), formHdr); w.Code != 400 {
+		t.Fatalf("after the session ended: %d", w.Code)
+	}
+}
+
 func TestToken_RefreshRotatesAndTheOldOneDies(t *testing.T) {
 	f := newAS(t)
 	installFakePKs(f)
@@ -935,6 +987,7 @@ func TestToken_RefreshRotatesAndTheOldOneDies(t *testing.T) {
 	if second.RefreshToken == "" || second.RefreshToken == first.RefreshToken {
 		t.Fatal("refresh must rotate")
 	}
+	endRotationGrace(t, f, first.RefreshToken)
 	if w := f.do(t, "POST", "/platform/oauth/token", refresh, formHdr); w.Code != 400 {
 		t.Fatalf("old refresh must be dead: %d", w.Code)
 	}
