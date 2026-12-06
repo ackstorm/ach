@@ -20,14 +20,15 @@
 // regression-guard "forgot to call InitCollectors at startup → silent
 // zero metrics" (T-05-06-06).
 //
-// Concurrency: the package-private `collectors` and `litellmUnreachable`
-// vars are written ONLY at process start by InitCollectors (init.go).
-// Read by every Inc* delegation on the hot path. NOT goroutine-safe
-// for concurrent InitCollectors calls — production startup is
-// single-threaded; tests use t.Cleanup to reset state between calls.
+// Concurrency: `collectors` and `litellmUnreachable` are atomic pointers,
+// written by InitCollectors (init.go) and read by every Inc* delegation on
+// the hot path. Production writes them once at start; a test may swap them
+// while a handler of an earlier test is still finishing.
 package metrics
 
 import (
+	"sync/atomic"
+
 	coremetrics "github.com/ackstorm/ach/internal/metrics"
 	"github.com/prometheus/client_golang/prometheus"
 )
@@ -37,8 +38,8 @@ import (
 // absence of init, preserving Phase 4's zero-cost stub behavior for
 // unit tests that don't wire the metrics layer.
 var (
-	collectors         *coremetrics.ForwarderCollectors
-	litellmUnreachable *prometheus.CounterVec
+	collectors         atomic.Pointer[coremetrics.ForwarderCollectors]
+	litellmUnreachable atomic.Pointer[prometheus.CounterVec]
 )
 
 // IncRequests increments ach_forwarder_requests_total{route, key_type, outcome}
@@ -55,8 +56,8 @@ var (
 // InitCollectors. Call sites in internal/forwarder/proxy/handlers.go
 // stay byte-identical.
 func IncRequests(route, keyType, outcome string) {
-	if collectors != nil {
-		collectors.IncRequest(route, keyType, outcome)
+	if c := collectors.Load(); c != nil {
+		c.IncRequest(route, keyType, outcome)
 	}
 }
 
@@ -66,8 +67,8 @@ func IncRequests(route, keyType, outcome string) {
 //
 // D-19 thin-shim: nil-tolerant delegation to ForwarderCollectors.IncJWTSigned.
 func IncJWTSigned(kind string) {
-	if collectors != nil {
-		collectors.IncJWTSigned(kind)
+	if c := collectors.Load(); c != nil {
+		c.IncJWTSigned(kind)
 	}
 }
 
@@ -88,8 +89,8 @@ func IncJWTSigned(kind string) {
 // D-19 thin-shim: nil-tolerant delegation to
 // ForwarderCollectors.IncJWTSuppressed.
 func IncJWTSuppressed(kind, reason string) {
-	if collectors != nil {
-		collectors.IncJWTSuppressed(kind, reason)
+	if c := collectors.Load(); c != nil {
+		c.IncJWTSuppressed(kind, reason)
 	}
 }
 
@@ -102,8 +103,8 @@ func IncJWTSuppressed(kind, reason string) {
 // ach_litellm_unreachable_total CounterVec registered by Plan 05-01's
 // MustRegisterLitellmUnreachable.
 func IncLiteLLMUnreachable() {
-	if litellmUnreachable != nil {
-		litellmUnreachable.WithLabelValues("forwarder").Inc()
+	if lu := litellmUnreachable.Load(); lu != nil {
+		lu.WithLabelValues("forwarder").Inc()
 	}
 }
 
@@ -120,7 +121,7 @@ func IncLiteLLMUnreachable() {
 // D-19 thin-shim: nil-tolerant delegation to
 // ForwarderCollectors.ObserveRequestDuration.
 func ObserveRequestDuration(route, keyType, statusClass string, seconds float64) {
-	if collectors != nil {
-		collectors.ObserveRequestDuration(route, keyType, statusClass, seconds)
+	if c := collectors.Load(); c != nil {
+		c.ObserveRequestDuration(route, keyType, statusClass, seconds)
 	}
 }
