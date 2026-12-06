@@ -195,14 +195,15 @@ func TestOAuthFrontDoor(t *testing.T) {
 	if _, hops := followToLoopbackWithCount(t, noRedirect, base, base+"/platform/oauth/authorize?"+q.Encode()); hops != 0 {
 		t.Fatalf("plain JWT route unexpectedly chained: broker hops=%d", hops)
 	}
-	// 7. Refresh rotates; the old refresh token dies.
+	// 7. Refresh rotates. For a minute the spent token answers the same pair
+	// again: a client that never saved the answer recovers on its retry.
 	refreshForm := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}, "client_id": {reg.ClientID}}
 	code, second := tokenPost(t, refreshForm)
 	if code != 200 || second["refresh_token"] == refresh {
 		t.Fatalf("refresh: %d %v", code, second)
 	}
-	if code, _ := tokenPost(t, refreshForm); code != 400 {
-		t.Fatalf("old refresh must be dead: %d", code)
+	if code, again := tokenPost(t, refreshForm); code != 200 || again["refresh_token"] != second["refresh_token"] {
+		t.Fatalf("spent refresh token presented again: %d, want the pair it was rotated to", code)
 	}
 
 	// 8. Revoke the OAuth pk_ → the JWT stops working within the cache window.
@@ -222,6 +223,10 @@ func TestOAuthFrontDoor(t *testing.T) {
 	refreshForm.Set("refresh_token", second["refresh_token"].(string))
 	if code, third := tokenPost(t, refreshForm); code == 200 {
 		t.Fatalf("post-revoke refresh must be refused: %d %v", code, third)
+	}
+	refreshForm.Set("refresh_token", refresh)
+	if code, _ := tokenPost(t, refreshForm); code == 200 {
+		t.Fatal("post-revoke, the spent refresh token must be refused too")
 	}
 	oauthLogin(t, base, "")
 }
