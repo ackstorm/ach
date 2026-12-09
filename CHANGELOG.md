@@ -6,7 +6,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ### Added
 
-- ACH runs without Kubernetes: `ach lite --source-dir <folder>` runs every service in one container and reads the ACH resources from a folder (for example a copy of your GitOps folder) instead of the Kubernetes API, re-reading it every 10 seconds. Resources are validated against the same CRD schemas and rules; Secrets they reference go in the folder with `${VARIABLE}` values taken from the environment. KeyGrants are not available. The resources' state is kept in `/var/lib/ach` with the signing key, so a restart resumes where it stopped. See [Run ACH without Kubernetes](docs/platform/run-without-kubernetes.md) and `examples/lite` for Docker Compose. Kubernetes with the Helm chart stays the primary install.
+- ACH runs without Kubernetes: `ach lite --source-dir <folder>` runs every service in one container and reads the ACH resources from a folder (for example a copy of your GitOps folder) instead of the Kubernetes API, re-reading it every 10 seconds. Resources are validated against the same CRD schemas and rules; Secrets they reference go in the folder with `${VARIABLE}` values taken from the environment. KeyGrants are not available. The resources' state is kept in `/var/lib/ach` with the signing key, so a restart resumes where it stopped. See [Run ACH without Kubernetes](https://ackstorm.github.io/ach/platform/run-without-kubernetes/) and `examples/lite` for Docker Compose. Kubernetes with the Helm chart stays the primary install.
 - The image creates `/var/cache/ach` and `/var/lib/ach` owned by its user, so volumes mounted there start writable.
 
 ### Removed
