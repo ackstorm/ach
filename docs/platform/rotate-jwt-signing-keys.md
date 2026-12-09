@@ -77,8 +77,8 @@ kubectl -n ach patch secret ach-jwt-signing-keys --type=json \
 
 An empty `next.kid` clears the slot.
 
-The forwarder reads the change at once, and platform-api and content-service
-within about 90 seconds. From then on ACH refuses the access tokens signed
+The forwarder, platform-api and content-service read the change within about
+90 seconds. From then on ACH refuses the access tokens signed
 with the old key. A user's tool gets a new one at its next renewal, within the
 hour; signing in again renews it at once.
 

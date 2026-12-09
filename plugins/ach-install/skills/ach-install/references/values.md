@@ -183,8 +183,7 @@ litellmConnection:
   endpoint: http://litellm.litellm.svc.cluster.local:4000
   masterKeySecretRef:
     name: litellm-master-key
-    key: master_key
-    namespace: ""            # leave empty: only the forwarder RBAC honours it (references/litellm.md)
+    key: master_key          # the Secret lives in the release namespace
 
 security:
   keyEncryptionKey:          # ACH_KEY_ENCRYPTION_KEY: base64 of exactly 32 bytes
@@ -259,6 +258,6 @@ Set through `extraEnv` (or the component's own `extraEnv`).
 
 Set by the chart, never by hand: `ACH_KEY_ENCRYPTION_KEY`,
 `ACH_CREDENTIAL_HASH_PEPPER`, `ACH_LITELLM_BASE_URL`, `ACH_LITELLM_MASTER_KEY`,
-`ACH_LITELLM_CONNECTION_*`, `ACH_JWT_SECRET_DIR`, `ACH_JWT_SECRET_NAME`,
+`ACH_LITELLM_CONNECTION_*`, `ACH_JWT_SECRET_DIR`,
 `ACH_CREDENTIAL_HEADERS`, `ACH_TEAMS_*`, `ACH_USER_*`, `ACH_GENAI_*`,
 `ACH_OPENCODE_*`, `ACH_ENTERPRISE`, `ACH_OBSERVABILITY_*`, `ACH_CLASSIFIER_*`.

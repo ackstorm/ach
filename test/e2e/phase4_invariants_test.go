@@ -385,8 +385,8 @@ func testPhase4SC3JwtMintAndBipAlphaFirst(t *testing.T) {
 	})
 }
 
-// testPhase4SC4JwksAndSecretRbac — anonymous JWKS GET + non-forwarder
-// ServiceAccount Secret RBAC negative test.
+// testPhase4SC4JwksAndSecretRbac — anonymous JWKS GET + the forwarder
+// ServiceAccount cannot read the signing-keys Secret.
 func testPhase4SC4JwksAndSecretRbac(t *testing.T) {
 	forwarderURL := os.Getenv("ACH_FORWARDER_URL")
 	if forwarderURL == "" {
@@ -424,9 +424,9 @@ func testPhase4SC4JwksAndSecretRbac(t *testing.T) {
 		t.Errorf("crv = %s; want Ed25519", k["crv"])
 	}
 
-	// Positive access check: the forwarder ServiceAccount must be able to
-	// GET the ach-jwt-signing-keys Secret. Uses kubectl auth can-i.
-	if err := phase4AssertSecretAccessible(t); err != nil {
+	// The forwarder reads its keys as files: its ServiceAccount must have
+	// no Kubernetes access to the Secret.
+	if err := phase4AssertForwarderNoSecretAccess(t); err != nil {
 		t.Errorf("forwarder secret access: %v", err)
 	}
 }

@@ -128,27 +128,22 @@ func mustAcquireEkBoundToEnv(t *testing.T, env string) string {
 	return ek
 }
 
-// phase4AssertSecretAccessible verifies that the forwarder ServiceAccount
-// can get the ach-jwt-signing-keys Secret. Uses `kubectl auth can-i`.
-//
-// This is a positive access check, not an isolation check: wide secret
-// access in the ach-system namespace is the accepted posture (platform-api
-// already has [get,list,watch] on secrets per platform-api-rbac.yaml), so
-// the test only confirms the forwarder has the access it needs.
-func phase4AssertSecretAccessible(t *testing.T) error {
+// phase4AssertForwarderNoSecretAccess verifies that the forwarder
+// ServiceAccount cannot get the ach-jwt-signing-keys Secret: the forwarder
+// mounts it as files and holds no RBAC. Uses `kubectl auth can-i`.
+func phase4AssertForwarderNoSecretAccess(t *testing.T) error {
 	t.Helper()
-	cmd := exec.Command("kubectl", "-n", phase4Namespace,
+	out, err := exec.Command("kubectl", "-n", phase4Namespace,
 		"auth", "can-i", "get", "secret/ach-jwt-signing-keys",
-		"--as=system:serviceaccount:"+phase4Namespace+":ach-forwarder")
-	out, err := cmd.CombinedOutput()
-	verdict := strings.TrimSpace(string(out))
-	if verdict == "yes" {
+		"--as=system:serviceaccount:"+phase4Namespace+":ach-forwarder").CombinedOutput()
+	switch verdict := strings.TrimSpace(string(out)); {
+	case verdict == "no":
 		return nil
-	}
-	if err != nil && verdict != "no" {
+	case verdict == "yes":
+		return fmt.Errorf("forwarder ServiceAccount can read ach-jwt-signing-keys; it must hold no RBAC")
+	default:
 		return fmt.Errorf("kubectl auth can-i: %v output=%s", err, verdict)
 	}
-	return fmt.Errorf("forwarder ServiceAccount cannot read ach-jwt-signing-keys; expected access")
 }
 
 // --- Automated SSO and Key Minting for local/automated testing ---

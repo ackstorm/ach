@@ -49,6 +49,10 @@ import (
 // the operator pod usually starts well after the CRD is Established, but a
 // fresh client's REST mapper can briefly lag — so a NoMatch (kind not yet in
 // discovery) is retried rather than treated as fatal.
+// CRName is the only admitted LiteLLMConnection name per namespace (the
+// CRD's XValidation rule).
+const CRName = "default"
+
 const (
 	crdEstablishTimeout  = 60 * time.Second
 	crdEstablishInterval = 2 * time.Second

@@ -3,7 +3,6 @@
 package forwarder
 
 import (
-	"context"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -159,9 +158,9 @@ func New(deps Deps) http.Handler {
 }
 
 // NewHealthHandler returns the health handler with /healthz, /livez, /readyz.
-// /readyz gates on mgrCacheSync() AND signer.Loaded() per D-Discretion.
+// /readyz gates on signer.Loaded().
 // /healthz + /livez always return 200 (process up).
-func NewHealthHandler(signer jwt.Signer, mgrCacheSync func(context.Context) bool) http.Handler {
+func NewHealthHandler(signer jwt.Signer) http.Handler {
 	mux := http.NewServeMux()
 	live := func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -169,14 +168,8 @@ func NewHealthHandler(signer jwt.Signer, mgrCacheSync func(context.Context) bool
 	}
 	mux.HandleFunc("/healthz", live)
 	mux.HandleFunc("/livez", live)
-	mux.HandleFunc("/readyz", func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-		defer cancel()
-		ready := signer != nil && signer.Loaded()
-		if ready && mgrCacheSync != nil && !mgrCacheSync(ctx) {
-			ready = false
-		}
-		if !ready {
+	mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) {
+		if signer == nil || !signer.Loaded() {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			_, _ = w.Write([]byte("not ready"))
 			return

@@ -2,16 +2,10 @@
 
 // Package db helpers for the litellm_connections projection table (issue #34).
 //
-// The operator's LiteLLMConnection reconciler projects the CR spec here so
-// the forwarder can boot from Postgres alone — the Secret pointed at by
-// master_key_secret_namespace/name/key stays on the Kubernetes control plane
-// (Secrets are not CRDs and the forwarder retains its filtered Secret
-// informer for hot-reload).
-//
-// Steady state: a single row named 'default' in the operator's namespace.
-// GetDefaultLiteLLMConnection returns (nil, nil) on absence so the forwarder
-// resolveLiteLLMWithRetry path can poll until the CR is reconciled at
-// cluster-up time.
+// The operator's LiteLLMConnection reconciler projects the CR spec here. No
+// service reads it today: platform-api, the forwarder and content-service take
+// LiteLLM from env. Steady state: a single row named 'default' in the
+// operator's namespace.
 //
 // SQL discipline mirrors environments.go: origin-gated UPSERT via ON CONFLICT
 // WHERE existing.origin = 'cr' so a UI-managed row (future) cannot be
@@ -28,7 +22,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // LiteLLMConnectionRow mirrors the litellm_connections row schema after
@@ -84,34 +77,6 @@ func UpsertLiteLLMConnectionTx(ctx context.Context, tx pgx.Tx, row LiteLLMConnec
 		return fmt.Errorf("db: UpsertLiteLLMConnection(%s/%s): %w", row.Namespace, row.Name, err)
 	}
 	return nil
-}
-
-// GetDefaultLiteLLMConnection returns the (namespace, 'default') row or
-// (nil, nil) on absence. Steady-state callers (forwarder boot) treat
-// (nil, nil) as "not yet reconciled" and retry.
-func GetDefaultLiteLLMConnection(ctx context.Context, pool *pgxpool.Pool, ns string) (*LiteLLMConnectionRow, error) {
-	const sql = `
-		SELECT namespace, name, endpoint,
-		       master_key_secret_namespace, master_key_secret_name, master_key_secret_key,
-		       resource_version, updated_at, origin, locked
-		  FROM litellm_connections
-		 WHERE namespace = $1 AND name = 'default'
-	`
-	r := &LiteLLMConnectionRow{}
-	if err := pool.QueryRow(ctx, sql, ns).Scan(
-		&r.Namespace, &r.Name, &r.Endpoint,
-		&r.MasterKeySecretNamespace, &r.MasterKeySecretName, &r.MasterKeySecretKey,
-		&r.ResourceVersion, &r.UpdatedAt, &r.Origin, &r.Locked,
-	); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, nil
-		}
-		if isTransientPgErr(err) {
-			return nil, err
-		}
-		return nil, fmt.Errorf("db: GetDefaultLiteLLMConnection(%s): %w", ns, err)
-	}
-	return r, nil
 }
 
 const deleteLiteLLMConnectionSQL = `DELETE FROM litellm_connections WHERE namespace = $1 AND name = $2`

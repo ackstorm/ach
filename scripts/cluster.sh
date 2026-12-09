@@ -566,8 +566,8 @@ reconcile_fixtures() {
   # JWT signing keys Secret (FWD-09) is NO LONGER seeded here: the operator
   # mints + persists ach-jwt-signing-keys on boot
   # (internal/operator/jwtkeys.EnsureSigningKeys — random Ed25519 seed, kid
-  # derived from the pubkey, mint-once). The forwarder refuse-to-starts until
-  # the operator creates it, then boots — so wait_ach gates on that
+  # derived from the pubkey, mint-once). The forwarder Pod waits for
+  # it as a volume, then boots — so wait_ach gates on that
   # convergence and this exercises the real mint path end-to-end.
 
   # Stage 03 — test backends: nginx gateway + ach-mcp-echo + ach-mock-model

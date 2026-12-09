@@ -1,26 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// `ach forwarder` boots the Hub Forwarder service per Plan 04-08. RunE
-// validates env vars, builds the controller-runtime manager (no
-// controllers, no leader election) + informers (BIP, Environment, Secret),
-// resolves the LiteLLM upstream endpoint + master key from the
-// LiteLLMConnection/default CR (refuse-to-start on missing CR or Secret),
-// loads the ach-jwt-signing-keys Secret (refuse-to-start on missing /
-// malformed current slot per FWD-09), wires the Ed25519Signer + Secret
-// hot-reload event handler, and starts the dual-port Runnable (traffic
-// :8084, health :8085 by default) under the manager. SIGINT/SIGTERM drains via
-// ctrl.SetupSignalHandler.
+// `ach forwarder` boots the Hub Forwarder service. It needs no Kubernetes
+// API: LiteLLM comes from ACH_LITELLM_BASE_URL + ACH_LITELLM_MASTER_KEY (as
+// platform-api), the ach-jwt-signing-keys Secret is read as files from
+// ACH_JWT_SECRET_DIR (re-read every 30 s, as platform-api and content-service
+// do), and BIPs and Environments come from Postgres. SIGINT/SIGTERM drains the
+// dual-port Runnable (traffic :8084, health :8085 by default).
 //
 // Refuses to start when:
-//   - ACH_BASE_URL is not http(s)://
+//   - ACH_BASE_URL or ACH_LITELLM_BASE_URL is not http(s)://
 //   - ACH_KEY_ENCRYPTION_KEY is unset / placeholder / not a 32-byte base64
 //     DEK (G3 — the proxy decrypts sealed LiteLLM key material per request)
-//   - LiteLLMConnection/default CR is missing OR its Spec.Endpoint is
-//     not a parseable http(s):// URL OR its MasterKeySecretRef does not
-//     resolve to a non-empty Secret data entry (B2 refactor — replaces
-//     the prior ACH_LITELLM_BASE_URL + ACH_LITELLM_SHARED_KEY env vars)
-//   - ach-jwt-signing-keys Secret is missing OR current.kid is empty OR
-//     current.seed is not exactly 32 bytes (FWD-09 + D-10)
+//   - ACH_LITELLM_MASTER_KEY is empty
+//   - ACH_JWT_SECRET_DIR has no current.kid / current.seed, or the seed is
+//     not exactly 32 bytes (FWD-09 + D-10)
 
 package cmd
 
@@ -35,28 +28,18 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/redis/go-redis/v9"
 	"github.com/spf13/cobra"
-	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/fields"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/types"
-	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
-	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
-	toolscache "k8s.io/client-go/tools/cache"
 	ctrl "sigs.k8s.io/controller-runtime"
-	"sigs.k8s.io/controller-runtime/pkg/cache"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
-	"sigs.k8s.io/controller-runtime/pkg/manager"
-	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
-	achv1alpha1 "github.com/ackstorm/ach/api/ach/v1alpha1"
 	"github.com/ackstorm/ach/internal/chatgpt"
 	"github.com/ackstorm/ach/internal/chatgptlogin"
 	"github.com/ackstorm/ach/internal/config"
@@ -66,7 +49,6 @@ import (
 	"github.com/ackstorm/ach/internal/forwarder/bipcache"
 	"github.com/ackstorm/ach/internal/forwarder/envstore"
 	"github.com/ackstorm/ach/internal/forwarder/jwt"
-	"github.com/ackstorm/ach/internal/forwarder/litellmconn"
 	forwardermetrics "github.com/ackstorm/ach/internal/forwarder/metrics"
 	"github.com/ackstorm/ach/internal/forwarder/proxy"
 	"github.com/ackstorm/ach/internal/keycrypt/dekenv"
@@ -76,11 +58,7 @@ import (
 	pamw "github.com/ackstorm/ach/internal/platformapi/middleware"
 )
 
-var forwarderScheme = runtime.NewScheme()
-
 func init() {
-	utilruntime.Must(clientgoscheme.AddToScheme(forwarderScheme))
-	utilruntime.Must(achv1alpha1.AddToScheme(forwarderScheme))
 	rootCmd.AddCommand(forwarderCmd)
 }
 
@@ -91,19 +69,13 @@ var forwarderCmd = &cobra.Command{
 /a2a/{name} with §5.1 header strip+rewrite, §9 Ed25519 JWT signing gated
 by BackendIdentityPolicy, and /.well-known/jwks.json. Refuses to start
 when ACH_BASE_URL is not http(s)://, ACH_KEY_ENCRYPTION_KEY is unset/invalid
-(G3), or the ach-jwt-signing-keys Secret is missing/malformed (FWD-09).`,
+(G3), ACH_LITELLM_BASE_URL + ACH_LITELLM_MASTER_KEY are unset, or the
+signing keys in ACH_JWT_SECRET_DIR are missing/malformed (FWD-09).`,
 	RunE: runForwarder,
 }
 
 // forwarderConfig holds the validated env-var surface; never mutated
 // after validateForwarderConfig returns.
-//
-// B2 refactor: ACH_LITELLM_BASE_URL + ACH_LITELLM_SHARED_KEY are no
-// longer env-sourced. The (endpoint, master key) pair is resolved from
-// LiteLLMConnection/default + its MasterKeySecretRef Secret at the
-// start of buildForwarderDeps (see litellmconn.Resolve). Keeping the
-// resolved values out of forwarderConfig makes the config "env only"
-// and the CR-derived values flow through local vars instead.
 type forwarderConfig struct {
 	BaseURL           string
 	CredentialHeaders []pamw.CredentialHeader // ACH_CREDENTIAL_HEADERS
@@ -131,7 +103,9 @@ type forwarderConfig struct {
 	HealthBindAddr   string
 	ShutdownTimeout  time.Duration // ACH_SHUTDOWN_TIMEOUT
 	Namespace        string
-	JWTSecretName    string
+	JWTSecretDir     string // ACH_JWT_SECRET_DIR: ach-jwt-signing-keys mounted as files
+	LiteLLMBaseURL   *url.URL
+	LiteLLMMasterKey string
 }
 
 func validateForwarderConfig() (*forwarderConfig, error) {
@@ -191,8 +165,17 @@ func validateForwarderConfig() (*forwarderConfig, error) {
 		cfg.MCPShareSecret = []byte(v)
 	}
 
-	// B2: LiteLLM endpoint + master key now sourced from
-	// LiteLLMConnection/default CR at buildForwarderDeps time.
+	llmBase, err := config.MustEnvNonEmpty("ACH_LITELLM_BASE_URL")
+	if err != nil {
+		return nil, err
+	}
+	if cfg.LiteLLMBaseURL, err = url.Parse(llmBase); err != nil ||
+		(cfg.LiteLLMBaseURL.Scheme != "http" && cfg.LiteLLMBaseURL.Scheme != "https") {
+		return nil, fmt.Errorf("ACH_LITELLM_BASE_URL must be an http(s):// URL (got %q)", llmBase)
+	}
+	if cfg.LiteLLMMasterKey, err = config.MustEnvNonEmpty("ACH_LITELLM_MASTER_KEY"); err != nil {
+		return nil, err
+	}
 
 	if cfg.RedisAddr, err = config.MustEnvNonEmpty("ACH_REDIS_ADDR"); err != nil {
 		return nil, err
@@ -213,7 +196,9 @@ func validateForwarderConfig() (*forwarderConfig, error) {
 
 	cfg.TrafficBindAddr = config.EnvOr("ACH_FORWARDER_BIND_ADDRESS", ":8084")
 	cfg.HealthBindAddr = config.EnvOr("FORWARDER_HEALTH_BIND_ADDRESS", ":8085")
-	cfg.JWTSecretName = config.EnvOr("ACH_JWT_SECRET_NAME", jwt.SecretName)
+	if cfg.JWTSecretDir, err = config.MustEnvNonEmpty("ACH_JWT_SECRET_DIR"); err != nil {
+		return nil, err
+	}
 	cfg.ShutdownTimeout, err = config.MustEnvDurationAtLeast("ACH_SHUTDOWN_TIMEOUT", 10*time.Second, time.Second)
 	if err != nil {
 		return nil, err
@@ -222,13 +207,14 @@ func validateForwarderConfig() (*forwarderConfig, error) {
 }
 
 type forwarderProcessDeps struct {
-	pool    *pgxpool.Pool
-	redis   *redis.Client
-	manager manager.Manager
-	server  forwarder.Deps
-	signer  *jwt.Ed25519Signer
-	loader  *jwt.SecretLoader
-	logger  *slog.Logger
+	pool   *pgxpool.Pool
+	redis  *redis.Client
+	server forwarder.Deps
+	signer *jwt.Ed25519Signer
+	logger *slog.Logger
+	// caches are the Postgres-backed BIP + Environment caches; they run
+	// beside the traffic server until shutdown.
+	caches []func(context.Context) error
 	// metricsHandler is the /metrics http.Handler from
 	// metrics.Handler(reg). Composed onto the traffic listener in
 	// runForwarderServer so a scrape client can hit
@@ -285,68 +271,12 @@ func buildForwarderDeps(ctx context.Context, cfg *forwarderConfig, logger *slog.
 
 	out.redis = newRedisClient(cfg.RedisAddr, cfg.RedisPassword, cfg.RedisDB, cfg.RedisTLS)
 
-	// The manager stops waiting on runnables after this; it must cover the
-	// traffic server's drain.
-	managerGrace := cfg.ShutdownTimeout + 5*time.Second
-	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
-		Scheme:                  forwarderScheme,
-		LeaderElection:          false,
-		GracefulShutdownTimeout: &managerGrace,
-		HealthProbeBindAddress:  "0",
-		Metrics:                 metricsserver.Options{BindAddress: "0"},
-		Cache: cache.Options{
-			DefaultNamespaces: map[string]cache.Config{
-				cfg.Namespace: {},
-			},
-			// The informer watches only the JWT signing-keys Secret. The
-			// forwarder's namespace Role reads every Secret in the release
-			// namespace, so the selector narrows the cache, not the grant.
-			ByObject: map[client.Object]cache.ByObject{
-				&corev1.Secret{}: {
-					Field: fields.OneTermEqualSelector("metadata.name", cfg.JWTSecretName),
-				},
-			},
-		},
-	})
-	if err != nil {
-		return out, fmt.Errorf("ctrl.NewManager: %w", err)
-	}
-	out.manager = mgr
-
-	// B2 refactor: resolve LiteLLMConnection/default + masterKey Secret
-	// via uncached APIReader. The CR is typically seeded by the cluster
-	// hydration step that runs AFTER the forwarder Deployment is applied,
-	// so a missing CR/Secret at first boot is expected — poll once per
-	// minute until it appears (or the boot ctx is cancelled by k8s
-	// liveness restart). Other resolver errors (malformed endpoint,
-	// missing secret key) still refuse-to-start so misconfiguration
-	// surfaces at boot instead of as 401 storms under load.
-	// LiteLLM coordinates come from the operator's LiteLLMConnection
-	// projection; the BIP + Environment caches and the LiteLLM admin client
-	// sit behind precheck.
-	llmRes, err := resolveLiteLLMWithRetry(ctx, pool, mgr.GetAPIReader(), cfg.Namespace, logger)
-	if err != nil {
-		return out, fmt.Errorf("litellmconn.Resolve: %w", err)
-	}
-	llmUpstream, err := url.Parse(llmRes.Endpoint)
-	if err != nil {
-		return out, fmt.Errorf("parse LiteLLMConnection.spec.endpoint %q: %w", llmRes.Endpoint, err)
-	}
-	ll := litellm.NewRESTClient(llmRes.Endpoint, llmRes.MasterKey, ctrl.Log.WithName("litellm"))
+	ll := litellm.NewRESTClient(cfg.LiteLLMBaseURL.String(), cfg.LiteLLMMasterKey, ctrl.Log.WithName("litellm"))
 	extendHook := keystore.NewLiteLLMPkExtendHook(ll, db.PkSlidingWindow, ctrl.Log.WithName("pk-extend"))
 
-	// Issue #34 C6: BIP + Environment now flow from Postgres-backed
-	// caches; controller-runtime informers for those kinds are dropped.
-	// The Secret informer for ach-jwt-signing-keys is retained below for
-	// JWT seed hot-reload.
 	bipCache := bipcache.New(pool, cfg.Namespace, ctrl.Log.WithName("bipcache"))
 	envStore := envstore.New(pool, cfg.Namespace, ctrl.Log.WithName("envstore"))
-	if err := mgr.Add(manager.RunnableFunc(bipCache.Run)); err != nil {
-		return out, fmt.Errorf("manager.Add(bipcache): %w", err)
-	}
-	if err := mgr.Add(manager.RunnableFunc(envStore.Run)); err != nil {
-		return out, fmt.Errorf("manager.Add(envstore): %w", err)
-	}
+	out.caches = []func(context.Context) error{bipCache.Run, envStore.Run}
 	baseTeamsResolver, err := keystore.NewLiteLLMTeamsResolver(ll)
 	if err != nil {
 		return out, fmt.Errorf("keystore.NewLiteLLMTeamsResolver: %w", err)
@@ -355,14 +285,6 @@ func buildForwarderDeps(ctx context.Context, cfg *forwarderConfig, logger *slog.
 	if err != nil {
 		return out, fmt.Errorf("keystore.NewCachedTeamsResolver: %w", err)
 	}
-	if llmUpstream.Scheme != "http" && llmUpstream.Scheme != "https" {
-		return out, fmt.Errorf("LiteLLM endpoint must use http:// or https:// (got %q)", llmUpstream.Scheme)
-	}
-
-	if _, err := mgr.GetCache().GetInformer(ctx, &corev1.Secret{}); err != nil {
-		return out, fmt.Errorf("informer Secret: %w", err)
-	}
-
 	// The pk_ sliding window is ACH-side; the extend hook mirrors each slide
 	// onto the backing LiteLLM key so it does not die at mint+window while ACH
 	// still honours the pk_ (see db.PkCheckAndExtend). Best-effort, off the
@@ -371,12 +293,12 @@ func buildForwarderDeps(ctx context.Context, cfg *forwarderConfig, logger *slog.
 	if err != nil {
 		return out, fmt.Errorf("keystore.NewDBResolver: %w", err)
 	}
-	// JWT signer + Secret loader (refuse-to-start on missing/malformed).
-	// Created here because the OAuth resolver below verifies user access
-	// tokens against the same slots; until LoadOnce populates them a JWS
-	// reads "unknown kid" → (nil, nil) → 401, which is correct.
+	// JWT signer (refuse-to-start on missing/malformed keys). The OAuth
+	// resolver below verifies user access tokens against the same slots.
 	out.signer = jwt.NewEd25519Signer()
-	out.loader = jwt.NewSecretLoader(out.signer, cfg.Namespace, cfg.JWTSecretName, ctrl.Log.WithName("jwt-loader"))
+	if err := jwt.LoadFromDir(out.signer, cfg.JWTSecretDir); err != nil {
+		return out, fmt.Errorf("jwt signing keys (refuse-to-start): %w", err)
+	}
 	oauthResolver := keystore.NewOAuthResolverDB(dbResolver, out.signer, cfg.BaseURL, "ach", pool)
 	// Exchange JWTs (aud ach-ek) resolve to their exchange key while a
 	// KeyGrant still allows it; every other bearer goes on to the OAuth resolver.
@@ -399,48 +321,6 @@ func buildForwarderDeps(ctx context.Context, cfg *forwarderConfig, logger *slog.
 			}, extendHook)
 	}
 
-	// W9 (REVIEW): the cached client requires mgr.Start() to populate,
-	// and LoadOnce runs before manager start. controller-runtime exposes
-	// mgr.GetAPIReader() exactly for this pre-cache scenario — an
-	// uncached reader sharing the manager's rest.Config. Previously this
-	// path called ctrl.GetConfigOrDie() a second time + client.New,
-	// duplicating the in-cluster config lookup.
-	secret := &corev1.Secret{}
-	key := types.NamespacedName{Namespace: cfg.Namespace, Name: cfg.JWTSecretName}
-	if err := mgr.GetAPIReader().Get(ctx, key, secret); err != nil {
-		return out, fmt.Errorf("get Secret %s/%s: %w", cfg.Namespace, cfg.JWTSecretName, err)
-	}
-	if err := out.loader.LoadOnce(secret); err != nil {
-		return out, fmt.Errorf("jwt secret LoadOnce (refuse-to-start): %w", err)
-	}
-
-	// Wire Secret informer event handler for hot-reload.
-	secretInformer, err := mgr.GetCache().GetInformer(ctx, &corev1.Secret{})
-	if err != nil {
-		return out, fmt.Errorf("informer Secret (for event handler): %w", err)
-	}
-	_, err = secretInformer.AddEventHandler(toolscache.FilteringResourceEventHandler{
-		FilterFunc: func(obj interface{}) bool {
-			s, ok := obj.(*corev1.Secret)
-			return ok && s.Name == cfg.JWTSecretName && s.Namespace == cfg.Namespace
-		},
-		Handler: toolscache.ResourceEventHandlerFuncs{
-			AddFunc: func(obj interface{}) {
-				if s, ok := obj.(*corev1.Secret); ok {
-					_ = out.loader.Reload(s)
-				}
-			},
-			UpdateFunc: func(_, obj interface{}) {
-				if s, ok := obj.(*corev1.Secret); ok {
-					_ = out.loader.Reload(s)
-				}
-			},
-		},
-	})
-	if err != nil {
-		return out, fmt.Errorf("secret informer AddEventHandler: %w", err)
-	}
-
 	out.server = forwarder.Deps{
 		Resolver:         cachedResolver,
 		KeyLive:          keystore.NewKeyLiveDB(pool),
@@ -450,9 +330,9 @@ func buildForwarderDeps(ctx context.Context, cfg *forwarderConfig, logger *slog.
 		SelfURL:          selfURL(cfg.TrafficBindAddr),
 		KeyEncryptionKey: cfg.KeyEncryptionKey,
 		MCPShareSecret:   cfg.MCPShareSecret,
-		LiteLLMUpstream:  llmUpstream, // B2: from LiteLLMConnection CR
-		BIPResolver:      bipCache,    // C1/C4: Postgres-backed BIP cache
-		EnvProvider:      envStore,    // C2/C5: Postgres-backed Env cache
+		LiteLLMUpstream:  cfg.LiteLLMBaseURL,
+		BIPResolver:      bipCache, // C1/C4: Postgres-backed BIP cache
+		EnvProvider:      envStore, // C2/C5: Postgres-backed Env cache
 		TeamsResolver:    teamsResolver,
 		Caps:             litellm.NewCapsCache(ll, logger),
 		AuthnOptions: pamw.AuthnOptions{
@@ -473,10 +353,7 @@ func buildForwarderDeps(ctx context.Context, cfg *forwarderConfig, logger *slog.
 
 func runForwarderServer(ctx context.Context, deps *forwarderProcessDeps, cfg *forwarderConfig) error {
 	trafficHandler := forwarder.New(deps.server)
-	mgrCacheSync := func(checkCtx context.Context) bool {
-		return deps.manager.GetCache().WaitForCacheSync(checkCtx)
-	}
-	healthHandler := forwarder.NewHealthHandler(deps.signer, mgrCacheSync)
+	healthHandler := forwarder.NewHealthHandler(deps.signer)
 
 	// Plan 05-06 Task 3 / D-10: /metrics is served on the SAME port as
 	// the traffic listener (no separate metrics port). A tiny stdlib
@@ -497,46 +374,28 @@ func runForwarderServer(ctx context.Context, deps *forwarderProcessDeps, cfg *fo
 		Logger:          deps.logger,
 		ShutdownTimeout: cfg.ShutdownTimeout,
 	}
-	if err := deps.manager.Add(runnable); err != nil {
-		return fmt.Errorf("manager.Add(forwarder.Runnable): %w", err)
-	}
-	return deps.manager.Start(ctx)
+	go jwt.WatchDir(ctx, deps.signer, cfg.JWTSecretDir, jwt.DirReloadInterval, deps.logger)
+	return runUntilFirstExit(ctx, append(deps.caches, runnable.Start)...)
 }
 
-// resolveLiteLLMWithRetry wraps litellmconn.Resolve in a 60s-interval
-// poll loop that retries while the CR or its masterKey Secret hasn't
-// been created yet (cluster-hydration race — the forwarder Deployment
-// is rolled out before scripts/cluster.sh hydrate_fixtures seeds
-// LiteLLMConnection/default). Any other resolver error (malformed
-// endpoint, missing secret key, transport error) returns immediately
-// so misconfiguration still surfaces at boot.
-func resolveLiteLLMWithRetry(
-	ctx context.Context,
-	pool *pgxpool.Pool,
-	reader client.Reader,
-	namespace string,
-	logger *slog.Logger,
-) (*litellmconn.Resolution, error) {
-	const retryInterval = 60 * time.Second
-	for {
-		res, err := litellmconn.Resolve(ctx, pool, reader, namespace)
-		if err == nil {
-			return res, nil
-		}
-		if !errors.Is(err, litellmconn.ErrLiteLLMConnectionNotReady) && !errors.Is(err, litellmconn.ErrSecretNotFound) {
-			return nil, err
-		}
-		logger.Info("LiteLLMConnection not yet hydrated; will retry",
-			"namespace", namespace,
-			"err", err.Error(),
-			"retryIn", retryInterval.String(),
-		)
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(retryInterval):
-		}
+// runUntilFirstExit runs every fn until ctx ends or one returns, then
+// cancels the rest and waits for them (the traffic server drains). It
+// returns the first error that is not the shutdown itself.
+func runUntilFirstExit(ctx context.Context, fns ...func(context.Context) error) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	errc := make(chan error, len(fns))
+	for _, fn := range fns {
+		go func() { errc <- fn(ctx) }()
 	}
+	var first error
+	for range fns {
+		if err := <-errc; err != nil && first == nil && !errors.Is(err, context.Canceled) {
+			first = err
+		}
+		cancel()
+	}
+	return first
 }
 
 func runForwarder(_ *cobra.Command, _ []string) error {
@@ -548,7 +407,8 @@ func runForwarder(_ *cobra.Command, _ []string) error {
 		return fmt.Errorf("validateConfig: %w", err)
 	}
 
-	ctx := ctrl.SetupSignalHandler()
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 	deps, err := buildForwarderDeps(ctx, cfg, logger)
 	if err != nil {
 		if deps != nil {
@@ -564,7 +424,7 @@ func runForwarder(_ *cobra.Command, _ []string) error {
 		"namespace", cfg.Namespace,
 		"baseURL", cfg.BaseURL,
 		"credentialHeaders", cfg.CredentialHeaders,
-		"jwtSecret", cfg.JWTSecretName,
+		"jwtSecretDir", cfg.JWTSecretDir,
 		"mcpKeyShare", len(cfg.MCPShareSecret) > 0,
 	)
 

@@ -3,7 +3,10 @@
 package cmd
 
 import (
+	"context"
+	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -15,6 +18,48 @@ func setRequiredForwarderEnv(t *testing.T) {
 	t.Setenv("ACH_KEY_ENCRYPTION_KEY", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
 	t.Setenv("ACH_REDIS_ADDR", "localhost:6379")
 	t.Setenv("POD_NAMESPACE", "ach")
+	t.Setenv("ACH_LITELLM_BASE_URL", "http://litellm:4000")
+	t.Setenv("ACH_LITELLM_MASTER_KEY", "sk-master")
+	t.Setenv("ACH_JWT_SECRET_DIR", "/etc/ach/jwt")
+}
+
+func TestForwarderConfig_NoKubernetesInputs(t *testing.T) {
+	setRequiredForwarderEnv(t)
+	cfg, err := validateForwarderConfig()
+	if err != nil || cfg.LiteLLMBaseURL.Host != "litellm:4000" || cfg.LiteLLMMasterKey != "sk-master" ||
+		cfg.JWTSecretDir != "/etc/ach/jwt" {
+		t.Fatalf("got %+v %v", cfg, err)
+	}
+	for k, v := range map[string]string{
+		"ACH_LITELLM_BASE_URL":   "litellm:4000",
+		"ACH_LITELLM_MASTER_KEY": "",
+		"ACH_JWT_SECRET_DIR":     "",
+	} {
+		t.Run(k, func(t *testing.T) {
+			setRequiredForwarderEnv(t)
+			t.Setenv(k, v)
+			if _, err := validateForwarderConfig(); err == nil || !strings.Contains(err.Error(), k) {
+				t.Fatalf("%s=%q: got %v, want an error naming it", k, v, err)
+			}
+		})
+	}
+}
+
+func TestRunUntilFirstExit(t *testing.T) {
+	boom := errors.New("boom")
+	var drained atomic.Bool
+	err := runUntilFirstExit(context.Background(),
+		func(context.Context) error { return boom },
+		func(ctx context.Context) error { <-ctx.Done(); drained.Store(true); return ctx.Err() },
+	)
+	if !errors.Is(err, boom) || !drained.Load() {
+		t.Fatalf("err=%v drained=%v: want boom, and the other fn cancelled and waited for", err, drained.Load())
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := runUntilFirstExit(ctx, func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }); err != nil {
+		t.Fatalf("shutdown is not an error: %v", err)
+	}
 }
 
 func TestForwarderConfig_CredentialHeaders(t *testing.T) {

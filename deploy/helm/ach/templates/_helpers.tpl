@@ -71,11 +71,11 @@ initContainers:
 
 {{/*
 ach.litellmConnectionEnv — derives the LiteLLM coordinates that
-platform-api + content-service read from env (ACH_LITELLM_BASE_URL +
-ACH_LITELLM_MASTER_KEY) from the single litellmConnection values block,
-so LiteLLM is configured ONCE. The same block also renders
-LiteLLMConnection/default (templates/litellmconnection.yaml) for the
-forwarder + operator. Emitted only when litellmConnection.enabled.
+platform-api, the forwarder and content-service read from env
+(ACH_LITELLM_BASE_URL + ACH_LITELLM_MASTER_KEY) from the single
+litellmConnection values block, so LiteLLM is configured ONCE. The operator
+gets the same block as flags and creates LiteLLMConnection/default from it.
+Emitted only when litellmConnection.enabled.
 */}}
 {{/*
 ach.serviceMonitorEndpointTuning — shared interval/scrapeTimeout block for

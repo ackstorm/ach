@@ -208,9 +208,8 @@ With `scope: namespace`:
 - platform-api may read the pods and ServiceAccounts of its namespace, to
   confirm that a token's pod still exists.
 - `<release>-keygrant-editor` is a Role in the release namespace.
-- The LiteLLM master-key Secret stays in the release namespace:
-  `litellmConnection.masterKeySecretRef.namespace` naming another one fails
-  the render.
+- The LiteLLM master-key Secret stays in the release namespace, whatever the
+  scope.
 
 With `scope: cluster` (the default), two releases need different release
 names (the ClusterRole and the ClusterRoleBinding are named after the

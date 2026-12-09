@@ -144,8 +144,9 @@ scope and the base Reader the Enterprise readers wrap, and
 `marketplaces`, `skill_marketplaces`, `skill_marketplace_skills`); platform-api, forwarder,
 and content-service READ from Postgres and LISTEN on the `ach_*_changed` channels
 emitted by `with_tx_notify`. CRDs are not the read path for any
-non-operator service. The platform-api UI writes `origin='ui'` draft Environments; the operator takes a draft over when the matching CR is applied (GitOps wins) — `references/services/platform-api.md`. The forwarder's only remaining k8s read is the
-`ach-jwt-signing-keys` Secret informer; the platform-api's only k8s
+non-operator service. The platform-api UI writes `origin='ui'` draft Environments; the operator takes a draft over when the matching CR is applied (GitOps wins) — `references/services/platform-api.md`. The forwarder makes no k8s call: it reads the
+`ach-jwt-signing-keys` Secret as mounted files and LiteLLM from env, like
+platform-api, and holds no RBAC; the platform-api's only k8s
 touchpoints are the Dex leg of the OAuth AS and TokenReview for
 `POST /platform/keys/exchange` (a cluster-wide `system:auth-delegator`
 ClusterRoleBinding; with Helm `scope=namespace` no cluster-wide grant: a `get`
