@@ -457,14 +457,20 @@ claude-code deep-merges `otelHeadersHelper: "ach-cli token -o headers"` plus
 `OTEL_EXPORTER_OTLP_METRICS_{PROTOCOL,ENDPOINT}` and
 `OTEL_METRICS_INCLUDE_SESSION_ID=false` into `.claude/settings.json`; codex adds
 `[otel] headers_helper` + `metrics_exporter = { otlp-http = { endpoint,
-protocol = "binary" } }`. Keys tracked like `--models` (a run without the flag
+protocol = "binary" } }`. Both re-run the helper every 5 min
+(`adapter.HelperRefreshMS`: Claude Code
+`CLAUDE_CODE_OTEL_HEADERS_HELPER_DEBOUNCE_MS`, Codex
+`headers_helper_refresh_interval_ms`): their 29-min default outlives the
+token, which `ach-cli token` refreshes only within 6 min of expiry, and every
+export then answers 401. Keys tracked like `--models` (a run without the flag
 prunes them). Both tools ignore these in project config (Claude Code drops OTel
 env vars from a project's settings; Codex refuses `headers_helper` there), hence
 the `--global` refusal in `hydrateEnv`. Both run the helper through a shell
 (Codex `http-headers-helper::shell_command`), so the args stay in the string.
-Temporality is left at the tools' delta: Codex reads
+Temporality is delta for both: Codex reads
 `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE` only from its environment,
-never config, so the backend converts (Prometheus `otlp-deltatocumulative`).
+never config, so Claude Code pins `delta` to match and the backend stores raw
+deltas (Prometheus `otlp-native-delta-ingestion`, read with `sum_over_time`).
 The other three adapters write nothing for it. Server side:
 `references/services/forwarder.md` "OTLP metrics relay".
 

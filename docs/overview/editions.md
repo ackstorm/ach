@@ -11,7 +11,7 @@ always in the image; it runs only when you enable it.
 | Overview generation evidence: signals, input/output ratio, cache-read share, top apps, tool uses, recent sessions | no | yes |
 | `ach classifier` (conversation classification) | no | yes |
 | Classification results, Traces and sessions | no | yes |
-| Cost, Performance, Reliability, Runtime, Skills & context, Workloads analytics | no | yes |
+| Coding tools, Cost, Performance, Reliability, Runtime, Skills & context, Workloads analytics | no | yes |
 
 ## Enabling Enterprise
 

@@ -2,7 +2,7 @@
 
 // Package obsapi serves the Enterprise observability routes under
 // /platform/observability/*: traces, sessions, context, workloads, cost,
-// latency, performance and classification. It registers itself with the platform-api through the
+// latency, performance, classification and coding. It registers itself with the platform-api through the
 // edition seam; the guard, window and error mapping are the core ones.
 package obsapi
 
@@ -42,9 +42,10 @@ const (
 	pathLatency        = "/platform/observability/latency"
 	pathPerformance    = "/platform/observability/performance"
 	pathClassification = "/platform/observability/classification"
+	pathCoding         = "/platform/observability/coding"
 )
 
-var paths = []string{pathTraces, pathTrace, pathSessions, pathSession, pathContext, pathWorkloads, pathCost, pathLatency, pathPerformance, pathClassification}
+var paths = []string{pathTraces, pathTrace, pathSessions, pathSession, pathContext, pathWorkloads, pathCost, pathLatency, pathPerformance, pathClassification, pathCoding}
 
 // Reader is the Enterprise evidence surface the handlers need (*eeevidence.Reader).
 type Reader interface {
@@ -58,6 +59,7 @@ type Reader interface {
 	Latency(ctx context.Context, s evidence.Scope, w evidence.Window) (eeevidence.LatencyReport, error)
 	Performance(ctx context.Context, s evidence.Scope, w evidence.Window) (eeevidence.PerformanceReport, error)
 	Classification(ctx context.Context, s evidence.Scope, w evidence.Window) (eeevidence.ClassificationReport, error)
+	Coding(ctx context.Context, s evidence.Scope, w evidence.Window) (eeevidence.CodingReport, error)
 }
 
 // deps wires the handlers. A nil Reader means ClickHouse is not configured.
@@ -115,11 +117,12 @@ func mount(r chi.Router, rd Reader) {
 	r.Get(pathTrace, d.detail)
 	r.Get(pathSessions, d.sessions)
 	r.Get(pathSession, d.session)
-	var ctxReport, workloads, cost, latency, performance, classification http.HandlerFunc
+	var ctxReport, workloads, cost, latency, performance, classification, coding http.HandlerFunc
 	if rd != nil {
 		ctxReport, workloads = obsapi.Report(rd.Context, true), obsapi.Report(rd.Workloads, true)
 		cost, latency = obsapi.Report(rd.Cost, true), obsapi.Report(rd.Latency, true)
 		performance, classification = obsapi.Report(rd.Performance, true), obsapi.Report(rd.Classification, true)
+		coding = obsapi.Report(rd.Coding, true)
 	} else {
 		ctxReport = obsapi.Report[eeevidence.ContextReport](nil, false)
 		workloads = obsapi.Report[eeevidence.WorkloadReport](nil, false)
@@ -127,6 +130,7 @@ func mount(r chi.Router, rd Reader) {
 		latency = obsapi.Report[eeevidence.LatencyReport](nil, false)
 		performance = obsapi.Report[eeevidence.PerformanceReport](nil, false)
 		classification = obsapi.Report[eeevidence.ClassificationReport](nil, false)
+		coding = obsapi.Report[eeevidence.CodingReport](nil, false)
 	}
 	r.Get(pathContext, ctxReport)
 	r.Get(pathWorkloads, workloads)
@@ -134,6 +138,7 @@ func mount(r chi.Router, rd Reader) {
 	r.Get(pathLatency, latency)
 	r.Get(pathPerformance, performance)
 	r.Get(pathClassification, classification)
+	r.Get(pathCoding, coding)
 }
 
 func (d deps) list(w http.ResponseWriter, r *http.Request) {

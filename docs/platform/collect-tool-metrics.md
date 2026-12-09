@@ -29,15 +29,20 @@ prometheus:
   prometheusSpec:
     enableOTLPReceiver: true
     enableFeatures:
-      - otlp-deltatocumulative
+      - otlp-native-delta-ingestion
 ```
 
-`otlp-deltatocumulative` (experimental in Prometheus) is required: Claude Code
-and Codex both export delta temporality by default, which Prometheus otherwise
-refuses, and Codex can only be switched to cumulative through an environment
-variable that ACH cannot set in its config. Send the exports to a single
-Prometheus: the delta conversion is kept in that server's memory, so replicas
-behind one Service would each count part of the traffic.
+`otlp-native-delta-ingestion` (experimental in Prometheus) is required: Claude
+Code and Codex export delta temporality, which Prometheus otherwise refuses,
+and Codex can only be switched to cumulative through an environment variable
+that ACH cannot set in its config. Prometheus stores each export's delta as it
+came, so sum the samples over a range with `sum_over_time`; `rate` and
+`increase` assume cumulative counters and read these series wrong.
+
+Do not use `otlp-deltatocumulative` instead: `increase` drops the first sample
+of every converted series and the conversion restarts a series that has been
+idle for five minutes, so sparse counters such as sessions, commits and pull
+requests read close to zero.
 
 Then point the forwarder at it:
 
@@ -48,7 +53,11 @@ forwarder:
 ```
 
 Prometheus turns the dots into underscores, for example:
-`sum by (user_email) (increase(claude_code_lines_of_code_count_total[1d]))`.
+`sum by (user_email) (sum_over_time(claude_code_lines_of_code_count_total[1d]))`.
+
+With Enterprise on and `platformApi.observability.thanosUrl` pointing at the
+Thanos or Prometheus that receives them, each person sees their own figures in
+the console under Analytics, Coding tools.
 
 Langfuse is not an option for these metrics: its OTLP endpoint accepts metrics
 and discards them, and ingests traces only. Any other OTLP/HTTP receiver works

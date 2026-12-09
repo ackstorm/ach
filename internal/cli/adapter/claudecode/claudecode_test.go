@@ -541,11 +541,14 @@ func TestRenderRuntime_TelemetryWiring(t *testing.T) {
 	env, _ := got["env"].(map[string]any)
 	if got["otelHeadersHelper"] != "ach-cli token -o headers" || got["apiKeyHelper"] != nil ||
 		env["OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"] != "https://ach.example.com/otel/v1/metrics" ||
-		env["CLAUDE_CODE_ENABLE_TELEMETRY"] != "1" || env["ANTHROPIC_BASE_URL"] != nil {
+		env["CLAUDE_CODE_ENABLE_TELEMETRY"] != "1" || env["ANTHROPIC_BASE_URL"] != nil ||
+		env["OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE"] != "delta" ||
+		env["CLAUDE_CODE_OTEL_HEADERS_HELPER_DEBOUNCE_MS"] != "300000" {
 		t.Fatalf("settings: %s", w.Content)
 	}
-	want := []string{"env.CLAUDE_CODE_ENABLE_TELEMETRY", "env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
-		"env.OTEL_EXPORTER_OTLP_METRICS_PROTOCOL", "env.OTEL_METRICS_EXPORTER",
+	want := []string{"env.CLAUDE_CODE_ENABLE_TELEMETRY", "env.CLAUDE_CODE_OTEL_HEADERS_HELPER_DEBOUNCE_MS", "env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
+		"env.OTEL_EXPORTER_OTLP_METRICS_PROTOCOL", "env.OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE",
+		"env.OTEL_METRICS_EXPORTER",
 		"env.OTEL_METRICS_INCLUDE_SESSION_ID", "otelHeadersHelper"}
 	if !reflect.DeepEqual(w.Keys, want) {
 		t.Fatalf("keys=%v want %v", w.Keys, want)

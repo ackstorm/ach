@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-ACKstorm-EE
 // routes.tsx — the Enterprise routes and navigation entries.
 import type { RouteObject } from 'react-router';
-import { Brain, CircleDollarSign, Cpu, Gauge, GitBranch, LayoutGrid, type LucideIcon } from 'lucide-react';
+import { Brain, CircleDollarSign, Code, Cpu, Gauge, GitBranch, LayoutGrid, type LucideIcon } from 'lucide-react';
 import { Traces } from './routes/Traces';
+import { Coding } from './routes/Coding';
 import { Cost } from './routes/Cost';
 import { Performance } from './routes/Performance';
 import { Runtime } from './routes/Runtime';
@@ -16,6 +17,7 @@ export const EeOverview = Overview;
 
 export const eeRoutes: RouteObject[] = [
   { path: 'analytics/traces', element: <Traces /> },
+  { path: 'analytics/coding', element: <Coding /> },
   { path: 'analytics/cost', element: <Cost /> },
   { path: 'analytics/performance', element: <Performance /> },
   { path: 'analytics/runtime', element: <Runtime /> },
@@ -26,6 +28,7 @@ export const eeRoutes: RouteObject[] = [
 
 // The Analytics children (alphabetical), then Traces.
 export const eeNav: { to: string; label: string; Icon: LucideIcon }[] = [
+  { to: '/analytics/coding', label: 'Coding tools', Icon: Code },
   { to: '/analytics/cost', label: 'Cost', Icon: CircleDollarSign },
   { to: '/analytics/performance', label: 'Performance', Icon: Gauge },
   { to: '/analytics/runtime', label: 'Runtime', Icon: Cpu },

@@ -310,7 +310,7 @@ forwarder:
   # -g --telemetry`). The forwarder stamps user.email, user.groups and
   # ach.environment from the caller's ACH credential and POSTs the export as
   # protobuf; it stores nothing. Prometheus with --web.enable-otlp-receiver
-  # and the otlp-deltatocumulative feature:
+  # and the otlp-native-delta-ingestion feature:
   # http://<prometheus>:9090/api/v1/otlp/v1/metrics. Empty (the default) =
   # /otel/v1/metrics is not served.
   otel:

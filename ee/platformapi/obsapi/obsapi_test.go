@@ -92,6 +92,11 @@ func (f *fakeReader) Classification(_ context.Context, s evidence.Scope, w evide
 	return eeevidence.ClassificationReport{}, f.listErr
 }
 
+func (f *fakeReader) Coding(_ context.Context, s evidence.Scope, w evidence.Window) (eeevidence.CodingReport, error) {
+	f.calls = append(f.calls, scopeCall{email: s.Email(), w: w})
+	return eeevidence.CodingReport{}, f.listErr
+}
+
 func ctxFor(t keys.BearerPrefix, email string) context.Context {
 	return middleware.WithKeyContext(context.Background(),
 		&keystore.KeyInfo{KeyID: "id", KeyType: t, OwnerEmail: email}, false)
@@ -127,6 +132,7 @@ const (
 	classPath   = "/platform/observability/classification"
 	contextPath = "/platform/observability/context"
 	workPath    = "/platform/observability/workloads"
+	codingPath  = "/platform/observability/coding"
 )
 
 func TestRejectedCallersMakeZeroEvidenceCalls(t *testing.T) {
@@ -134,7 +140,7 @@ func TestRejectedCallersMakeZeroEvidenceCalls(t *testing.T) {
 		"no key context": context.Background(),
 		"ek credential":  ctxFor(keys.PrefixEk, "a@x"),
 	} {
-		for _, path := range []string{listPath, listPath + "/t1", sessionsPath, contextPath, workPath, costPath, latencyPath, perfPath, classPath} {
+		for _, path := range []string{listPath, listPath + "/t1", sessionsPath, contextPath, workPath, costPath, latencyPath, perfPath, classPath, codingPath} {
 			t.Run(name+path, func(t *testing.T) {
 				f := &fakeReader{}
 				rec := get(t, Deps{Reader: f}, path, ctx)
@@ -161,14 +167,15 @@ func TestUserOnlySeesOwnTraces(t *testing.T) {
 			get(t, Deps{Reader: f}, classPath+qs, ctxFor(keys.PrefixPk, email))
 			get(t, Deps{Reader: f}, contextPath+qs, ctxFor(keys.PrefixPk, email))
 			get(t, Deps{Reader: f}, workPath+qs, ctxFor(keys.PrefixPk, email))
+			get(t, Deps{Reader: f}, codingPath+qs, ctxFor(keys.PrefixPk, email))
 		}
 	}
-	if len(f.calls) != 64 {
+	if len(f.calls) != 72 {
 		t.Fatalf("calls = %d", len(f.calls))
 	}
 	for i, c := range f.calls {
 		want := "a@x"
-		if i >= 32 {
+		if i >= 36 {
 			want = "b@x"
 		}
 		if c.email != want {
@@ -178,7 +185,7 @@ func TestUserOnlySeesOwnTraces(t *testing.T) {
 }
 
 func TestUnconfiguredIsNotReady(t *testing.T) {
-	for _, path := range []string{listPath, sessionsPath, contextPath, workPath, costPath, latencyPath, perfPath, classPath} {
+	for _, path := range []string{listPath, sessionsPath, contextPath, workPath, costPath, latencyPath, perfPath, classPath, codingPath} {
 		rec := get(t, Deps{}, path, ctxFor(keys.PrefixPk, "a@x"))
 		if rec.Code != 503 || code(t, rec) != "not_ready" {
 			t.Fatalf("%s: code=%d %s", path, rec.Code, rec.Body)
@@ -358,8 +365,8 @@ func TestHookDisabledAnswersEnterpriseOnlyOnEveryRoute(t *testing.T) {
 		}
 		return nil
 	})
-	if n != 10 {
-		t.Fatalf("walked %d routes, want 10", n)
+	if n != len(paths) {
+		t.Fatalf("walked %d routes, want %d", n, len(paths))
 	}
 }
 

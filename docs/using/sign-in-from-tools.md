@@ -170,6 +170,8 @@ without it removes what it wrote. Claude Code writes, in `~/.claude/settings.jso
     "OTEL_METRICS_EXPORTER": "otlp",
     "OTEL_EXPORTER_OTLP_METRICS_PROTOCOL": "http/protobuf",
     "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": "https://ach.example.com/otel/v1/metrics",
+    "OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE": "delta",
+    "CLAUDE_CODE_OTEL_HEADERS_HELPER_DEBOUNCE_MS": "300000",
     "OTEL_METRICS_INCLUDE_SESSION_ID": "false"
   }
 }
@@ -180,6 +182,7 @@ and Codex, in `$CODEX_HOME/config.toml`:
 ```toml
 [otel]
 headers_helper = "ach-cli token -o headers"
+headers_helper_refresh_interval_ms = 300000
 
 [otel.metrics_exporter.otlp-http]
 endpoint = "https://ach.example.com/otel/v1/metrics"

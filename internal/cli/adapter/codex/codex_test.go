@@ -862,6 +862,7 @@ func TestRenderRuntime_TelemetryWiring(t *testing.T) {
 				Protocol string `toml:"protocol"`
 			} `toml:"metrics_exporter"`
 			HeadersHelper string `toml:"headers_helper"`
+			Refresh       int    `toml:"headers_helper_refresh_interval_ms"`
 		} `toml:"otel"`
 	}
 	if _, err := toml.Decode(string(writes[0].Content), &got); err != nil {
@@ -869,10 +870,10 @@ func TestRenderRuntime_TelemetryWiring(t *testing.T) {
 	}
 	e := got.Otel.MetricsExporter["otlp-http"]
 	if e.Endpoint != "https://ach.example.com/otel/v1/metrics" || e.Protocol != "binary" ||
-		got.Otel.HeadersHelper != "ach-cli token -o headers" {
+		got.Otel.HeadersHelper != "ach-cli token -o headers" || got.Otel.Refresh != 300000 {
 		t.Fatalf("otel: %+v\n%s", got.Otel, writes[0].Content)
 	}
-	for _, k := range []string{"otel.headers_helper", "otel.metrics_exporter"} {
+	for _, k := range []string{"otel.headers_helper", "otel.headers_helper_refresh_interval_ms", "otel.metrics_exporter"} {
 		if !slices.Contains(writes[0].Keys, k) {
 			t.Fatalf("keys %v missing %q", writes[0].Keys, k)
 		}
