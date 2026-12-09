@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.3.22] - 2026-12-09
+
 ### Changed
 
 - Only the identity provider refusing a user ends that user's sessions. When Dex refuses the user's Dex refresh token itself (reused, unknown or expired), or platform-api has lost it, every refresh now answers 503 `temporarily_unavailable` with "sign in again from any client" and keeps the tool's own session and key; one sign-in from any tool (`ach-cli login`, the console, an MCP sign-in) brings every tool back. Until now each tool lost its session and needed its own sign-in. A 400 from a proxy in front of Dex no longer counts as a refusal either.
