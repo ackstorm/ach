@@ -105,6 +105,9 @@ func newAS(t *testing.T) *asFixture {
 		return nil
 	}
 	f.mount()
+	// The Dex replay outlives its request and is keyed per user across tests:
+	// one still running would answer the next test's replay.
+	t.Cleanup(func() { WaitDexReplays(5 * time.Second) })
 	return f
 }
 
@@ -888,6 +891,9 @@ func TestToken_RefreshStoresTheRotatedDexTokenWhenTheClientHangsUp(t *testing.T)
 	req := httptest.NewRequest("POST", "/platform/oauth/token", strings.NewReader(refresh)).WithContext(ctx)
 	req.Header.Set("Content-Type", formHdr["Content-Type"])
 	f.r.ServeHTTP(httptest.NewRecorder(), req)
+	if !WaitDexReplays(5 * time.Second) {
+		t.Fatal("the replay must finish once Dex answers")
+	}
 
 	var stored string
 	if ok, err := f.store.Get(context.Background(), dexRefreshKind, "u@x.com", &stored); err != nil || !ok || stored != "dex-rt-0+" {
