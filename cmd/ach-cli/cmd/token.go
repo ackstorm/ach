@@ -34,7 +34,8 @@ func newTokenCmd() *cobra.Command {
 		Use:   "token",
 		Short: "Print the active profile's token, or its key (credential helper)",
 		Long: `Print the credential and nothing else. -o json prints {token, type, expires_at}
-(type jwt or ek; expires_at is null for a key).`,
+(type jwt or ek; expires_at is null for a key). -o headers prints {"x-ach-key": token},
+the header map an OpenTelemetry headers helper returns.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := synthetic.GuardCommand(synthetic.Params{Gate: synthetic.GateSession}); err != nil {
@@ -64,17 +65,24 @@ func newTokenCmd() *cobra.Command {
 					Code: exit.General, Msg: fmt.Sprintf("profile %q has no login; run `ach-cli login`", name),
 				}
 			}
-			if out.v == outputJSON {
+			switch out.v {
+			case outputJSON:
 				return writeJSON(cmd.OutOrStdout(), newTokenView(tok))
+			case outputHeaders:
+				return writeJSON(cmd.OutOrStdout(), map[string]string{"x-ach-key": tok})
 			}
 			_, err = fmt.Fprintln(cmd.OutOrStdout(), tok)
 			return err
 		},
 	}
 	cmd.Flags().StringVar(&flagProfile, "profile", "", "Use this profile instead of the active one")
-	registerOutputFlag(cmd, &out, "table", outputJSON)
+	registerOutputFlag(cmd, &out, "table", outputJSON, outputHeaders)
 	return cmd
 }
+
+// outputHeaders is `token -o headers`: the header map Claude Code's
+// otelHeadersHelper and Codex's otel.headers_helper read.
+const outputHeaders = "headers"
 
 // tokenView is the `token -o json` document.
 type tokenView struct {

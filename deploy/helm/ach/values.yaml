@@ -309,6 +309,16 @@ forwarder:
   # client headers (forward_client_headers_to_llm_api), so keep it off
   # anywhere real providers are called.
   testTagsHeader: false
+  # otel.metricsURL: the OTLP/HTTP metrics endpoint the forwarder relays
+  # coding-tool metrics to (Claude Code, Codex: `ach-cli environment hydrate
+  # -g --telemetry`). The forwarder stamps user.email, user.groups and
+  # ach.environment from the caller's ACH credential and POSTs the export as
+  # protobuf; it stores nothing. Prometheus with --web.enable-otlp-receiver
+  # and the otlp-deltatocumulative feature:
+  # http://<prometheus>:9090/api/v1/otlp/v1/metrics. Empty (the default) =
+  # /otel/v1/metrics is not served.
+  otel:
+    metricsURL: ""
   # trustedIdP: accept an access token from ONE external OIDC issuer (e.g. the
   # Dex that LibreChat signs in with) as `Authorization: Bearer`. Recognised
   # only when the token's `iss` equals `issuer` byte for byte (trailing slash

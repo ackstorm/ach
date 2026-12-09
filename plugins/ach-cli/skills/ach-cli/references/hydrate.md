@@ -183,3 +183,17 @@ served from Amazon Bedrock, Codex's built-in apps tools have names over Bedrock'
 64-character limit and the request fails; run Codex with `-c features.apps=false`. Needs `ach-cli` on the
 `PATH`, because the tool calls it for a fresh token. Without `--models` the tool keeps
 its own login.
+
+## Usage metrics to ACH
+
+```bash
+ach-cli environment hydrate <environment> --target claude-code,codex --telemetry -g
+```
+
+Turns on Claude Code's and Codex's OpenTelemetry metrics (lines of code, commits, pull
+requests, edit decisions, tool calls) and sends them to ACH's `/otel/v1/metrics`, which adds
+the user's identity and relays them to the administrator's metrics backend. The credential
+comes from `ach-cli token -o headers`, so `ach-cli` must be on the `PATH`. Both tools read
+telemetry settings only from the user config: `--telemetry` is refused without `-g`. A global
+hydrate without the flag removes the settings again. Answers 404 when the administrator has
+not set `forwarder.otel.metricsURL`. OpenCode, pi and Antigravity have no such metrics.

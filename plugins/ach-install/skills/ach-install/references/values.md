@@ -152,6 +152,7 @@ Detail on admins, teams, budgets and redirect hosts: `references/auth.md`.
 | `forwarder.headers` | `x-ach-key`, `x-api-key` (`resolve`) | Credential slots (`ACH_CREDENTIAL_HEADERS`). |
 | `forwarder.gemini.stripModelPrefixes` | `[]` | `ACH_GEMINI_STRIP_MODEL_PREFIXES`. |
 | `forwarder.testTagsHeader` | `false` | `ACH_TEST_TAGS_HEADER`. Test clusters only: mirrors the budget tags (user e-mail included) into `X-Achtest-Tags`, which LiteLLM can forward to the model provider. |
+| `forwarder.otel.metricsURL` | `""` | `ACH_OTEL_METRICS_URL`. OTLP/HTTP metrics endpoint (e.g. Prometheus `/api/v1/otlp/v1/metrics` with `enableOTLPReceiver` + `otlp-deltatocumulative`) for the `/otel/v1/metrics` relay; empty = not served. Users opt in with `environment hydrate -g --telemetry`. Detail: the docs page `docs/platform/collect-tool-metrics.md`. |
 | `forwarder.trustedIdP.issuer` / `.audiences` / `.claim` | `""` / `[]` / `email` | `ACH_TRUSTED_IDP_*`. |
 
 Detail: `references/litellm.md` (headers, Gemini) and `references/auth.md`

@@ -154,6 +154,23 @@ type configTOMLShape struct {
 	ModelProvider  string                        `toml:"model_provider,omitempty"`
 	ModelProviders map[string]modelProviderTable `toml:"model_providers,omitempty"`
 	MCPServers     map[string]mcpServerTable     `toml:"mcp_servers,omitempty"`
+	Otel           *otelTable                    `toml:"otel,omitempty"`
+}
+
+// otelTable is the `[otel]` slice --telemetry writes: the OTLP/HTTP metrics
+// exporter and the helper that prints its headers. Codex reads both only
+// from the user's config (a project's .codex/config.toml can't set
+// headers_helper). Temporality stays Codex's delta: Codex takes it only
+// from OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE, never config.
+type otelTable struct {
+	MetricsExporter map[string]otlpHTTPExporter `toml:"metrics_exporter"`
+	HeadersHelper   string                      `toml:"headers_helper"`
+}
+
+// otlpHTTPExporter is `otlp-http = { endpoint, protocol }`.
+type otlpHTTPExporter struct {
+	Endpoint string `toml:"endpoint"`
+	Protocol string `toml:"protocol"`
 }
 
 // modelProviderTable is `[model_providers.<id>]` — the Hub as a custom model
@@ -185,7 +202,7 @@ const modelProviderID = "ach"
 // credential under headers["x-ach-key"] per the on-disk plaintext
 // discipline CLI-04 (D-04) establishes. A2A agents are not written: Codex
 // reads no A2A table.
-func renderConfigTOML(m *manifest.Manifest, credential, helperBaseURL string) ([]byte, []string, error) {
+func renderConfigTOML(m *manifest.Manifest, credential, helperBaseURL, telemetryURL string) ([]byte, []string, error) {
 	shape := configTOMLShape{
 		MCPServers: map[string]mcpServerTable{},
 	}
@@ -216,6 +233,14 @@ func renderConfigTOML(m *manifest.Manifest, credential, helperBaseURL string) ([
 		contributedKeys = append(contributedKeys, "model_provider", "model_providers."+modelProviderID)
 	}
 
+	if telemetryURL != "" {
+		shape.Otel = &otelTable{
+			MetricsExporter: map[string]otlpHTTPExporter{"otlp-http": {Endpoint: telemetryURL, Protocol: "binary"}},
+			HeadersHelper:   adapter.TelemetryHeadersHelper,
+		}
+		contributedKeys = append(contributedKeys, "otel.headers_helper", "otel.metrics_exporter")
+	}
+
 	sort.Strings(contributedKeys)
 
 	var buf bytes.Buffer
@@ -241,7 +266,7 @@ func (a *Adapter) RenderRuntime(ctx context.Context, m *manifest.Manifest, _ *st
 	}
 
 	cred := adapter.CredentialFromContext(ctx)
-	content, keys, err := renderConfigTOML(m, cred, adapter.HelperBaseURLFromContext(ctx))
+	content, keys, err := renderConfigTOML(m, cred, adapter.HelperBaseURLFromContext(ctx), adapter.TelemetryURLFromContext(ctx))
 	if err != nil {
 		return nil, err
 	}

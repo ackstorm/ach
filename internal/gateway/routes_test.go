@@ -21,6 +21,7 @@ func TestServiceRoutes(t *testing.T) {
 		"/gemini/":              "http://ach-forwarder.ach-system.svc.cluster.local:80",
 		"/mcp/":                 "http://ach-forwarder.ach-system.svc.cluster.local:80",
 		"/a2a/":                 "http://ach-forwarder.ach-system.svc.cluster.local:80",
+		"/otel/":                "http://ach-forwarder.ach-system.svc.cluster.local:80",
 		"/.well-known/":         "http://ach-forwarder.ach-system.svc.cluster.local:80",
 		"/.well-known/opencode": "http://ach-platform-api.ach-system.svc.cluster.local:80",
 		"/v2/model/info":        "http://ach-forwarder.ach-system.svc.cluster.local:80",

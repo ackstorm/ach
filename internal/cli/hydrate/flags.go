@@ -58,6 +58,11 @@ type Opts struct {
 	// model_provider). Off by default: the tool keeps its own model login.
 	Models bool
 
+	// Telemetry wires the tools that export OpenTelemetry metrics (Claude
+	// Code, Codex) to send them to the Hub's /otel/v1/metrics relay, with
+	// `ach-cli token -o headers` as the credential. --global only.
+	Telemetry bool
+
 	// Only hydrates just this item: runtime off, no --sync, state MERGED
 	// into the prior state instead of replacing the Plugins/Skills buckets.
 	Only *Item

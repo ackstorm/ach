@@ -584,6 +584,11 @@ Scope:
                       model provider, Codex with --global only; needs
                       ach-cli on PATH). Off by default: the tool keeps its
                       own model login.
+  --telemetry         Also send Claude Code and Codex usage metrics (lines
+                      of code, commits, pull requests, tool decisions) to
+                      ACH, which adds who you are. --global only; needs
+                      ach-cli on PATH and an administrator who turned the
+                      metrics relay on.
 
 Behavior:
   --sync              Remove files no longer in the environment.
@@ -646,6 +651,7 @@ Flags:
       --profile string          Use this profile instead of the active one
       --sync                    Delete state entries no longer in the environment (deepest-first)
       --target strings          Agent target(s) instead of the recorded or autodetected ones; comma-separated or repeated for several targets, e.g. codex,opencode (antigravity / claude-code / codex / opencode / pi + case-folded aliases)
+      --telemetry               Send Claude Code and Codex usage metrics to ACH (needs --global)
       --verbose                 Dump request headers to stderr (credentials redacted)
       --wait                    Block indefinitely on workspace lock contention
 ```
@@ -973,6 +979,7 @@ Flags:
       --only-runtime            Reconcile ONLY runtime entries (skip context)
       --profile string          Use this profile instead of the active one
       --sync                    Delete state entries no longer in the environment (deepest-first)
+      --telemetry               Send Claude Code and Codex usage metrics to ACH (needs --global)
       --update-environments     Update the Environments already hydrated in the folder (.ach/, or ~/.ach/ with -g) before starting the tool (or --update-envs)
       --verbose                 Dump request headers to stderr (credentials redacted)
       --wait                    Block indefinitely on workspace lock contention
@@ -1698,14 +1705,15 @@ Flags:
 
 ```text
 Print the credential and nothing else. -o json prints {token, type, expires_at}
-(type jwt or ek; expires_at is null for a key).
+(type jwt or ek; expires_at is null for a key). -o headers prints {"x-ach-key": token},
+the header map an OpenTelemetry headers helper returns.
 
 Usage:
   ach-cli token [flags]
 
 Flags:
   -h, --help             help for token
-  -o, --output string    Output format: table|json (default "table")
+  -o, --output string    Output format: table|json|headers (default "table")
       --profile string   Use this profile instead of the active one
 ```
 

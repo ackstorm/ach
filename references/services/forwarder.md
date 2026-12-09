@@ -1,6 +1,6 @@
 # forwarder contract
 
-`ach forwarder`: the data path for `/v1`, `/gemini`, `/mcp/<n>`, `/a2a/<n>` (plus its MCP face `/a2a/<n>/mcp`) and `/.well-known`. Read before changing `internal/forwarder/`, together with [`../../docs/integrate/trust-path.md`](../../docs/integrate/trust-path.md) and, for the JWT claims and JWKS, [`../../docs/reference/jwt.md`](../../docs/reference/jwt.md).
+`ach forwarder`: the data path for `/v1`, `/gemini`, `/mcp/<n>`, `/a2a/<n>` (plus its MCP face `/a2a/<n>/mcp`), `/otel/v1/metrics` and `/.well-known`. Read before changing `internal/forwarder/`, together with [`../../docs/integrate/trust-path.md`](../../docs/integrate/trust-path.md) and, for the JWT claims and JWKS, [`../../docs/reference/jwt.md`](../../docs/reference/jwt.md).
 
 ## Routes and discovery documents
 
@@ -50,9 +50,13 @@ Request bodies on `/v1`, `/gemini` and `/a2a` are refused with 400 `client_param
 
 A request with an ACH identity is re-checked against its key row after 60 s and every 60 s until it ends (streams, `/v1/realtime`): a suspended, revoked, expired or missing row ends it (a request still waiting on LiteLLM answers 401 `expired_or_revoked`); Postgres errors fail open with a Warn.
 
+## OTLP metrics relay
+
+`POST /otel/v1/metrics` (`proxy/otel.go`), mounted only when `forwarder.otel.metricsURL` → `ACH_OTEL_METRICS_URL` is set (http(s) or the forwarder refuses to start), behind the same Authn, `EkOwnerGate` and `KeyWatch` as `/v1`. A caller with no ACH identity (a foreign bearer Authn let through) is 401. The body (OTLP protobuf or JSON, 4 MiB cap → 413, other media types 415, undecodable 400) gets `user.email` (owner), `user.groups` (owner's teams via the cached TeamsResolver, shell teams filtered, comma-joined; resolver failure 503 `litellm_unreachable`) and, for an `ek_`, `ach.environment`, on the resource (added when absent) and every data point, after removing any client attribute that a backend folds into the same label name (`user_email`, `User-Groups`…: Prometheus joins colliding labels with `;`); JSON ignores unknown fields; it is re-encoded as protobuf and POSTed to the URL. A backend 429/503 is answered as is, any other non-2xx 502 (`otel_backend_refused`), a transport error 502 `otel_backend_unreachable`, a 2xx with an empty export response. No storage, no logs or traces. Clients: `ach-cli environment hydrate -g --telemetry` (Claude Code, Codex) with `ach-cli token -o headers` as the headers helper; admin setup in `docs/platform/collect-tool-metrics.md`.
+
 ## No catch-all; /v2/model/info
 
-There is **no catch-all**: a path outside `/v1`, `/gemini`, `/mcp/<n>`, `/a2a/<n>`, `/.well-known` is 404 — LiteLLM's own surface (`/ui`, `/key/*`, `/health`…) lives on LiteLLM's own host, never behind ACH. One owned exception: `GET /v2/model/info` (credential required, forwarded like `/v1`) because ach-agent's `litellm_usage` cost source prices there with its `ek_`. LiteLLM has no row for a `model_group_alias`, so `?model=<alias>` goes upstream unchanged (LiteLLM's 403 for a name the caller is not granted stands) and a 200 is answered with the alias's own row: the target deployment's allow-listed caps from a master-key `litellm.CapsCache`, refreshed every 5 min per replica (an alias re-point shows within that) (`proxy/modelinfo.go`, the other response-body rewrite; `references/litellm-permission-model.md` §16); an alias whose target LiteLLM does not describe passes through.
+There is **no catch-all**: a path outside `/v1`, `/gemini`, `/mcp/<n>`, `/a2a/<n>`, `/otel/v1/metrics`, `/.well-known` is 404 — LiteLLM's own surface (`/ui`, `/key/*`, `/health`…) lives on LiteLLM's own host, never behind ACH. One owned exception: `GET /v2/model/info` (credential required, forwarded like `/v1`) because ach-agent's `litellm_usage` cost source prices there with its `ek_`. LiteLLM has no row for a `model_group_alias`, so `?model=<alias>` goes upstream unchanged (LiteLLM's 403 for a name the caller is not granted stands) and a 200 is answered with the alias's own row: the target deployment's allow-listed caps from a master-key `litellm.CapsCache`, refreshed every 5 min per replica (an alias re-point shows within that) (`proxy/modelinfo.go`, the other response-body rewrite; `references/litellm-permission-model.md` §16); an alias whose target LiteLLM does not describe passes through.
 
 ## The A2A agent's MCP face
 

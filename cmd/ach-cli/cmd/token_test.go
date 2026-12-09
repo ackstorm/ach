@@ -207,6 +207,26 @@ func TestToken_KeyProfilePrintsKey(t *testing.T) {
 	}
 }
 
+// -o headers is what Claude Code's otelHeadersHelper and Codex's
+// otel.headers_helper parse: one JSON object of header names to values.
+func TestToken_HeadersOutput(t *testing.T) {
+	dir := loginTestEnv(t)
+	path := filepath.Join(dir, "ach", "config.yaml")
+	if err := config.Save(path, &config.File{Default: "p", Profiles: map[string]*config.Profile{"p": {
+		URL: "https://ach.example.com", Key: testEK,
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	stdout, _, _, err := executeCommand(t, newTokenCmd(), "-o", "headers")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var h map[string]string
+	if err := json.Unmarshal([]byte(stdout), &h); err != nil || len(h) != 1 || h["x-ach-key"] != testEK {
+		t.Fatalf("stdout=%q err=%v", stdout, err)
+	}
+}
+
 func TestToken_SyntheticModeExit1(t *testing.T) {
 	loginTestEnv(t)
 	t.Setenv("ACH_URL", "https://synth.example")

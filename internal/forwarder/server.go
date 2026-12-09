@@ -53,6 +53,9 @@ type Deps struct {
 	TestTagsHeader bool
 	// ChatGPT hands out callers' ChatGPT logins. See proxy.HandlerDeps.
 	ChatGPT proxy.ChatGPTTokens
+	// OTelMetricsURL is the OTLP/HTTP metrics endpoint /otel/v1/metrics
+	// relays to (ACH_OTEL_METRICS_URL); empty leaves the route unmounted.
+	OTelMetricsURL string
 }
 
 // New returns the traffic handler — middleware chain + anonymous JWKS +
@@ -146,6 +149,10 @@ func New(deps Deps) http.Handler {
 		r.Handle("/mcp/{name}/*", proxy.HandlerMCP(hdeps))
 		r.Handle("/a2a/{name}", proxy.HandlerA2A(hdeps))
 		r.Handle("/a2a/{name}/*", proxy.HandlerA2A(hdeps))
+		if deps.OTelMetricsURL != "" {
+			r.Handle("/otel/v1/metrics", proxy.HandlerOTelMetrics(deps.OTelMetricsURL, deps.TeamsResolver,
+				&http.Client{Timeout: 30 * time.Second}))
+		}
 	})
 
 	return r

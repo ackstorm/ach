@@ -73,4 +73,6 @@ in "synthetic mode" from those two variables alone. In that mode `login`, `logou
 `ach-cli token` prints a fresh access token for the active profile (or its key for a key
 profile). It is meant as a credential helper that other tools call; never print it to
 the chat yourself. `ach-cli token -o json` prints `{"token","type","expires_at"}` (`type` is
-`jwt` or `ek`; `expires_at` is `null` for a key).
+`jwt` or `ek`; `expires_at` is `null` for a key). `ach-cli token -o headers` prints
+`{"x-ach-key": <token>}`, the header map an OpenTelemetry headers helper returns
+(`environment hydrate --telemetry` writes it into Claude Code and Codex).

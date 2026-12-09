@@ -135,10 +135,60 @@ that session with `codex -c features.apps=false`, or set `apps = false` under
 [`ach-cli token`](../reference/cli.md#ach-cli-token) prints the access
 token of the active profile on one line and nothing else. It renews the token
 when it is close to expiry. `ach-cli token -o json` adds the token's type and
-expiry.
+expiry; `ach-cli token -o headers` prints `{"x-ach-key": "<token>"}`, the shape an
+OpenTelemetry headers helper returns.
 
 Any other tool that takes a command for its credential can use it the same
 way, with `https://ach.example.com/v1` as an OpenAI-compatible base URL.
+
+## Send usage metrics from Claude Code and Codex
+
+If your administrator turned on the metrics relay, add `--telemetry` to a
+global hydrate:
+
+```bash
+ach-cli environment hydrate <environment> --target claude-code,codex --telemetry --global
+```
+
+Claude Code and Codex then send their OpenTelemetry metrics (lines of code,
+commits, pull requests, edits accepted or rejected, tool calls) to ACH, with
+`ach-cli token -o headers` as the command that supplies the credential. ACH adds
+who you are (`user.email`, your teams as `user.groups`) and passes them on to
+your organization's metrics backend; it stores nothing. Both tools read these
+settings only from your user config, never from a project's, so `--telemetry`
+needs `--global` and is refused without it. OpenCode, pi and Antigravity export
+no such metrics: what they spend still shows from the model traffic.
+
+As with `--models`, pass `--telemetry` every time you hydrate globally: a run
+without it removes what it wrote. Claude Code writes, in `~/.claude/settings.json`:
+
+```json
+{
+  "otelHeadersHelper": "ach-cli token -o headers",
+  "env": {
+    "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+    "OTEL_METRICS_EXPORTER": "otlp",
+    "OTEL_EXPORTER_OTLP_METRICS_PROTOCOL": "http/protobuf",
+    "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": "https://ach.example.com/otel/v1/metrics",
+    "OTEL_METRICS_INCLUDE_SESSION_ID": "false"
+  }
+}
+```
+
+and Codex, in `$CODEX_HOME/config.toml`:
+
+```toml
+[otel]
+headers_helper = "ach-cli token -o headers"
+
+[otel.metrics_exporter.otlp-http]
+endpoint = "https://ach.example.com/otel/v1/metrics"
+protocol = "binary"
+```
+
+The headers helper serves every OpenTelemetry export of the tool: if you also
+send its logs or traces to a collector of your own, that collector receives
+your ACH credential too.
 
 ## OpenCode
 

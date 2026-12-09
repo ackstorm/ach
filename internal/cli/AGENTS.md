@@ -48,7 +48,7 @@ StringSlice (comma OR repeat), ONE parser (`parseTargets`, pkgcmd.go) shared by
 ach-cli --skill
 
 # session + profiles
-ach-cli login [url] [--profile p] [--no-browser] | logout | whoami | token
+ach-cli login [url] [--profile p] [--no-browser] | logout | whoami | token [-o json|headers]
 ach-cli profile list | show [name] [--reveal] | use <name> | add <name> --url U --key ek-… | rename | remove
 
 # shell access to granted remote tools and agents
@@ -60,7 +60,7 @@ ach-cli a2a list | search <words...> | call <agent> <message> [--context-id <id>
 
 # governed remote object (CR-defined, server-mediated)
 ach-cli environment list [-o] | search <text> [--admin] [-o] | describe <env> | fetch <env> <kind> <name> [--file f]
-ach-cli environment hydrate [env] [--only plugin|skill/<name>] [--dir d] [-g] [--target a,b] [--only-runtime] [--sync] [--dry-run] [--models]
+ach-cli environment hydrate [env] [--only plugin|skill/<name>] [--dir d] [-g] [--target a,b] [--only-runtime] [--sync] [--dry-run] [--models] [--telemetry]
 ach-cli environment clone <env> [dir] --target a,b [--only-runtime] [--models]   # git-clone shape: mkdir ./<env>, refuse non-empty, hydrate; rm the dir it created on failure. Bare `environment hydrate` updates every env recorded under .ach/
 ach-cli environment status [env] [-g] [--dir d] [--files] [--offline] [-o] | uninstall <env> [--only kind/name] [--dir d] [-g] [--only-runtime]
 ach-cli launch <agy|claude|codex|opencode|pi> [--environment <env> | --update-environments] [hydrate flags] [-- tool args]   # runHydrate for that one target only when --environment/ACH_ENVIRONMENT (that env) or --update-environments/--update-envs (hidden alias, same var) (every env recorded under the folder's .ach/, or ~/.ach/ with -g, like bare environment hydrate); then exec.Command the tool in --dir with this terminal; exits with the tool's code, 128+signal when a signal killed it (silent: empty CodedError Msg). On Linux and macOS, when stdin is a terminal ach-cli holds in the foreground, the tool runs as a job (`runJob`, launch_unix.go): its own process group, made the terminal's foreground group, so the tool and not ach-cli leads it (pane UIs such as Ovis find the agent session from that process); Ctrl-C reaches the tool's group only; when the tool stops (Ctrl-Z) ach-cli stops its own group and waits for the terminal before continuing the tool. Otherwise, and on Windows, the tool shares ach-cli's group. Tool looked up on PATH BEFORE hydrating (`agy` starts Antigravity). Shares flags with environment hydrate via hydrateFlags (hydrate.go); no --dry-run/--only/--allow-symlinks/--target. Neither = no hydrate, the tool starts as the folder is (an alias claude='ach-cli launch claude --' must not rewrite the folder on every start). claude, and codex without --models: a loopback reverse proxy (launch_proxy.go) to the profile URL for the tool's lifetime, ANTHROPIC_BASE_URL → it; it sets x-ach-key from resolveCred (refresh under token.lock, JWT cached until 6 min before exp) and drops any other ek-/pk- header, Authorization (the Claude subscription) passes untouched; shell ANTHROPIC_BASE_URL/ANTHROPIC_CUSTOM_HEADERS warned + removed; a Claude settings env.ANTHROPIC_BASE_URL refuses (Claude Code applies it over the process env); --models refused for claude; codex gets `-c openai_base_url="<proxy>/v1" -c model_provider="openai" -c features.enable_request_compression=false` (ACH refuses compressed /v1 bodies) before its own args (its auth.json ChatGPT login passes untouched, OpenAI-shaped proxy errors), codex --models skips the proxy; warns (`claudeTrustWarning`, claude only) when the folder holds native Claude Code plugins and Claude Code does not trust it
@@ -449,6 +449,24 @@ answers the spent token with the pair it issued for 60 s. The error advises
 `ach-cli login` only for a bare `invalid_grant` (`oauthlogin.LoginRequired`):
 a login replaces the user's Dex token for every other tool. The launch proxy
 answers 503 for a retryable failure (`oauthlogin.Retryable`), 401 otherwise.
+
+**Telemetry wiring (opt-in `--telemetry`, `--global` only, any bearer).**
+`commit.renderContext` → `adapter.WithTelemetryURL(<hub>/otel/v1/metrics)`;
+claude-code deep-merges `otelHeadersHelper: "ach-cli token -o headers"` plus
+`env.CLAUDE_CODE_ENABLE_TELEMETRY`, `OTEL_METRICS_EXPORTER=otlp`,
+`OTEL_EXPORTER_OTLP_METRICS_{PROTOCOL,ENDPOINT}` and
+`OTEL_METRICS_INCLUDE_SESSION_ID=false` into `.claude/settings.json`; codex adds
+`[otel] headers_helper` + `metrics_exporter = { otlp-http = { endpoint,
+protocol = "binary" } }`. Keys tracked like `--models` (a run without the flag
+prunes them). Both tools ignore these in project config (Claude Code drops OTel
+env vars from a project's settings; Codex refuses `headers_helper` there), hence
+the `--global` refusal in `hydrateEnv`. Both run the helper through a shell
+(Codex `http-headers-helper::shell_command`), so the args stay in the string.
+Temporality is left at the tools' delta: Codex reads
+`OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE` only from its environment,
+never config, so the backend converts (Prometheus `otlp-deltatocumulative`).
+The other three adapters write nothing for it. Server side:
+`references/services/forwarder.md` "OTLP metrics relay".
 
 ### Instruction delivery (`adapter.InstructionTarget`, `hydrate/wiring_instructions.go`)
 

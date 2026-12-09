@@ -524,3 +524,30 @@ func TestRenderRuntime_HelperWiring(t *testing.T) {
 		t.Fatalf("keys=%v want %v", w.Keys, want)
 	}
 }
+
+// --telemetry alone writes only the metrics export, in the user settings
+// Claude Code reads it from; every key is tracked so uninstall prunes it.
+func TestRenderRuntime_TelemetryWiring(t *testing.T) {
+	ctx := adapter.WithTelemetryURL(adapter.WithCredential(context.Background(), ""), "https://ach.example.com/")
+	writes, err := (&Adapter{}).RenderRuntime(ctx, buildManifest(), nil)
+	if err != nil || len(writes) != 2 {
+		t.Fatalf("writes=%d err=%v", len(writes), err)
+	}
+	w := writes[1]
+	var got map[string]any
+	if err := json.Unmarshal(w.Content, &got); err != nil {
+		t.Fatal(err)
+	}
+	env, _ := got["env"].(map[string]any)
+	if got["otelHeadersHelper"] != "ach-cli token -o headers" || got["apiKeyHelper"] != nil ||
+		env["OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"] != "https://ach.example.com/otel/v1/metrics" ||
+		env["CLAUDE_CODE_ENABLE_TELEMETRY"] != "1" || env["ANTHROPIC_BASE_URL"] != nil {
+		t.Fatalf("settings: %s", w.Content)
+	}
+	want := []string{"env.CLAUDE_CODE_ENABLE_TELEMETRY", "env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
+		"env.OTEL_EXPORTER_OTLP_METRICS_PROTOCOL", "env.OTEL_METRICS_EXPORTER",
+		"env.OTEL_METRICS_INCLUDE_SESSION_ID", "otelHeadersHelper"}
+	if !reflect.DeepEqual(w.Keys, want) {
+		t.Fatalf("keys=%v want %v", w.Keys, want)
+	}
+}
