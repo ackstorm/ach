@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-logr/logr"
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
@@ -84,25 +85,39 @@ func TestRead(t *testing.T) {
 	s, schemas := setup(t)
 	ctx := context.Background()
 	dir := t.TempDir()
-	write(t, dir, "prompts/p.yaml", strings.ReplaceAll(prompt, "%REF%", "main")+"---\n"+environment)
+	// Exported with `kubectl get -o yaml`: server-set fields and a status.
+	exported := strings.Replace(strings.ReplaceAll(prompt, "%REF%", "main"), "  name: p1\n",
+		"  name: p1\n  resourceVersion: \"42\"\n  uid: 0b7c\n  generation: 3\n", 1) + "status:\n  observedGeneration: 3\n"
+	write(t, dir, "prompts/p.yaml", exported+"---\n"+environment)
+	write(t, dir, "llm.yaml", "apiVersion: ach.ackstorm.ai/v1alpha1\nkind: LiteLLMConnection\nmetadata: {name: default}\n"+
+		"spec: {endpoint: http://x, masterKeySecretRef: {name: k, key: k}}\n")
 	write(t, dir, "kustomization.yaml", "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources: [prompts]\n")
 	write(t, dir, "kg.yml", "apiVersion: ach.ackstorm.ai/v1alpha1\nkind: KeyGrant\nmetadata: {name: k}\nspec: {}\n")
 	write(t, dir, "secrets/s.yaml", "apiVersion: v1\nkind: Secret\nmetadata: {name: tok}\nstringData: {token: \"${SOURCEDIR_TEST_TOKEN}\"}\n")
 	write(t, dir, ".git/ignored.yaml", "not: [valid")
 	t.Setenv("SOURCEDIR_TEST_TOKEN", "s3cret")
 
-	objs, skipped, err := Read(ctx, dir, "ach", s, schemas)
+	// Read through a symlink, as git-sync lays a checkout out.
+	link := filepath.Join(t.TempDir(), "current")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Fatal(err)
+	}
+	objs, skipped, err := Read(ctx, link, "ach", s, schemas)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(objs) != 3 || len(skipped) != 2 {
-		t.Fatalf("got %d objects, %d skipped (%+v); want 3 and 2", len(objs), len(skipped), skipped)
+	if len(objs) != 3 || len(skipped) != 3 {
+		t.Fatalf("got %d objects, %d skipped (%+v); want 3 and 3", len(objs), len(skipped), skipped)
 	}
 	for _, o := range objs {
 		if o.GetNamespace() != "ach" {
 			t.Errorf("%s: namespace %q, want ach", o.GetName(), o.GetNamespace())
 		}
 		switch o := o.(type) {
+		case *achv1alpha1.Prompt:
+			if o.ResourceVersion != "" || o.UID != "" || o.Generation != 0 || o.Status.ObservedGeneration != 0 {
+				t.Errorf("prompt: server-set fields kept: rv=%q uid=%q gen=%d status=%+v", o.ResourceVersion, o.UID, o.Generation, o.Status)
+			}
 		case *corev1.Secret:
 			if string(o.Data["token"]) != "s3cret" || o.StringData != nil {
 				t.Errorf("secret: data=%q stringData=%v; want the expanded value folded into data", o.Data, o.StringData)
@@ -117,6 +132,7 @@ func TestRead(t *testing.T) {
 	for name, tc := range map[string]struct{ file, body, want string }{
 		"CEL rule":        {"p.yaml", strings.Replace(strings.ReplaceAll(prompt, "%REF%", "main"), "interval: 1h", "interval: 48h", 1), "must be <= refresh.maxStaleness"},
 		"other namespace": {"p.yaml", strings.Replace(strings.ReplaceAll(prompt, "%REF%", "main"), "  name: p1\n", "  name: p1\n  namespace: other\n", 1), `namespace "other"`},
+		"invalid name":    {"p.yaml", strings.Replace(strings.ReplaceAll(prompt, "%REF%", "main"), "name: p1", "name: P_1", 1), "metadata.name"},
 		"unset variable":  {"s.yaml", "apiVersion: v1\nkind: Secret\nmetadata: {name: tok}\nstringData: {token: \"${SOURCEDIR_TEST_UNSET}\"}\n", "SOURCEDIR_TEST_UNSET"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -233,5 +249,57 @@ func TestLoop(t *testing.T) {
 	var p achv1alpha1.Prompt
 	if err := c.Get(ctx, client.ObjectKey{Namespace: "ach", Name: "p1"}, &p); err == nil {
 		t.Fatalf("p1 still present after removal: finalizers=%v", p.Finalizers)
+	}
+}
+
+func TestLoopGuards(t *testing.T) {
+	s, schemas := setup(t)
+	ctx := context.Background()
+	newLoop := func(dir string, c client.Client) *Loop {
+		l := &Loop{Dir: dir, Namespace: "ach", Scheme: s, Schemas: schemas, Client: c,
+			Kinds:  []Kind{{Kind: "Prompt", Reconciler: &recorder{c: c, calls: map[string]int{}}}},
+			Events: make(chan event.GenericEvent), Poll: time.Hour, Log: logr.Discard()}
+		l.applied, l.due, l.failures = map[key]string{}, map[key]time.Time{}, map[key]int{}
+		return l
+	}
+
+	// The folder may not replace what ach lite created itself.
+	dir := t.TempDir()
+	write(t, dir, "s.yaml", "apiVersion: v1\nkind: Secret\nmetadata: {name: litellm-master-key}\nstringData: {master_key: x}\n")
+	c := NewClient(s, schemas)
+	if err := c.Create(ctx, &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "litellm-master-key", Namespace: "ach"},
+		Data: map[string][]byte{"master_key": []byte("env")}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := newLoop(dir, c).sync(ctx); err == nil || !strings.Contains(err.Error(), "already defined by ach lite") {
+		t.Fatalf("got %v, want a refusal", err)
+	}
+
+	// Re-added while its finalizer has not drained: skipped, then created.
+	dir = t.TempDir()
+	write(t, dir, "p.yaml", strings.ReplaceAll(prompt, "%REF%", "main"))
+	c = NewClient(s, schemas)
+	l := newLoop(dir, c)
+	if err := l.sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	l.pass(ctx) // adds the finalizer
+	if err := os.Rename(filepath.Join(dir, "p.yaml"), filepath.Join(t.TempDir(), "p.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.sync(ctx); err != nil { // deletes; the finalizer holds it
+		t.Fatal(err)
+	}
+	write(t, dir, "p.yaml", strings.ReplaceAll(prompt, "%REF%", "v2"))
+	if err := l.sync(ctx); err != nil {
+		t.Fatalf("a re-add during deletion blocked the folder: %v", err)
+	}
+	l.pass(ctx) // drains the finalizer
+	if err := l.sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var p achv1alpha1.Prompt
+	if err := c.Get(ctx, client.ObjectKey{Namespace: "ach", Name: "p1"}, &p); err != nil || p.Spec.GitHub.Ref != "v2" {
+		t.Fatalf("re-added object not created: err=%v ref=%q", err, p.Spec.GitHub.Ref)
 	}
 }

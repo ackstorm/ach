@@ -8,7 +8,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 - `ach all` is replaced by `ach lite --source-dir <folder>`, which runs ACH with no Kubernetes at all. `ach all` still needed a Kubernetes API server.
 
-- The Helm value `litellmConnection.masterKeySecretRef.namespace` is removed, and setting it now fails the render. Keep the LiteLLM master-key Secret in the release namespace, which platform-api already required, and delete the value.
+- The Helm value `litellmConnection.masterKeySecretRef.namespace` is removed, and setting it now fails the render. Keep the LiteLLM master-key Secret in the release namespace, which platform-api already required, and delete the value. With `litellmConnection.enabled: false`, the forwarder now needs `ACH_LITELLM_BASE_URL` and `ACH_LITELLM_MASTER_KEY` like platform-api: set them in the global `extraEnv`, not only in `platformApi.extraEnv`.
 
 ### Added
 
