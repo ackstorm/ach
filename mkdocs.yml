@@ -21,6 +21,7 @@ nav:
           - platform/collect-audit-events.md
           - platform/collect-tool-metrics.md
           - platform/choose-a-topology.md
+          - platform/run-without-kubernetes.md
           - platform/upgrade.md
           - platform/enable-enterprise.md
           - platform/rotate-jwt-signing-keys.md

@@ -8,9 +8,13 @@
 # securityContext.runAsNonRoot=true.
 FROM alpine:3.23
 
+# /var/cache/ach and /var/lib/ach are owned by nonroot so a volume mounted
+# there by `ach lite` (no Kubernetes) starts writable.
 RUN apk add --no-cache git ca-certificates && \
     addgroup -g 65532 -S nonroot && \
-    adduser -u 65532 -S nonroot -G nonroot
+    adduser -u 65532 -S nonroot -G nonroot && \
+    mkdir -p /var/cache/ach /var/lib/ach && \
+    chown 65532:65532 /var/cache/ach /var/lib/ach
 
 WORKDIR /
 

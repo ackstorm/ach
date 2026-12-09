@@ -101,3 +101,22 @@ func TestEnsureSigningKeys_Idempotent(t *testing.T) {
 		t.Error("seed changed across calls — not idempotent")
 	}
 }
+
+func TestEnsureSigningKeysDir_MintsOnceAndLoads(t *testing.T) {
+	dir := t.TempDir() + "/jwt"
+	if err := jwtkeys.EnsureSigningKeysDir(dir, logr.Discard()); err != nil {
+		t.Fatal(err)
+	}
+	s := jwt.NewEd25519Signer()
+	if err := jwt.LoadFromDir(s, dir); err != nil || !s.Loaded() {
+		t.Fatalf("minted keys do not load: %v", err)
+	}
+	kid := s.JWKS()[0].Kid
+	if err := jwtkeys.EnsureSigningKeysDir(dir, logr.Discard()); err != nil {
+		t.Fatal(err)
+	}
+	s = jwt.NewEd25519Signer()
+	if err := jwt.LoadFromDir(s, dir); err != nil || s.JWKS()[0].Kid != kid {
+		t.Fatalf("second call replaced the key: %v", err)
+	}
+}

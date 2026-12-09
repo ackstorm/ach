@@ -23,7 +23,11 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 
 	"github.com/go-logr/logr"
 	corev1 "k8s.io/api/core/v1"
@@ -90,6 +94,35 @@ func EnsureSigningKeys(ctx context.Context, c client.Client, namespace, secretNa
 	}
 
 	log.Info("minted jwt signing keys", "namespace", namespace, "name", secretName, "kid", kid)
+	return nil
+}
+
+// EnsureSigningKeysDir is EnsureSigningKeys for `ach lite`, which has no
+// Kubernetes API: the key lives as files in dir, the layout jwt.LoadFromDir
+// reads. Minted once and never overwritten. current.kid is written last, so
+// an interrupted mint leaves no kid and the next run mints afresh.
+func EnsureSigningKeysDir(dir string, log logr.Logger) error {
+	kidPath := filepath.Join(dir, jwt.DataKeyCurrentKid)
+	if _, err := os.Stat(kidPath); err == nil {
+		log.Info("jwt signing keys already present — leaving as-is (persist)", "dir", dir)
+		return nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("jwtkeys: %w", err)
+	}
+	kid, seed, err := generateSeed()
+	if err != nil {
+		return fmt.Errorf("jwtkeys: generate seed: %w", err)
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("jwtkeys: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, jwt.DataKeyCurrentSeed), seed, 0o600); err != nil {
+		return fmt.Errorf("jwtkeys: %w", err)
+	}
+	if err := os.WriteFile(kidPath, []byte(kid), 0o600); err != nil {
+		return fmt.Errorf("jwtkeys: %w", err)
+	}
+	log.Info("minted jwt signing keys", "dir", dir, "kid", kid)
 	return nil
 }
 

@@ -64,14 +64,16 @@ live there.
    helm upgrade --install ach oci://ghcr.io/ackstorm/charts/ach --version <X.Y.Z> \
      -n ach --create-namespace -f values.yaml --wait --timeout 10m
    ```
-   On a first install the forwarder and content-service restart a few times
-   until the operator has minted `ach-jwt-signing-keys`; that is expected.
+   On a first install platform-api and the forwarder wait, and content-service
+   restarts a few times, until the operator has minted `ach-jwt-signing-keys`;
+   that is expected.
 6. **Verify** (checklist below), then create a first Environment.
 
 ## Where to look
 
 | Configuring / doing | Read |
 |---------------------|------|
+| No Kubernetes (ECS, a VM, Docker Compose): `ach lite` reads the resources from a folder; no KeyGrants, one container | the ACH docs page "Run ACH without Kubernetes" (`docs/platform/run-without-kubernetes.md`), example `examples/lite` |
 | Postgres, Valkey, Dex, LiteLLM, ingress/TLS prerequisites; required Secrets | `references/prerequisites.md` |
 | Every chart value with its default, minimal production values, `extraEnv` variables | `references/values.md` |
 | Dex client, OAuth redirect hosts, admins, login team enrolment, budgets and key limits, trusted IdP, JWT signing keys and rotation | `references/auth.md` |

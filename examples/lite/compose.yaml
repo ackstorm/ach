@@ -1,0 +1,82 @@
+# ach lite: every ACH service in one container, no Kubernetes.
+# Guide: docs/platform/run-without-kubernetes.md
+#
+#   echo "127.0.0.1 dex" | sudo tee -a /etc/hosts   # the browser and ACH must reach Dex at one address
+#   export OPENAI_API_KEY=sk-...                     # the model in litellm.yaml
+#   ACH_VERSION=<version> docker compose up
+#
+# Then: ach-cli login http://localhost:8080 (user dev@example.com, password "password").
+name: ach-lite
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ach
+      POSTGRES_PASSWORD: ach
+      POSTGRES_DB: ach
+    volumes:
+      - ./initdb.sql:/docker-entrypoint-initdb.d/initdb.sql:ro
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "ach"]
+      interval: 2s
+      retries: 30
+
+  valkey:
+    image: valkey/valkey:8-alpine
+
+  litellm:
+    image: ghcr.io/berriai/litellm-database:v1.108.1
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    environment:
+      DATABASE_URL: postgresql://ach:ach@postgres:5432/litellm
+      LITELLM_MASTER_KEY: sk-lite-master-key
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-unset}
+    volumes:
+      - ./litellm.yaml:/app/config.yaml:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  dex:
+    image: ghcr.io/dexidp/dex:v2.41.1
+    command: ["dex", "serve", "/etc/dex/config.yaml"]
+    ports: ["5556:5556"]
+    volumes:
+      - ./dex.yaml:/etc/dex/config.yaml:ro
+
+  ach:
+    image: ghcr.io/ackstorm/ach:${ACH_VERSION:?set ACH_VERSION to an ACH release}
+    command: ["lite", "--source-dir", "/resources"]
+    ports: ["8080:8080"]
+    environment:
+      ACH_BASE_URL: http://localhost:8080
+      ACH_DB_URL: postgres://ach:ach@postgres:5432/ach?sslmode=disable
+      ACH_REDIS_ADDR: valkey:6379
+      ACH_LITELLM_BASE_URL: http://litellm:4000
+      ACH_LITELLM_MASTER_KEY: sk-lite-master-key
+      # Example values only: generate your own with `openssl rand -base64 32`
+      # and never change them once ACH has stored keys.
+      ACH_KEY_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      ACH_CREDENTIAL_HASH_PEPPER: example-pepper-change-me-0123456789abcdef
+      ACH_DEX_ISSUER_URL: http://dex:5556/dex
+      ACH_DEX_CLIENT_ID: ach
+      ACH_DEX_CLIENT_SECRET: ach-example-secret
+      ACH_TEAMS_DEFAULT: '["default"]'
+      ACH_GATEWAY_PLATFORM_API_URL: http://127.0.0.1:8083
+      ACH_GATEWAY_FORWARDER_URL: http://127.0.0.1:8084
+      ACH_GATEWAY_CONTENT_SERVICE_URL: http://127.0.0.1:8082
+    volumes:
+      - ./resources:/resources:ro
+      - keys:/var/lib/ach
+      - cache:/var/cache/ach
+    depends_on:
+      postgres: {condition: service_healthy}
+      litellm: {condition: service_started}
+      valkey: {condition: service_started}
+      dex: {condition: service_started}
+
+volumes:
+  postgres: {}
+  keys: {}
+  cache: {}

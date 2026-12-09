@@ -100,6 +100,11 @@ without the chart (`kubectl apply -k "https://github.com/ackstorm/ach/config/crd
 required with Helm `scope=namespace`). It is hand-edited: a new kind adds its
 `bases/` file there, and `make helm-sync-check` fails when one is missing.
 
+`config/crd/crd.go` embeds `bases/*.yaml` into the `ach` binary: `ach lite`
+admits the resources it reads from a folder against them
+(`internal/operator/crdschema`). The image build copies `config/crd/` for it.
+`examples/lite/` is the Docker Compose quick start for `ach lite`.
+
 `make helm-sync-check` re-syncs and hard-fails on any resulting change — added,
 deleted, or modified (it reads `git status --porcelain`, not `git diff`, so a
 NEW file is caught too). It is a CI step.

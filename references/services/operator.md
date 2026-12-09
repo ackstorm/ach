@@ -2,6 +2,14 @@
 
 `ach operator`: reconciles the ACH CRDs and is the sole writer of LiteLLM access groups, shell-team attachments and tag budgets. Read before changing `internal/controller/`.
 
+## Source folder mode (`ach lite`)
+
+With `ACH_SOURCE_DIR` set (`ach lite` sets it) `runOperator` skips the manager and runs `runOperatorFromDir` (`cmd/ach/cmd/operator_sourcedir.go`): the SAME reconcilers and runnables (`newOperatorReconcilers` / `newOperatorRunnables`, shared with the manager path) against controller-runtime's in-memory client, driven by `sourcedir.Loop`. Contract:
+- **Admission**: every ACH document is pruned, defaulted and validated (OpenAPI + CEL) against the embedded CRDs (`config/crd` → `crdschema`); a folder with one invalid document is not applied and the last good one stays (startup refuses). The in-memory client applies the CRD defaults again on EVERY read — it round-trips through JSON, where omitempty drops a defaulted `[]` the projection's NOT NULL columns need.
+- **Generation**: the loop sets 1 on create and bumps it on every spec change (the in-memory client never does); `shouldSkipFetch` gates on it.
+- **Scheduling**: a folder change marks everything due; `RequeueAfter` and failures (2^n s, ≤ 5 min) schedule one object; the shared resync/refresh channels (one channel for every kind) name objects; a reconcile that changed its object's spec or metadata (finalizer add/drain) runs again at once, a status-only write does not. Kinds run in `newOperatorReconcilers` order, sequentially.
+- **LiteLLMConnection/default** comes from `ACH_LITELLM_BASE_URL` + `ACH_LITELLM_MASTER_KEY` (an in-memory Secret), not from the folder. **KeyGrants are skipped** (they exchange ServiceAccount tokens). CR status lives in memory: a restart re-fetches every source.
+
 ## Budgets and the orphan-key reaper
 
 Reconciles ACH CRDs; `Environment.spec.budget` → the `environment:<name>` tag budget (condition `BudgetSynced`; absent budget publishes no condition, and the §6.5 drain reaps the tag + its budget object unconditionally); hourly LiteLLM orphan-key reaper scoped to keys stamped `metadata.ach_issuer == ACH_BASE_URL` (required) — never another release's or foreign keys; managed set = every non-revoked row across `personal_keys`+`environment_keys` — suspended/expired/invalid `ek_` rows are never reaped, only a revoked row's lingering LiteLLM key is (that reap IS the revoke retry)

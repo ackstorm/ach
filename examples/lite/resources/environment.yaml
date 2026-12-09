@@ -1,0 +1,27 @@
+# The same resources you would apply to a cluster. Edit, add or delete files:
+# ach lite applies the change within 10 seconds.
+apiVersion: ach.ackstorm.ai/v1alpha1
+kind: Environment
+metadata:
+  name: starter
+spec:
+  description: Starter Environment for ach lite.
+  authorizedTeams: [default]
+  runtime:
+    models: [gpt-4o-mini]
+  context:
+    skills: [skill-creator@anthropics-skills]
+---
+apiVersion: ach.ackstorm.ai/v1alpha1
+kind: SkillMarketplace
+metadata:
+  name: anthropics-skills
+spec:
+  type: github
+  github:
+    repo: anthropics/skills
+    ref: main
+    path: skills
+  refresh:
+    interval: 6h
+    maxStaleness: 72h

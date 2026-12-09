@@ -26,6 +26,8 @@ COPY cmd/ ./cmd/
 COPY api/ ./api/
 COPY internal/ ./internal/
 COPY ee/ ./ee/
+# The embedded CRDs: `ach lite` admits resources against them.
+COPY config/crd/ ./config/crd/
 # Vite outDir is ../internal/platformapi/console/dist relative to /ui — keep the
 # paths in sync with ui/vite.config.ts.
 COPY --from=ui /internal/platformapi/console/ ./internal/platformapi/console/
@@ -55,9 +57,13 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 # binary runs unprivileged, matching the prior distroless behaviour and
 # the chart's securityContext.runAsNonRoot=true.
 FROM alpine:3.23
+# /var/cache/ach and /var/lib/ach are owned by nonroot so a volume mounted
+# there by `ach lite` (no Kubernetes) starts writable.
 RUN apk add --no-cache git ca-certificates && \
     addgroup -g 65532 -S nonroot && \
-    adduser -u 65532 -S nonroot -G nonroot
+    adduser -u 65532 -S nonroot -G nonroot && \
+    mkdir -p /var/cache/ach /var/lib/ach && \
+    chown 65532:65532 /var/cache/ach /var/lib/ach
 WORKDIR /
 COPY --from=builder /out/ach /ach
 # Bake the SQL migrations into the image at /db/migrations so the
