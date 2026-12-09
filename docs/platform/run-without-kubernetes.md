@@ -12,10 +12,10 @@ virtual machine or Docker Compose.
 |---|---|---|
 | Resources | CRDs, applied with `kubectl` or GitOps | YAML files in a folder, re-read every 10 seconds |
 | Validation | The API server, on apply | The same CRD schemas and rules, on read; a folder with an invalid file is not applied and the last good one stays |
-| Resource status | `kubectl get` | The console and the logs; kept in memory |
+| Resource status | `kubectl get` | The console and the logs; saved in `/var/lib/ach` |
 | Key exchange (`KeyGrant`) | Supported | Not available: it exchanges Kubernetes ServiceAccount tokens. KeyGrants in the folder are skipped |
 | Replicas | Each service scales on its own | One container |
-| After a restart | Content stays in the cache volume | Every source is fetched again |
+| After a restart | Resumes from etcd | Resumes from `/var/lib/ach`; a resource deleted while ACH was down is cleaned up on start |
 
 Environments, content, hydrate, keys, sign-in, budgets, the forwarder and
 backend identity tokens work the same.
@@ -26,9 +26,11 @@ The same services as for the chart ([Prepare the prerequisites](prerequisites.md
 Postgres, Valkey or Redis, LiteLLM and Dex. Then:
 
 - A persistent volume at `/var/lib/ach`. It holds the token signing key,
-  which `ach lite` creates on its first start; losing it signs every user out.
-- Optionally a volume at `/var/cache/ach`, the fetched content, so a restart
-  does not fetch everything again.
+  which `ach lite` creates on its first start (losing it signs every user
+  out), and the state of the resources, so a restart resumes instead of
+  fetching every source again.
+- A volume at `/var/cache/ach`, the fetched content. Without it a restart
+  fetches the content again.
 - The resources folder, mounted read-only.
 
 ## The resources folder
@@ -82,8 +84,9 @@ required ones:
 | `ACH_TEAMS_DEFAULT` | JSON list of the LiteLLM teams every user joins, for example `["default"]` |
 | `ACH_GATEWAY_PLATFORM_API_URL`, `ACH_GATEWAY_FORWARDER_URL`, `ACH_GATEWAY_CONTENT_SERVICE_URL` | `http://127.0.0.1:8083`, `http://127.0.0.1:8084`, `http://127.0.0.1:8082` |
 
-Optional: `POD_NAMESPACE` (default `ach`), `ACH_JWT_SECRET_DIR` (default
-`/var/lib/ach/jwt`), `ACH_CACHE_ROOT` (default `/var/cache/ach`), and the
+Optional: `POD_NAMESPACE` (default `ach`), `ACH_STATE_DIR` (default
+`/var/lib/ach`), `ACH_JWT_SECRET_DIR` (default `$ACH_STATE_DIR/jwt`),
+`ACH_CACHE_ROOT` (default `/var/cache/ach`), and the
 other service variables in [Helm values](../reference/helm-values.md).
 
 Publish port 8080 only: it serves the console, sign-in, the forwarder and
@@ -102,8 +105,7 @@ ACH_VERSION=<version> docker compose up
 ## Run it on Amazon ECS
 
 - One task, one `ach` container with `command: ["lite", "--source-dir", "/resources"]`.
-- An EFS volume at `/var/lib/ach`, and one at `/var/cache/ach` if you keep
-  the content across restarts.
+- EFS volumes at `/var/lib/ach` and `/var/cache/ach`.
 - The resources folder: build it into an image layer, or sync it to EFS from
   your Git repository.
 - The keys and passwords from Secrets Manager as environment variables.

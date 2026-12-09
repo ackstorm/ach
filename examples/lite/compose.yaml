@@ -68,7 +68,7 @@ services:
       ACH_GATEWAY_CONTENT_SERVICE_URL: http://127.0.0.1:8082
     volumes:
       - ./resources:/resources:ro
-      - keys:/var/lib/ach
+      - state:/var/lib/ach
       - cache:/var/cache/ach
     depends_on:
       postgres: {condition: service_healthy}
@@ -78,5 +78,5 @@ services:
 
 volumes:
   postgres: {}
-  keys: {}
+  state: {}
   cache: {}

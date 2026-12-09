@@ -104,7 +104,7 @@ func admit(ctx context.Context, u map[string]any, ns string, scheme *runtime.Sch
 		return nil, "", err
 	}
 	switch {
-	case gv == corev1.SchemeGroupVersion && kind == "Secret":
+	case gv == corev1.SchemeGroupVersion && kind == kindSecret:
 		if err := expandStringData(u); err != nil {
 			return nil, "", err
 		}

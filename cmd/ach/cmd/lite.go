@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -29,7 +30,7 @@ var liteCmd = &cobra.Command{
 	Use:   "lite --source-dir <dir>",
 	Short: "Run all of ACH in one process tree, with no Kubernetes",
 	Long: `Run ACH without Kubernetes: mint the JWT signing keys into
-ACH_JWT_SECRET_DIR (default /var/lib/ach/jwt) if absent, run 'ach migrate',
+ACH_JWT_SECRET_DIR (default $ACH_STATE_DIR/jwt) if absent, run 'ach migrate',
 then operator,
 content-service, platform-api, forwarder and gateway as child processes of
 this binary sharing this process's environment.
@@ -41,7 +42,9 @@ need Kubernetes ServiceAccounts). Secrets for the resources (authSecretRef) go
 in the same folder as kind: Secret, their stringData taking ${VAR} from the
 environment. LiteLLM comes from ACH_LITELLM_BASE_URL and
 ACH_LITELLM_MASTER_KEY for every service. Every service runs in the namespace
-POD_NAMESPACE names (default "ach").
+POD_NAMESPACE names (default "ach"). ACH_STATE_DIR (default /var/lib/ach)
+holds the signing keys and the resources' status, so a restart resumes
+instead of fetching every source again: keep it on a persistent volume.
 
 The default bind addresses of the modes do not collide. The gateway needs
 ACH_GATEWAY_PLATFORM_API_URL, ACH_GATEWAY_FORWARDER_URL and
@@ -55,7 +58,8 @@ the set.`,
 		if st, err := os.Stat(liteSourceDir); err != nil || !st.IsDir() {
 			return fmt.Errorf("--source-dir %q is not a readable directory", liteSourceDir)
 		}
-		jwtDir := cmp.Or(os.Getenv("ACH_JWT_SECRET_DIR"), "/var/lib/ach/jwt")
+		stateDir := cmp.Or(os.Getenv("ACH_STATE_DIR"), "/var/lib/ach")
+		jwtDir := cmp.Or(os.Getenv("ACH_JWT_SECRET_DIR"), filepath.Join(stateDir, "jwt"))
 		self, err := os.Executable()
 		if err != nil {
 			return err
@@ -77,7 +81,7 @@ the set.`,
 				"ach lite runs every service in one namespace; unset ACH_NAMESPACE", v, ns)
 		}
 		for k, v := range map[string]string{"ACH_SOURCE_DIR": liteSourceDir, "POD_NAMESPACE": ns, "ACH_NAMESPACE": ns,
-			"ACH_JWT_SECRET_DIR": jwtDir} {
+			"ACH_JWT_SECRET_DIR": jwtDir, "ACH_STATE_DIR": stateDir} {
 			if err := os.Setenv(k, v); err != nil {
 				return err
 			}

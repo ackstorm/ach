@@ -6,6 +6,8 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"os"
+	"path/filepath"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -82,6 +84,9 @@ func runOperatorFromDir(ctx context.Context, dir string, d operatorDeps) error {
 		Events:    events,
 		Poll:      sourceDirPoll,
 		Log:       ctrl.Log.WithName("source-dir"),
+	}
+	if dir := os.Getenv("ACH_STATE_DIR"); dir != "" {
+		loop.StateFile = filepath.Join(dir, "sourcedir-state.json")
 	}
 	fns := []func(context.Context) error{loop.Run}
 	for _, run := range newOperatorRunnables(c, d, ch) {
