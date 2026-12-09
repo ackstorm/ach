@@ -82,12 +82,17 @@ required ones:
 | `ACH_CREDENTIAL_HASH_PEPPER` | `openssl rand -base64 32`; never change it |
 | `ACH_DEX_ISSUER_URL`, `ACH_DEX_CLIENT_ID`, `ACH_DEX_CLIENT_SECRET` | Dex and the client for ACH, whose redirect address is `<ACH_BASE_URL>/platform/oauth/as-callback` |
 | `ACH_TEAMS_DEFAULT` | JSON list of the LiteLLM teams every user joins, for example `["default"]` |
+| `ACH_CREDENTIAL_HEADERS` | `[{"name":"x-ach-key","mode":"resolve"},{"name":"x-api-key","mode":"resolve"}]`, the chart's default: `ach-cli` and hydrate send `x-ach-key`, Claude Code's `apiKeyHelper` `x-api-key`. Without it only `Authorization` is read and they get 401 |
 | `ACH_GATEWAY_PLATFORM_API_URL`, `ACH_GATEWAY_FORWARDER_URL`, `ACH_GATEWAY_CONTENT_SERVICE_URL` | `http://127.0.0.1:8083`, `http://127.0.0.1:8084`, `http://127.0.0.1:8082` |
 
 Optional: `POD_NAMESPACE` (default `ach`), `ACH_STATE_DIR` (default
 `/var/lib/ach`), `ACH_JWT_SECRET_DIR` (default `$ACH_STATE_DIR/jwt`),
 `ACH_CACHE_ROOT` (default `/var/cache/ach`), and the
-other service variables in [Helm values](../reference/helm-values.md).
+other service variables in [Helm values](../reference/helm-values.md). As with
+the chart, nobody may create an environment key until you set
+`ACH_USER_MAX_KEYS` (keys per person, default 0), and there is no admin until
+you mount a file of admin emails, one per line, at
+`/etc/ach/admins/admins.txt` or set `ACH_ADMINS_SSO` to Dex groups.
 
 Publish port 8080 only: it serves the console, sign-in, the forwarder and
 content. The other ports are internal.
@@ -95,12 +100,22 @@ content. The other ports are internal.
 ## Try it with Docker Compose
 
 [`examples/lite`](https://github.com/ackstorm/ach/tree/main/examples/lite)
-starts Postgres, Valkey, LiteLLM, Dex and `ach lite` with one Environment:
+starts Postgres, Valkey, LiteLLM, Dex, `ach lite` with one Environment, and
+[alitellm-operator](https://github.com/ackstorm/alitellm-operator)'s lite image,
+which reads the LiteLLM resources (models, teams, MCP servers) from
+`litellm-resources/` as `ach lite` reads ACH's. `ACH_VERSION` is the image tag:
 
 ```bash
 cd examples/lite
-ACH_VERSION=<version> docker compose up
+export OPENAI_API_KEY=sk-...
+ACH_VERSION=v1.3.24 docker compose up
 ```
+
+The Environment offers two models: `gpt-4o-mini` from LiteLLM's own
+`litellm.yaml`, and `gpt-4.1-mini`, a `LiteLLMModel` in `litellm-resources/`.
+alitellm-operator-lite reads its folder only at start: restart it after an
+edit. Keep at least one model in `litellm.yaml`, because a LiteLLM with no
+model answers 500 on `/model/info` and the operator cannot add the first one.
 
 ## Run it on Amazon ECS
 
