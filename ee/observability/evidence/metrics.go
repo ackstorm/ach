@@ -99,7 +99,7 @@ func failureOwner(class, status string) string {
 
 type Metric struct {
 	Value       *float64 `json:"value"`
-	Unit        string   `json:"unit"`   // seconds | extrapolated_events
+	Unit        string   `json:"unit"`   // seconds | extrapolated_events | count | usd | tokens
 	Window      string   `json:"window"` // PromQL range, e.g. "2592000s"
 	Source      string   `json:"source"`
 	EvaluatedAt string   `json:"evaluated_at"`
@@ -120,25 +120,10 @@ var performanceQueries = []struct{ name, unit, promql string }{
 const failureCausesQuery = `sum by (exception_class, exception_status) (increase(litellm_proxy_failed_requests_metric_total{user=%[1]s}[%[2]s]))`
 
 func (t *Thanos) Performance(ctx context.Context, s core.Scope, w core.Window) (PerformanceReport, error) {
-	if !s.Valid() {
-		return PerformanceReport{}, core.ErrNoScope
+	at, window, err := metricsWindow(s, w)
+	if err != nil {
+		return PerformanceReport{}, err
 	}
-	if !w.Valid() {
-		return PerformanceReport{}, core.ErrInvalidArgument
-	}
-	// A quote or backslash would let the subject escape its label matcher.
-	if strings.ContainsAny(s.Email(), "\"\\\n") {
-		return PerformanceReport{}, core.ErrNoScope
-	}
-	at := w.End
-	if now := time.Now().UTC(); now.Before(at) {
-		at = now
-	}
-	span := at.Sub(w.Start)
-	if span <= 0 {
-		return PerformanceReport{}, core.ErrInvalidArgument
-	}
-	window := strconv.Itoa(int(span.Seconds())) + "s"
 	metrics := make([]Metric, len(performanceQueries))
 	causes := FailureCauses{State: "not_instrumented", Reason: core.Ptr("not_configured"), Causes: []FailureCause{}}
 	var wg sync.WaitGroup

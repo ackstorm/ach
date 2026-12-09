@@ -10,6 +10,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 - ACH runs without Kubernetes: `ach lite --source-dir <folder>` runs every service in one container and reads the ACH resources from a folder (for example a copy of your GitOps folder) instead of the Kubernetes API, re-reading it every 10 seconds. Resources are validated against the same CRD schemas and rules; Secrets they reference go in the folder with `${VARIABLE}` values taken from the environment. KeyGrants are not available. The resources' state is kept in `/var/lib/ach` with the signing key, so a restart resumes where it stopped. See [Run ACH without Kubernetes](https://ackstorm.github.io/ach/platform/run-without-kubernetes/) and `examples/lite` for Docker Compose. Kubernetes with the Helm chart stays the primary install.
 - The image creates `/var/cache/ach` and `/var/lib/ach` owned by its user, so volumes mounted there start writable.
+- Enterprise console: Analytics, Coding tools shows each person their own Claude Code activity for the selected period: sessions, active time, lines changed, commits, pull requests, accepted and rejected edits by tool and language, and Claude Code's own cost and token estimates by model. It reads the metrics `hydrate --telemetry` sends, from the Thanos set in `platformApi.observability.thanosUrl`.
 
 ### Removed
 
@@ -21,6 +22,11 @@ These options had no known user; each step below applies only to an install that
 ### Changed
 
 - The forwarder no longer calls the Kubernetes API and holds no RBAC. It reads the JWT signing keys as a mounted Secret volume and the LiteLLM endpoint and master key from the `litellmConnection` values, like platform-api. A signing-key rotation now reaches the forwarder within about 90 seconds, as for platform-api and content-service, instead of at once.
+- Prometheus as the backend for coding-tool metrics: enable `otlp-native-delta-ingestion` and query with `sum_over_time`, not `otlp-deltatocumulative` as 1.3.23 said. With the conversion, `increase` drops the first sample of every series, so sparse counters such as sessions, commits and pull requests read close to zero. Swap the feature flag on your Prometheus; data received before the swap reads wrong. `hydrate --telemetry` now also sets Claude Code to delta temporality, so a value inherited from the environment cannot mix cumulative series in.
+
+### Fixed
+
+- Claude Code and Codex stopped sending usage metrics after their first half hour: they re-ran `ach-cli token -o headers` only every 29 minutes and kept presenting the expired token, so every export was refused. `hydrate --global --telemetry` now has both re-run it every 5 minutes; run it again to pick that up.
 
 ## [1.3.23] - 2026-12-09
 

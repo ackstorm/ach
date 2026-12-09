@@ -158,13 +158,16 @@ type configTOMLShape struct {
 }
 
 // otelTable is the `[otel]` slice --telemetry writes: the OTLP/HTTP metrics
-// exporter and the helper that prints its headers. Codex reads both only
+// exporter and the helper that prints its headers, re-run every
+// adapter.HelperRefreshMS (Codex's default, 29 min, outlives the token the
+// helper prints). Codex reads these only
 // from the user's config (a project's .codex/config.toml can't set
 // headers_helper). Temporality stays Codex's delta: Codex takes it only
 // from OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE, never config.
 type otelTable struct {
-	MetricsExporter map[string]otlpHTTPExporter `toml:"metrics_exporter"`
-	HeadersHelper   string                      `toml:"headers_helper"`
+	MetricsExporter                map[string]otlpHTTPExporter `toml:"metrics_exporter"`
+	HeadersHelper                  string                      `toml:"headers_helper"`
+	HeadersHelperRefreshIntervalMS int                         `toml:"headers_helper_refresh_interval_ms"`
 }
 
 // otlpHTTPExporter is `otlp-http = { endpoint, protocol }`.
@@ -228,17 +231,18 @@ func renderConfigTOML(m *manifest.Manifest, credential, helperBaseURL, telemetry
 			Name:    "ACH",
 			BaseURL: strings.TrimRight(helperBaseURL, "/") + "/v1",
 			WireAPI: "responses",
-			Auth:    modelProviderAuth{Command: helper[0], Args: helper[1:], RefreshIntervalMS: 300000},
+			Auth:    modelProviderAuth{Command: helper[0], Args: helper[1:], RefreshIntervalMS: adapter.HelperRefreshMS},
 		}}
 		contributedKeys = append(contributedKeys, "model_provider", "model_providers."+modelProviderID)
 	}
 
 	if telemetryURL != "" {
 		shape.Otel = &otelTable{
-			MetricsExporter: map[string]otlpHTTPExporter{"otlp-http": {Endpoint: telemetryURL, Protocol: "binary"}},
-			HeadersHelper:   adapter.TelemetryHeadersHelper,
+			MetricsExporter:                map[string]otlpHTTPExporter{"otlp-http": {Endpoint: telemetryURL, Protocol: "binary"}},
+			HeadersHelper:                  adapter.TelemetryHeadersHelper,
+			HeadersHelperRefreshIntervalMS: adapter.HelperRefreshMS,
 		}
-		contributedKeys = append(contributedKeys, "otel.headers_helper", "otel.metrics_exporter")
+		contributedKeys = append(contributedKeys, "otel.headers_helper", "otel.headers_helper_refresh_interval_ms", "otel.metrics_exporter")
 	}
 
 	sort.Strings(contributedKeys)

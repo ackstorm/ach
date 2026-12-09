@@ -244,6 +244,13 @@ type telemetryKey struct{}
 // `otel.headers_helper`, both through a shell): {"x-ach-key": <credential>}.
 const TelemetryHeadersHelper = "ach-cli token -o headers"
 
+// HelperRefreshMS is how often a tool re-runs an ach-cli credential helper:
+// `ach-cli token` refreshes an OAuth token only once it is within
+// oauthlogin.RefreshSkew (6 min) of expiry, so a tool that keeps the output
+// longer than that can hold a dead token. Claude Code's apiKeyHelper
+// re-runs every 5 min by default; the OTLP header helpers default to 29.
+const HelperRefreshMS = 300000
+
 // TelemetryMetricsPath is the forwarder's OTLP/HTTP metrics relay.
 const TelemetryMetricsPath = "/otel/v1/metrics"
 

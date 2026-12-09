@@ -93,7 +93,11 @@ export type FailureOwner = 'you' | 'provider' | 'tool' | 'unattributed';
 export interface FailureCauses { state: string; reason: string | null; causes: Array<{ owner: FailureOwner; class: string; status: string; value: number }> }
 export type PerformanceReport = Record<'latency_p95' | 'failures' | 'mcp_calls' | 'requests', TrendMetric> & { queue_p95?: TrendMetric; failure_causes?: FailureCauses };
 
-type ReportName = 'context' | 'workloads' | 'cost' | 'latency' | 'performance' | 'classification';
+export interface Breakdown { state: string; reason: string | null; rows: Array<{ labels: Record<string, string>; value: number }> }
+/** Claude Code OTLP metrics summed over the window (ee/observability/evidence/coding.go). */
+export type CodingReport = Record<'sessions' | 'active_time' | 'lines_added' | 'lines_removed' | 'commits' | 'pull_requests' | 'cost' | 'tokens', TrendMetric> & Record<'edits' | 'model_cost' | 'model_tokens', Breakdown>;
+
+type ReportName = 'context' | 'workloads' | 'cost' | 'latency' | 'performance' | 'classification' | 'coding';
 
 // ponytail: /platform/observability/* answers 400 above 31 days (obsapi
 // maxRangeDays, bounded by ClickHouse memory), so wider ranges skip the request

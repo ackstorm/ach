@@ -32,6 +32,7 @@ import (
 	"maps"
 	"path/filepath"
 	"sort"
+	"strconv"
 
 	"github.com/ackstorm/ach/internal/cli/adapter"
 	"github.com/ackstorm/ach/internal/cli/adapter/route"
@@ -226,17 +227,20 @@ func (a *Adapter) RenderRuntime(ctx context.Context, m *manifest.Manifest, _ *st
 
 // telemetryEnv turns on Claude Code's OTLP metrics export to endpoint
 // (code.claude.com/docs/en/monitoring-usage). Claude Code reads these only
-// from user or managed settings, never from a project's settings. The
-// export interval and delta temporality stay Claude Code's defaults; the
-// session id is left out of the metric labels, one series per session
-// otherwise.
+// from user or managed settings, never from a project's settings. Delta
+// temporality is pinned over any inherited environment value: the backend
+// stores raw deltas (Codex can only export delta from config). The session id
+// is left out of the metric labels, one series per session otherwise. The
+// headers helper re-runs every adapter.HelperRefreshMS, not the default 29 min.
 func telemetryEnv(endpoint string) map[string]string {
 	return map[string]string{
-		"CLAUDE_CODE_ENABLE_TELEMETRY":        "1",
-		"OTEL_METRICS_EXPORTER":               "otlp",
-		"OTEL_EXPORTER_OTLP_METRICS_PROTOCOL": "http/protobuf",
-		"OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": endpoint,
-		"OTEL_METRICS_INCLUDE_SESSION_ID":     "false",
+		"CLAUDE_CODE_ENABLE_TELEMETRY":                      "1",
+		"OTEL_METRICS_EXPORTER":                             "otlp",
+		"OTEL_EXPORTER_OTLP_METRICS_PROTOCOL":               "http/protobuf",
+		"OTEL_EXPORTER_OTLP_METRICS_ENDPOINT":               endpoint,
+		"OTEL_METRICS_INCLUDE_SESSION_ID":                   "false",
+		"OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE": "delta",
+		"CLAUDE_CODE_OTEL_HEADERS_HELPER_DEBOUNCE_MS":       strconv.Itoa(adapter.HelperRefreshMS),
 	}
 }
 
