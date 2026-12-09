@@ -1,3 +1,5 @@
+# Keep at least one model here: a LiteLLM with no model at all answers 500 on
+# /model/info, and alitellm-operator-lite then cannot add the first one.
 model_list:
   - model_name: gpt-4o-mini
     litellm_params:

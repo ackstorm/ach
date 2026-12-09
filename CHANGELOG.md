@@ -14,6 +14,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ### Fixed
 
+- The `ach lite` example and guide now work with `ach-cli`: they set `ACH_CREDENTIAL_HEADERS` as the chart does (without it `ach-cli`, hydrate and Claude Code's `apiKeyHelper` got 401), allow 5 environment keys per person, make `dev@example.com` an admin, and give `ACH_VERSION` as the image tag (`v1.3.24`, not `1.3.24`). The example also runs alitellm-operator-lite, which adds a LiteLLM model from `examples/lite/litellm-resources/`.
 - Claude Code and Codex stopped sending usage metrics after their first half hour: they re-ran `ach-cli token -o headers` only every 29 minutes and kept presenting the expired token, so every export was refused. `hydrate --global --telemetry` now has both re-run it every 5 minutes; run it again to pick that up.
 
 ## [1.3.24] - 2026-12-09

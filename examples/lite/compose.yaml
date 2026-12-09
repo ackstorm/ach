@@ -3,9 +3,11 @@
 #
 #   echo "127.0.0.1 dex" | sudo tee -a /etc/hosts   # the browser and ACH must reach Dex at one address
 #   export OPENAI_API_KEY=sk-...                     # the model in litellm.yaml
-#   ACH_VERSION=<version> docker compose up
+#   ACH_VERSION=v<version> docker compose up         # the image tag, for example v1.3.24
 #
 # Then: ach-cli login http://localhost:8080 (user dev@example.com, password "password").
+# Models: gpt-4o-mini comes from litellm.yaml; gpt-4.1-mini is a LiteLLMModel in
+# litellm-resources/, which alitellm-operator-lite writes into LiteLLM.
 name: ach-lite
 
 services:
@@ -32,11 +34,26 @@ services:
     environment:
       DATABASE_URL: postgresql://ach:ach@postgres:5432/litellm
       LITELLM_MASTER_KEY: sk-lite-master-key
+      STORE_MODEL_IN_DB: "True"   # alitellm-operator-lite adds models through the API
       OPENAI_API_KEY: ${OPENAI_API_KEY:-unset}
     volumes:
       - ./litellm.yaml:/app/config.yaml:ro
     depends_on:
       postgres: {condition: service_healthy}
+
+  # The LiteLLM resources (models, teams, MCP servers) from litellm-resources/,
+  # read at start: restart it after an edit.
+  alitellm-lite:
+    image: ghcr.io/ackstorm/alitellm-operator-lite:v0.10.18
+    environment:
+      LITELLM_MASTER_KEY: sk-lite-master-key
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-unset}
+    volumes:
+      - ./litellm-resources:/config:ro
+      - alitellm:/data
+    depends_on:
+      litellm: {condition: service_started}
+    restart: unless-stopped
 
   dex:
     image: ghcr.io/dexidp/dex:v2.41.1
@@ -46,7 +63,7 @@ services:
       - ./dex.yaml:/etc/dex/config.yaml:ro
 
   ach:
-    image: ghcr.io/ackstorm/ach:${ACH_VERSION:?set ACH_VERSION to an ACH release}
+    image: ghcr.io/ackstorm/ach:${ACH_VERSION:?set ACH_VERSION to an ACH image tag, such as v1.3.24}
     command: ["lite", "--source-dir", "/resources"]
     ports: ["8080:8080"]
     environment:
@@ -63,11 +80,16 @@ services:
       ACH_DEX_CLIENT_ID: ach
       ACH_DEX_CLIENT_SECRET: ach-example-secret
       ACH_TEAMS_DEFAULT: '["default"]'
+      # The headers that carry an ACH credential besides Authorization: ach-cli
+      # and hydrate send x-ach-key, Claude Code's apiKeyHelper x-api-key.
+      ACH_CREDENTIAL_HEADERS: '[{"name":"x-ach-key","mode":"resolve"},{"name":"x-api-key","mode":"resolve"}]'
+      ACH_USER_MAX_KEYS: "5"   # environment keys per person; the default 0 allows none
       ACH_GATEWAY_PLATFORM_API_URL: http://127.0.0.1:8083
       ACH_GATEWAY_FORWARDER_URL: http://127.0.0.1:8084
       ACH_GATEWAY_CONTENT_SERVICE_URL: http://127.0.0.1:8082
     volumes:
       - ./resources:/resources:ro
+      - ./admins.txt:/etc/ach/admins/admins.txt:ro
       - state:/var/lib/ach
       - cache:/var/cache/ach
     depends_on:
@@ -80,3 +102,4 @@ volumes:
   postgres: {}
   state: {}
   cache: {}
+  alitellm: {}

@@ -1,0 +1,18 @@
+# The LiteLLM that alitellm-operator-lite manages. The same resources you would
+# apply to a cluster running alitellm-operator.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: litellm-master-key
+stringData:
+  LITELLM_MASTER_KEY: "${LITELLM_MASTER_KEY}"
+---
+apiVersion: litellm.ackstorm.ai/v1alpha1
+kind: LiteLLMConnection
+metadata:
+  name: default
+spec:
+  endpoint: http://litellm:4000
+  masterKeySecretRef:
+    name: litellm-master-key
+    key: LITELLM_MASTER_KEY

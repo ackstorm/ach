@@ -8,7 +8,7 @@ spec:
   description: Starter Environment for ach lite.
   authorizedTeams: [default]
   runtime:
-    models: [gpt-4o-mini]
+    models: [gpt-4o-mini, gpt-4.1-mini]
   context:
     skills: [skill-creator@anthropics-skills]
 ---
