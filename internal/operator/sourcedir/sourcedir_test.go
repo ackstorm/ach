@@ -303,3 +303,78 @@ func TestLoopGuards(t *testing.T) {
 		t.Fatalf("re-added object not created: err=%v ref=%q", err, p.Spec.GitHub.Ref)
 	}
 }
+
+func TestLoopStateSurvivesRestart(t *testing.T) {
+	s, schemas := setup(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	state := filepath.Join(t.TempDir(), "state.json")
+	write(t, dir, "p.yaml", strings.ReplaceAll(prompt, "%REF%", "main"))
+	start := func() (*Loop, *recorder) {
+		c := NewClient(s, schemas)
+		rec := &recorder{c: c, calls: map[string]int{}}
+		l := &Loop{Dir: dir, Namespace: "ach", Scheme: s, Schemas: schemas, Client: c, StateFile: state,
+			Kinds:  []Kind{{Kind: "Prompt", Reconciler: rec}},
+			Events: make(chan event.GenericEvent), Poll: time.Hour, Log: logr.Discard()}
+		l.applied, l.due, l.failures = map[key]string{}, map[key]time.Time{}, map[key]int{}
+		if err := l.restoreState(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := l.sync(ctx); err != nil {
+			t.Fatal(err)
+		}
+		return l, rec
+	}
+	get := func(l *Loop) *achv1alpha1.Prompt {
+		var p achv1alpha1.Prompt
+		if err := l.Client.Get(ctx, client.ObjectKey{Namespace: "ach", Name: "p1"}, &p); err != nil {
+			t.Fatal(err)
+		}
+		return &p
+	}
+
+	l, _ := start()
+	l.pass(ctx) // reconciles: finalizer, then observedGeneration 1; saves
+	if _, err := os.Stat(state); err != nil {
+		t.Fatalf("state file not written: %v", err)
+	}
+
+	// Restart: generation and status are back before any reconcile.
+	l, _ = start()
+	if p := get(l); p.Generation != 1 || p.Status.ObservedGeneration != 1 || len(p.Finalizers) != 1 {
+		t.Fatalf("after restart: gen=%d observed=%d finalizers=%v", p.Generation, p.Status.ObservedGeneration, p.Finalizers)
+	}
+
+	// Edited while down: one generation further, status kept, so it refetches.
+	write(t, dir, "p.yaml", strings.ReplaceAll(prompt, "%REF%", "v2"))
+	l, _ = start()
+	if p := get(l); p.Generation != 2 || p.Status.ObservedGeneration != 1 {
+		t.Fatalf("edited while down: gen=%d observed=%d", p.Generation, p.Status.ObservedGeneration)
+	}
+	l.pass(ctx) // observes generation 2; saves
+
+	// Deleted while down: restored, then deleted through its finalizer, so
+	// its reconciler runs the cleanup.
+	if err := os.Remove(filepath.Join(dir, "p.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	l, rec := start()
+	if p := get(l); p.DeletionTimestamp.IsZero() {
+		t.Fatal("deleted while down: not being deleted after restart")
+	}
+	l.pass(ctx)
+	var gone achv1alpha1.Prompt
+	if err := l.Client.Get(ctx, client.ObjectKey{Namespace: "ach", Name: "p1"}, &gone); err == nil || rec.count("p1") == 0 {
+		t.Fatalf("deleted while down: cleanup not run (err=%v, calls=%d)", err, rec.count("p1"))
+	}
+	write(t, dir, "p.yaml", strings.ReplaceAll(prompt, "%REF%", "main"))
+
+	// A torn state file costs a full fetch, never a refusal to start.
+	if err := os.WriteFile(state, []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l, _ = start()
+	if p := get(l); p.Generation != 1 || p.Status.ObservedGeneration != 0 {
+		t.Fatalf("torn file: gen=%d observed=%d", p.Generation, p.Status.ObservedGeneration)
+	}
+}

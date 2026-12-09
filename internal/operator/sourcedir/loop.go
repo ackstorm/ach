@@ -3,11 +3,14 @@
 package sourcedir
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -112,10 +115,15 @@ type Loop struct {
 	Events    <-chan event.GenericEvent
 	Poll      time.Duration // how often the folder is re-read
 	Log       logr.Logger
+	// StateFile, when set, keeps each folder object's generation and status
+	// across restarts (the API server's etcd does that on Kubernetes), so a
+	// restart does not fetch every source again. "" keeps nothing.
+	StateFile string
 
 	applied  map[key]string // hash of what the folder last said, per object it owns
 	due      map[key]time.Time
 	failures map[key]int
+	saved    []byte // what the state file holds now
 }
 
 // Run applies the folder, then loops until ctx ends. A folder that does not
@@ -123,6 +131,9 @@ type Loop struct {
 // state kept.
 func (l *Loop) Run(ctx context.Context) error {
 	l.applied, l.due, l.failures = map[key]string{}, map[key]time.Time{}, map[key]int{}
+	if err := l.restoreState(ctx); err != nil {
+		return err
+	}
 	if err := l.sync(ctx); err != nil {
 		return err
 	}
@@ -222,6 +233,8 @@ func (l *Loop) sync(ctx context.Context) error {
 
 var errStillDeleting = errors.New("still being deleted")
 
+const kindSecret = "Secret"
+
 // put creates o, or replaces the stored object's spec and metadata with o's
 // and bumps its generation (status is a subresource and survives). An
 // object the folder does not own yet must not exist: it was created by ach
@@ -262,6 +275,112 @@ func (l *Loop) markAllDue(ctx context.Context) {
 	}
 }
 
+// savedObject is one folder object in the state file: the whole object
+// (metadata, spec, status) and the hash of what the folder said.
+type savedObject struct {
+	Hash   string          `json:"hash"`
+	Object json.RawMessage `json:"object"`
+}
+
+// restoreState puts back the folder objects as they were when the state
+// file was written, finalizers and status included, and marks them owned
+// with the hash they had. The first sync then updates what changed and
+// deletes what went while the operator was down, through the finalizers, as
+// the API server's etcd would have kept them on Kubernetes. A missing file
+// is a first start; an unreadable one costs a full fetch, never a refusal to
+// start.
+func (l *Loop) restoreState(ctx context.Context) error {
+	if l.StateFile == "" {
+		return nil
+	}
+	b, err := os.ReadFile(l.StateFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("sourcedir: state file: %w", err)
+	}
+	var saved []savedObject
+	if err := json.Unmarshal(b, &saved); err != nil {
+		l.Log.Error(err, "state file unreadable; starting without it", "file", l.StateFile)
+		return nil
+	}
+	for _, so := range saved {
+		u := &unstructured.Unstructured{}
+		if err := u.UnmarshalJSON(so.Object); err != nil {
+			l.Log.Error(err, "state file: object skipped", "file", l.StateFile)
+			continue
+		}
+		status := u.Object["status"]
+		u.SetResourceVersion("")
+		if err := l.Client.Create(ctx, u); err != nil {
+			l.Log.Error(err, "state file: object not restored", "kind", u.GetKind(), "name", u.GetName())
+			continue
+		}
+		if status != nil {
+			u.Object["status"] = status
+			if err := l.Client.Status().Update(ctx, u); err != nil {
+				return fmt.Errorf("sourcedir: restore status of %s %s: %w", u.GetKind(), u.GetName(), err)
+			}
+		}
+		l.applied[key{u.GetKind(), client.ObjectKeyFromObject(u)}] = so.Hash
+	}
+	l.saved = b
+	return nil
+}
+
+// saveState writes the folder's ACH objects to the state file when they
+// changed, atomically (write, then rename). Secrets stay out: they need no
+// cleanup, and the file must not hold their values.
+func (l *Loop) saveState(ctx context.Context) {
+	if l.StateFile == "" {
+		return
+	}
+	keys := l.ownedKeys()
+	slices.SortFunc(keys, func(a, b key) int {
+		return strings.Compare(a.kind+"/"+a.name.Name, b.kind+"/"+b.name.Name)
+	})
+	saved := make([]savedObject, 0, len(keys))
+	for _, k := range keys {
+		u := &unstructured.Unstructured{}
+		u.SetGroupVersionKind(achv1alpha1.GroupVersion.WithKind(k.kind))
+		if err := l.Client.Get(ctx, k.name, u); err != nil {
+			continue
+		}
+		unstructured.RemoveNestedField(u.Object, "metadata", "resourceVersion")
+		ob, err := u.MarshalJSON()
+		if err != nil {
+			continue
+		}
+		saved = append(saved, savedObject{Hash: l.applied[k], Object: ob})
+	}
+	b, err := json.Marshal(saved)
+	if err != nil || bytes.Equal(b, l.saved) {
+		return
+	}
+	tmp := l.StateFile + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		l.Log.Error(err, "state file not written", "file", l.StateFile)
+		return
+	}
+	if err := os.Rename(tmp, l.StateFile); err != nil {
+		l.Log.Error(err, "state file not written", "file", l.StateFile)
+		return
+	}
+	l.saved = b
+}
+
+// ownedKeys lists the ACH objects the folder owns.
+func (l *Loop) ownedKeys() []key {
+	var out []key
+	for k := range l.applied {
+		if k.kind != kindSecret {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 // pass reconciles every due object, kinds in order.
 func (l *Loop) pass(ctx context.Context) {
 	now := time.Now()
@@ -286,6 +405,9 @@ func (l *Loop) pass(ctx context.Context) {
 			return
 		}
 		l.reconcile(ctx, k)
+	}
+	if len(ready) > 0 {
+		l.saveState(ctx)
 	}
 }
 
@@ -355,7 +477,7 @@ func (l *Loop) keyOf(o client.Object) (key, bool) {
 
 func (l *Loop) newObject(kind string) (client.Object, error) {
 	gv := achv1alpha1.GroupVersion
-	if kind == "Secret" {
+	if kind == kindSecret {
 		gv = schema.GroupVersion{Version: "v1"}
 	}
 	o, err := l.Scheme.New(gv.WithKind(kind))
