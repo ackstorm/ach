@@ -52,8 +52,8 @@ func TestSweepIdP_RetriesAnOwnerWithoutAVerdict(t *testing.T) {
 
 	f.deps.sweepIdP(ctx)
 	f.deps.sweepIdP(ctx)
-	if len(f.dexSeen) != 2 {
-		t.Fatalf("Dex replays = %v, want rt-a on each sweep", f.dexSeen)
+	if len(f.dexSeen) != 2*dexReplayAttempts {
+		t.Fatalf("Dex replays = %v, want rt-a retried on each sweep", f.dexSeen)
 	}
 	if claimed, err := f.store.Claim(ctx, idpCheckKind, "bad@x.com", time.Minute); err != nil || !claimed {
 		t.Fatalf("claim after a Valkey read error: %v %v, want released", claimed, err)

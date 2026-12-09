@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -169,10 +170,11 @@ func (d OAuthDeps) refreshToken(w http.ResponseWriter, r *http.Request, clientID
 const errRotating = "refresh token rotation in progress"
 
 // rotatingKind marks a refresh token a grant has taken. rotatingTTL
-// outlives the slowest grant: the Dex call (dexRefreshTimeout) plus issue.
+// outlives the slowest grant: the wait for the Dex replay (dexCallerWait)
+// plus issue.
 const (
 	rotatingKind = "rotating"
-	rotatingTTL  = 2 * dexRefreshTimeout
+	rotatingTTL  = 2 * dexCallerWait
 )
 
 // rotation is the rotating record of a refresh token: empty while the grant
@@ -190,8 +192,23 @@ type rotation struct {
 // or the record in hand belongs to a session EndSessions ended.
 var errIdPRefused = errors.New("oauth: identity provider refused the user")
 
-// dexRefreshTimeout bounds the detached Dex refresh in revalidateAtIdP.
-const dexRefreshTimeout = 30 * time.Second
+// dexCallerWait is how long a caller waits for the user's Dex replay before
+// it answers ErrIdPUnreachable. The replay itself goes on (dexReplayBudget):
+// Dex may already have rotated the token, and only the replay can store it.
+const dexCallerWait = 30 * time.Second
+
+// dexReplayBudget bounds a whole replay, retries included. It waits for
+// Dex's answer instead of giving up on it: a replay abandoned after Dex
+// rotated leaves a spent token in Valkey, the next replay is "claimed
+// twice", and every session of the user ends (2026-12-08: Dex took over
+// 30 s, the then 30 s limit gave up). Only a Dex silent for the whole
+// budget, or a replica killed mid-replay, can still lose the token.
+const dexReplayBudget = 5 * time.Minute
+
+// dexReplayAttempts: a replay whose outcome is unknown (dexUncertain) is
+// retried at once with the same token. Dex answers a token presented again
+// within its reuseInterval (30 s in prod) with the pair it rotated to.
+const dexReplayAttempts = 3
 
 // ErrIdPUnreachable: Dex did not answer; the presented credential stays valid.
 var ErrIdPUnreachable = errors.New("identity provider unreachable")
@@ -201,31 +218,60 @@ var ErrIdPUnreachable = errors.New("identity provider unreachable")
 // Each of the user's tools holds its own ACH refresh token but all of them
 // replay the same Dex token, and Dex answers overlapping replays of one
 // token with a 500 serialization failure: a 503 here for every refresh but
-// one.
-var dexReplays singleflight.Group
+// one. dexReplaysRunning counts the replays still running, callers gone or
+// not, so shutdown waits for them (WaitDexReplays).
+var (
+	dexReplays        singleflight.Group
+	dexReplaysRunning sync.WaitGroup
+)
 
 func (d OAuthDeps) revalidateAtIdP(ctx context.Context, sub string) ([]string, error) {
-	v, err, _ := dexReplays.Do(sub, func() (any, error) { return d.replayDexTokenLocked(ctx, sub) })
-	groups, _ := v.([]string)
-	return groups, err
+	replay := dexReplays.DoChan(sub, func() (any, error) {
+		dexReplaysRunning.Add(1)
+		defer dexReplaysRunning.Done()
+		return d.replayDexTokenLocked(context.WithoutCancel(ctx), sub)
+	})
+	wait := time.NewTimer(dexCallerWait)
+	defer wait.Stop()
+	select {
+	case res := <-replay:
+		groups, _ := res.Val.([]string)
+		return groups, res.Err
+	case <-wait.C:
+	case <-ctx.Done():
+	}
+	return nil, fmt.Errorf("%w: the Dex replay of %s is still running", ErrIdPUnreachable, sub)
+}
+
+// WaitDexReplays waits up to timeout for the Dex replays still running, so
+// a shutdown stores the tokens Dex rotated before Valkey closes; false
+// when some were still running.
+func WaitDexReplays(timeout time.Duration) bool {
+	done := make(chan struct{})
+	go func() { dexReplaysRunning.Wait(); close(done) }()
+	select {
+	case <-done:
+		return true
+	case <-time.After(timeout):
+		return false
+	}
 }
 
 // dexReplayKind is the per-user lock replicas hold around a Dex replay. Its
-// TTL outlives the replay, which dexRefreshTimeout bounds, so the holder
+// TTL outlives the replay, which dexReplayBudget bounds, so the holder
 // always deletes its own lock and a plain DEL is safe.
 const (
 	dexReplayKind    = "dex_replay"
-	dexReplayLockTTL = 2 * dexRefreshTimeout
+	dexReplayLockTTL = dexReplayBudget + time.Minute
 	dexReplayPoll    = 100 * time.Millisecond
 )
 
 // replayDexTokenLocked runs replayDexToken under the user's dex_replay lock.
-// A replica that finds the lock taken waits up to dexRefreshTimeout, then
+// A replica that finds the lock taken waits up to dexCallerWait, then
 // replays the token the holder rotated; past that it answers
 // ErrIdPUnreachable and the presented refresh token stays valid.
 func (d OAuthDeps) replayDexTokenLocked(ctx context.Context, sub string) ([]string, error) {
-	ctx = context.WithoutCancel(ctx)
-	deadline := time.Now().Add(dexRefreshTimeout)
+	deadline := time.Now().Add(dexCallerWait)
 	for {
 		took, err := d.Store.Claim(ctx, dexReplayKind, sub, dexReplayLockTTL)
 		if err != nil {
@@ -256,12 +302,13 @@ func (d OAuthDeps) replayDexTokenLocked(ctx context.Context, sub string) ([]stri
 // unless an upstream rejection could not be recorded in idp_refusals).
 // ErrIdPUnreachable: Dex did not answer — nothing changed, retry later.
 //
-// It runs on a context the client cannot cancel: Dex rotates the token
-// even when our caller hangs up mid-call, and a rotated token we never
-// stored is "claimed twice" at the next replay — which ends every session
-// of the user (incident 2026-10-08: a 15 s Dex answer, client gone).
+// No caller can cut it short: Dex rotates the token even when our caller
+// hangs up mid-call, and a rotated token we never stored is "claimed twice"
+// at the next replay — which ends every session of the user (incident
+// 2026-10-08: a 15 s Dex answer, client gone). It waits for Dex's answer
+// (dexReplayBudget) and retries an unknown outcome with the same token.
 func (d OAuthDeps) replayDexToken(ctx context.Context, sub string) (groups []string, err error) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dexRefreshTimeout)
+	ctx, cancel := context.WithTimeout(ctx, dexReplayBudget)
 	defer cancel()
 	var dexRefresh string
 	if ok, err := d.Store.Get(ctx, dexRefreshKind, sub, &dexRefresh); err != nil {
@@ -270,7 +317,18 @@ func (d OAuthDeps) replayDexToken(ctx context.Context, sub string) (groups []str
 		d.Auth.Logger.Info("oauth: no Dex refresh token stored for the user; sessions ended", "sub", sub)
 		return nil, errIdPRefused
 	}
-	rotated, groups, err := d.dexRefresh(ctx, dexRefresh)
+	var rotated string
+	started := time.Now()
+	for attempt := 1; ; attempt++ {
+		rotated, groups, err = d.dexRefresh(ctx, dexRefresh)
+		if err == nil || !dexUncertain(err) || attempt == dexReplayAttempts || ctx.Err() != nil {
+			break
+		}
+		d.Auth.Logger.Warn("oauth: dex refresh outcome unknown; retrying the same token", "sub", sub, "attempt", attempt, "err", err)
+	}
+	if took := time.Since(started); took > dexCallerWait {
+		d.Auth.Logger.Warn("oauth: dex refresh outlived its caller", "sub", sub, "took", took.String(), "err", err)
+	}
 	if err != nil {
 		if !dexDenied(err) {
 			d.Auth.Logger.Warn("oauth: dex refresh unreachable", "err", err)

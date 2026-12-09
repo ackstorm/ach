@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -104,6 +105,9 @@ func newAS(t *testing.T) *asFixture {
 		return nil
 	}
 	f.mount()
+	// The Dex replay outlives its request and is keyed per user across tests:
+	// one still running would answer the next test's replay.
+	t.Cleanup(func() { WaitDexReplays(5 * time.Second) })
 	return f
 }
 
@@ -887,6 +891,9 @@ func TestToken_RefreshStoresTheRotatedDexTokenWhenTheClientHangsUp(t *testing.T)
 	req := httptest.NewRequest("POST", "/platform/oauth/token", strings.NewReader(refresh)).WithContext(ctx)
 	req.Header.Set("Content-Type", formHdr["Content-Type"])
 	f.r.ServeHTTP(httptest.NewRecorder(), req)
+	if !WaitDexReplays(5 * time.Second) {
+		t.Fatal("the replay must finish once Dex answers")
+	}
 
 	var stored string
 	if ok, err := f.store.Get(context.Background(), dexRefreshKind, "u@x.com", &stored); err != nil || !ok || stored != "dex-rt-0+" {
@@ -894,6 +901,107 @@ func TestToken_RefreshStoresTheRotatedDexTokenWhenTheClientHangsUp(t *testing.T)
 	}
 	if w := f.do(t, "POST", "/platform/oauth/token", refresh, formHdr); w.Code != 200 {
 		t.Fatalf("next refresh after the hang-up: %d %s (dex saw %v)", w.Code, w.Body, f.dexSeen)
+	}
+}
+
+// Dex answers after the caller stopped waiting (incident 2026-12-08: Dex
+// took over 30 s, ACH's then 30 s limit abandoned the call after Dex had
+// rotated). The caller gets its 503, but the replay still stores the token
+// Dex rotated, so the next refresh does not find it "claimed twice".
+func TestToken_ReplayOutlivesTheCallerAndStoresTheRotatedDexToken(t *testing.T) {
+	f := newAS(t)
+	installFakePKs(f)
+	cid := registerClient(t, f)
+	seedCode(t, f, cid)
+	var first tokenBody
+	_ = json.Unmarshal(f.do(t, "POST", "/platform/oauth/token", tokenForm(cid, nil), formHdr).Body.Bytes(), &first)
+	refresh := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {first.RefreshToken}, "client_id": {cid}}.Encode()
+
+	called, answer := make(chan struct{}), make(chan struct{})
+	f.dexRefresh = func(rt string) (string, error) {
+		switch rt {
+		case "dex-rt-0":
+			close(called)
+			<-answer // Dex is slow; it rotates once it answers
+			return rt + "+", nil
+		case "dex-rt-0+":
+			return rt + "+", nil
+		}
+		return "", &oauth2.RetrieveError{Response: &http.Response{StatusCode: 400}, ErrorCode: "invalid_request"}
+	}
+	ctx, giveUp := context.WithCancel(context.Background())
+	req := httptest.NewRequest("POST", "/platform/oauth/token", strings.NewReader(refresh)).WithContext(ctx)
+	req.Header.Set("Content-Type", formHdr["Content-Type"])
+	w := httptest.NewRecorder()
+	served := make(chan struct{})
+	go func() { f.r.ServeHTTP(w, req); close(served) }()
+	<-called
+	giveUp()
+	<-served
+	if w.Code != 503 {
+		t.Fatalf("caller gone while Dex runs: %d %s, want 503", w.Code, w.Body)
+	}
+	close(answer)
+	if !WaitDexReplays(5 * time.Second) {
+		t.Fatal("the replay must finish once Dex answers")
+	}
+
+	var stored string
+	if ok, err := f.store.Get(context.Background(), dexRefreshKind, "u@x.com", &stored); err != nil || !ok || stored != "dex-rt-0+" {
+		t.Fatalf("rotated Dex token must be stored: %q ok=%v err=%v", stored, ok, err)
+	}
+	if w := f.do(t, "POST", "/platform/oauth/token", refresh, formHdr); w.Code != 200 {
+		t.Fatalf("next refresh: %d %s (dex saw %v)", w.Code, w.Body, f.dexSeen)
+	}
+}
+
+// Dex rotated but its answer never arrived (connection dropped, a 5xx): the
+// replay presents the same token again at once, and Dex's reuseInterval
+// answers it with the pair it rotated to. A 4xx is a refusal: not retried.
+func TestToken_UnknownDexOutcomeIsRetriedWithTheSameToken(t *testing.T) {
+	f := newAS(t)
+	installFakePKs(f)
+	cid := registerClient(t, f)
+	seedCode(t, f, cid)
+	var first tokenBody
+	_ = json.Unmarshal(f.do(t, "POST", "/platform/oauth/token", tokenForm(cid, nil), formHdr).Body.Bytes(), &first)
+	refresh := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {first.RefreshToken}, "client_id": {cid}}.Encode()
+
+	lost := 0
+	f.dexRefresh = func(rt string) (string, error) {
+		if rt == "dex-rt-0" && lost < 2 {
+			lost++
+			if lost == 1 {
+				return "", errors.New("connection reset by peer")
+			}
+			return "", &oauth2.RetrieveError{Response: &http.Response{StatusCode: 500}, ErrorCode: "server_error"}
+		}
+		return "dex-rt-0+", nil // the reuse answer: the pair Dex rotated to
+	}
+	w := f.do(t, "POST", "/platform/oauth/token", refresh, formHdr)
+	if w.Code != 200 {
+		t.Fatalf("refresh with a lost Dex answer: %d %s", w.Code, w.Body)
+	}
+	var second tokenBody
+	_ = json.Unmarshal(w.Body.Bytes(), &second)
+	if want := []string{"dex-rt-0", "dex-rt-0", "dex-rt-0"}; !slices.Equal(f.dexSeen[len(f.dexSeen)-3:], want) {
+		t.Fatalf("dex saw %v, want the same token retried", f.dexSeen)
+	}
+	var stored string
+	if _, _ = f.store.Get(context.Background(), dexRefreshKind, "u@x.com", &stored); stored != "dex-rt-0+" {
+		t.Fatalf("stored Dex token %q, want the rotated one", stored)
+	}
+
+	seen := len(f.dexSeen)
+	f.dexRefresh = func(string) (string, error) {
+		return "", &oauth2.RetrieveError{Response: &http.Response{StatusCode: 429}, ErrorCode: "rate_limited"}
+	}
+	again := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {second.RefreshToken}, "client_id": {cid}}.Encode()
+	if w := f.do(t, "POST", "/platform/oauth/token", again, formHdr); w.Code != 503 {
+		t.Fatalf("Dex 429: %d %s, want 503", w.Code, w.Body)
+	}
+	if n := len(f.dexSeen) - seen; n != 1 {
+		t.Fatalf("a 4xx must not be retried: dex asked %d times", n)
 	}
 }
 

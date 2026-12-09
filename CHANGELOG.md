@@ -4,6 +4,10 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Fixed
+
+- A slow identity provider no longer signs a user out everywhere. When Dex took more than 30 seconds to answer a token refresh, platform-api stopped waiting after Dex had already used up the user's single Dex refresh token; the next refresh was then refused and every session of that user ended at once (`ach-cli`, OpenCode, every MCP login), each needing a new sign-in. platform-api now waits for Dex's answer and keeps the new token even after the request that started the refresh has answered 503, retries a lost answer with the same token, and lets running refreshes finish on shutdown.
+
 ## [1.3.20] - 2026-12-06
 
 ### Fixed

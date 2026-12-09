@@ -1408,10 +1408,23 @@ token. Before 2026-10-09 that replay ran on the request context: a slow Dex
 answer (15 s on 2026-10-08) whose client hung up was cancelled AFTER Dex had
 rotated, the rotated token was never stored, and the next replay got Dex's
 `refresh token claimed twice` (400) — which ends every session of the user and
-revokes the oauth `pk_`. `revalidateAtIdP` now runs detached
-(`context.WithoutCancel` + 30 s). An affected user must log in again
-(`opencode auth login -p <provider>`). Every refused refresh logs an
-`oauth: refresh refused: …` line with `sub`/`client_id`.
+revokes the oauth `pk_`. `revalidateAtIdP` then ran detached
+(`context.WithoutCancel` + 30 s). On 2026-12-08 that 30 s limit did the same:
+Dex (Google connector + Directory API groups) took over 30 s, ACH hung up
+(`oauth: dex refresh unreachable … context deadline exceeded`, the edge proxy
+logs `POST auth.<domain>/token` 30000 ms `DC`), Dex had already claimed the
+token, and the next replay 4 min later was "claimed twice". Since then the
+replay never gives up on Dex: the caller still gets its 503 after 30 s, but
+the replay waits for Dex's answer (up to 5 min, the `dex_replay` lock held
+throughout) and stores the rotated token; a connection error or a Dex 5xx is
+retried at once with the same token, which Dex's `reuseInterval` (30 s in
+prod) answers with the pair it rotated to; shutdown waits for running
+replays. Only a Dex silent for 5 min or a platform-api killed mid-replay can
+still lose the token: then sessions end (fail closed). An affected user must
+log in again (`ach-cli login`, `opencode auth login -p <provider>`). Every
+refused refresh logs an `oauth: refresh refused: …` line with
+`sub`/`client_id`; the FIRST one for the user (`session ended`, not
+`unknown refresh token`) dates the loss.
 
 Racing refreshes of ONE ACH refresh token (several opencode processes waking
 up after an expiry) were a second path to the same outcome: the grant read the
