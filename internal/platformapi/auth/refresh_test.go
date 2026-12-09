@@ -8,9 +8,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
-
-	"golang.org/x/oauth2"
 
 	"github.com/ackstorm/ach/internal/keys"
 	"github.com/ackstorm/ach/internal/keystore"
@@ -62,18 +61,21 @@ func TestRefresh(t *testing.T) {
 			t.Fatal("an ek_ must not replay the user's Dex token")
 		}
 	})
-	t.Run("IdP refusal asks for a login and enrols nothing", func(t *testing.T) {
-		f, flm := setup(t)
-		f.dexRefresh = func(string) (string, error) {
-			return "", &oauth2.RetrieveError{Response: &http.Response{StatusCode: 400}, ErrorCode: "invalid_grant"}
-		}
-		if w := call(f, keys.PrefixPk); w.Code != http.StatusUnauthorized {
-			t.Fatalf("status %d", w.Code)
-		}
-		if len(flm.rec.teamMemberAdds) != 0 {
-			t.Fatalf("adds = %v", flm.rec.teamMemberAdds)
-		}
-	})
+	for name, refusal := range map[string]error{
+		"IdP refusal":    dexAnswer(400, "invalid_grant", dexUpstreamRejection),
+		"lost Dex token": dexAnswer(400, "invalid_grant", "Refresh token expired."),
+	} {
+		t.Run(name+" asks for a login and enrols nothing", func(t *testing.T) {
+			f, flm := setup(t)
+			f.dexRefresh = func(string) (string, error) { return "", refusal }
+			if w := call(f, keys.PrefixPk); w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), "ach_login_required") {
+				t.Fatalf("status %d %s", w.Code, w.Body)
+			}
+			if len(flm.rec.teamMemberAdds) != 0 {
+				t.Fatalf("adds = %v", flm.rec.teamMemberAdds)
+			}
+		})
+	}
 	t.Run("Dex unreachable is a 503", func(t *testing.T) {
 		f, _ := setup(t)
 		f.dexRefresh = func(string) (string, error) { return "", errors.New("dial tcp: connection refused") }

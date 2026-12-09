@@ -831,9 +831,7 @@ func TestToken_RefreshDeadTokenIsNotARotation(t *testing.T) {
 		t.Fatalf("unknown token: %d %s", w.Code, w.Body)
 	}
 
-	f.dexRefresh = func(string) (string, error) {
-		return "", &oauth2.RetrieveError{Response: &http.Response{StatusCode: 400}, ErrorCode: "invalid_grant"}
-	}
+	f.dexRefresh = func(string) (string, error) { return "", dexAnswer(400, "invalid_grant", dexUpstreamRejection) }
 	if w := f.do(t, "POST", "/platform/oauth/token", form(first.RefreshToken), formHdr); w.Code != 400 {
 		t.Fatalf("IdP refusal: %d %s", w.Code, w.Body)
 	}
@@ -1199,9 +1197,20 @@ func TestToken_RefreshEndsTheSessionWhenTheIdPRefuses(t *testing.T) {
 		}
 	}
 
+	// A 400 without Dex's error body (a proxy, a WAF) is no verdict either.
 	f.dexRefresh = func(string) (string, error) {
-		return "", &oauth2.RetrieveError{Response: &http.Response{StatusCode: 400}, ErrorCode: "invalid_grant"}
+		return "", &oauth2.RetrieveError{Response: &http.Response{StatusCode: 400}}
 	}
+	if w := f.do(t, "POST", "/platform/oauth/token", refresh, formHdr); w.Code != 503 || len(pks.revoked) != 0 {
+		t.Fatalf("bare 400: %d %s revoked %v", w.Code, w.Body, pks.revoked)
+	}
+
+	// Another session of the same user, from before the refusal.
+	seedCode(t, f, cid)
+	var other tokenBody
+	_ = json.Unmarshal(f.do(t, "POST", "/platform/oauth/token", tokenForm(cid, nil), formHdr).Body.Bytes(), &other)
+
+	f.dexRefresh = func(string) (string, error) { return "", dexAnswer(400, "invalid_grant", dexUpstreamRejection) }
 	w := f.do(t, "POST", "/platform/oauth/token", refresh, formHdr)
 	if w.Code != 400 || !strings.Contains(w.Body.String(), "invalid_grant") {
 		t.Fatalf("idp refusal: %d %s", w.Code, w.Body)
@@ -1213,12 +1222,7 @@ func TestToken_RefreshEndsTheSessionWhenTheIdPRefuses(t *testing.T) {
 	if w := f.do(t, "POST", "/platform/oauth/token", refresh, formHdr); w.Code != 400 {
 		t.Fatalf("the refused refresh token must be gone: %d %s", w.Code, w.Body)
 	}
-	// Another session of the same user: no Dex token left → out without
-	// asking Dex.
-	seedCode(t, f, cid)
-	_ = f.store.Del(context.Background(), dexRefreshKind, "u@x.com")
-	var other tokenBody
-	_ = json.Unmarshal(f.do(t, "POST", "/platform/oauth/token", tokenForm(cid, nil), formHdr).Body.Bytes(), &other)
+	// The other session is over too, without asking Dex.
 	dexCalls := len(f.dexSeen)
 	otherRefresh := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {other.RefreshToken}, "client_id": {cid}}.Encode()
 	if w := f.do(t, "POST", "/platform/oauth/token", otherRefresh, formHdr); w.Code != 400 || len(f.dexSeen) != dexCalls {
@@ -1337,5 +1341,142 @@ func TestASCallback_RefusesWithAReason(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A Dex token ACH lost (Dex refuses the token itself) ends nothing: every
+// session answers 503 and keeps its refresh token, the pk_ stays, and the
+// next login, from any client, brings them all back.
+func TestToken_LostDexTokenKeepsEverySessionUntilALogin(t *testing.T) {
+	f := newAS(t)
+	pks := installFakePKs(f)
+	cid := registerClient(t, f)
+	pair := func() string {
+		seedCode(t, f, cid)
+		var tb tokenBody
+		_ = json.Unmarshal(f.do(t, "POST", "/platform/oauth/token", tokenForm(cid, nil), formHdr).Body.Bytes(), &tb)
+		return url.Values{"grant_type": {"refresh_token"}, "refresh_token": {tb.RefreshToken}, "client_id": {cid}}.Encode()
+	}
+	a, b := pair(), pair()
+
+	f.dexRefresh = func(string) (string, error) {
+		return "", dexAnswer(400, "invalid_grant", "Refresh token is invalid or has already been claimed by another client.")
+	}
+	for name, form := range map[string]string{"a": a, "b": b} {
+		if w := f.do(t, "POST", "/platform/oauth/token", form, formHdr); w.Code != 503 || !strings.Contains(w.Body.String(), "sign in again") {
+			t.Fatalf("session %s with a lost Dex token: %d %s", name, w.Code, w.Body)
+		}
+	}
+	if len(f.dexSeen) != 1 {
+		t.Fatalf("the refused Dex token must be dropped, not replayed again: %v", f.dexSeen)
+	}
+	if len(pks.revoked) != 0 {
+		t.Fatalf("a lost Dex token must not revoke the pk_: %v", pks.revoked)
+	}
+
+	// The user signs in again somewhere: Dex hands out a new token.
+	f.dexRefresh = func(rt string) (string, error) { return rt + "+", nil }
+	_ = f.store.Put(context.Background(), dexRefreshKind, "u@x.com", "dex-login", time.Minute)
+	for name, form := range map[string]string{"a": a, "b": b} {
+		if w := f.do(t, "POST", "/platform/oauth/token", form, formHdr); w.Code != 200 {
+			t.Fatalf("session %s after the login: %d %s", name, w.Code, w.Body)
+		}
+	}
+}
+
+// A login during a replay replaces the user's Dex token at Dex and in
+// Valkey. The replay of the old token neither ends the sessions nor
+// overwrites the login's token.
+func TestToken_LoginDuringReplayKeepsTheLoginsDexToken(t *testing.T) {
+	cases := map[string]struct {
+		dex    func(rt string) (string, error)
+		stored string
+	}{
+		// Dex deleted the old token at the login: replay the login's.
+		"old token refused": {func(rt string) (string, error) {
+			if rt == "dex-rt-0" {
+				return "", dexAnswer(400, "invalid_grant", "Refresh token is invalid or has already been claimed by another client.")
+			}
+			return rt + "+", nil
+		}, "dex-login+"},
+		// Dex rotated the old token before the login: keep the login's.
+		"old token rotated": {func(rt string) (string, error) { return rt + "+", nil }, "dex-login"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newAS(t)
+			pks := installFakePKs(f)
+			cid := registerClient(t, f)
+			seedCode(t, f, cid)
+			var first tokenBody
+			_ = json.Unmarshal(f.do(t, "POST", "/platform/oauth/token", tokenForm(cid, nil), formHdr).Body.Bytes(), &first)
+			f.dexRefresh = func(rt string) (string, error) {
+				if rt == "dex-rt-0" {
+					_ = f.store.Put(context.Background(), dexRefreshKind, "u@x.com", "dex-login", time.Minute)
+				}
+				return c.dex(rt)
+			}
+			refresh := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {first.RefreshToken}, "client_id": {cid}}.Encode()
+			if w := f.do(t, "POST", "/platform/oauth/token", refresh, formHdr); w.Code != 200 {
+				t.Fatalf("refresh during a login: %d %s (dex saw %v)", w.Code, w.Body, f.dexSeen)
+			}
+			var stored string
+			if _, err := f.store.Get(context.Background(), dexRefreshKind, "u@x.com", &stored); err != nil || stored != c.stored {
+				t.Fatalf("stored Dex token %q, want %q", stored, c.stored)
+			}
+			if len(pks.revoked) != 0 {
+				t.Fatalf("nothing may be revoked: %v", pks.revoked)
+			}
+		})
+	}
+}
+
+// A grant only claims the refresh token: a replica killed mid-grant leaves
+// the record in place and a marker that expires, so the token works again.
+func TestToken_ClaimSpendsNothing(t *testing.T) {
+	f := newAS(t)
+	installFakePKs(f)
+	cid := registerClient(t, f)
+	seedCode(t, f, cid)
+	var first tokenBody
+	_ = json.Unmarshal(f.do(t, "POST", "/platform/oauth/token", tokenForm(cid, nil), formHdr).Body.Bytes(), &first)
+	ctx := context.Background()
+
+	var rf oauthRefresh
+	if claimed, _, err := f.store.claimRefresh(ctx, first.RefreshToken, &rf, new(rotation)); err != nil || !claimed {
+		t.Fatalf("claim: %v %v", claimed, err)
+	}
+	if ok, _ := f.store.Get(ctx, "refresh", first.RefreshToken, new(oauthRefresh)); !ok {
+		t.Fatal("a claim must not delete the refresh token")
+	}
+	if ttl := f.store.RDB.PTTL(ctx, oauthKey(rotatingKind, first.RefreshToken)).Val(); ttl <= 0 || ttl > rotatingTTL {
+		t.Fatalf("the claim marker must expire within rotatingTTL: %v", ttl)
+	}
+	refresh := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {first.RefreshToken}, "client_id": {cid}}.Encode()
+	if w := f.do(t, "POST", "/platform/oauth/token", refresh, formHdr); w.Code != 400 || !strings.Contains(w.Body.String(), errRotating) {
+		t.Fatalf("while claimed: %d %s", w.Code, w.Body)
+	}
+	_ = f.store.Del(ctx, rotatingKind, first.RefreshToken) // the marker expired
+	if w := f.do(t, "POST", "/platform/oauth/token", refresh, formHdr); w.Code != 200 {
+		t.Fatalf("after the marker expired: %d %s", w.Code, w.Body)
+	}
+	if ok, _ := f.store.Get(ctx, "refresh", first.RefreshToken, new(oauthRefresh)); ok {
+		t.Fatal("the grant that issued a pair must delete the spent token")
+	}
+}
+
+// A refusal of a token a login has since replaced ends nothing: the login
+// answered the IdP afresh.
+func TestEndSessionsOnRefusal_SparesALaterLogin(t *testing.T) {
+	f := newAS(t)
+	pks := installFakePKs(f)
+	ctx := context.Background()
+	_ = f.store.Put(ctx, dexRefreshKind, "u@x.com", "dex-login", time.Minute)
+	err := f.deps.endSessionsOnRefusal(ctx, "u@x.com", "dex-rt-0", dexAnswer(400, "invalid_grant", dexUpstreamRejection))
+	if !errors.Is(err, ErrIdPUnreachable) {
+		t.Fatalf("err = %v, want no verdict", err)
+	}
+	if gen, _ := f.store.SessionGen(ctx, "u@x.com", time.Hour); gen != 0 || len(pks.revoked) != 0 || len(f.refusals) != 0 {
+		t.Fatalf("nothing may end: generation %d, revoked %v, refusals %v", gen, pks.revoked, f.refusals)
 	}
 }

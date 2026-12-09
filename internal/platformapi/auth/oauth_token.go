@@ -71,19 +71,19 @@ func (d OAuthDeps) token(w http.ResponseWriter, r *http.Request) {
 // refreshToken is the refresh_token grant. The identity provider is asked
 // first: the user's Dex refresh token (one per user, shared by all their
 // sessions) is replayed at Dex, and only a user the IdP still honours gets
-// a new pair. A refusal ends every session of that user — the Dex token
-// and the oauth pk_ go, so each JWT dies at its own expiry and each other
-// session fails its next refresh without asking Dex — and the client is
-// told invalid_grant, which sends it back to login (where the IdP says
-// no). Dex unreachable is a 503 and the presented token stays valid; so
-// does any failure to issue the new pair (LiteLLM down, pk_ ensure, store).
+// a new pair. A refusal by the IdP ends every session of that user and the
+// client is told invalid_grant, which sends it back to login (where the IdP
+// says no). Dex unreachable is a 503 and the presented token stays valid;
+// so does any failure to issue the new pair (LiteLLM down, pk_ ensure,
+// store), and so does a Dex token ACH lost (errDexTokenLost): the 503 tells
+// the user to sign in again, and that one login restores every session.
 //
-// The token is taken BEFORE Dex is asked: racing refreshes of one token
+// The token is claimed BEFORE Dex is asked: racing refreshes of one token
 // (several opencode processes waking up together) must not each replay the
-// user's single Dex token — one landing outside Dex's reuse interval reads
-// as "claimed twice" and ends every session. Losers get invalid_grant
-// without reaching Dex; the taken token is put back on any outcome that
-// does not hand out a new pair.
+// user's single Dex token. Claiming sets the token's rotating marker and
+// spends nothing: the token is deleted only in the transaction that stores
+// the new pair (rotateRefresh), so a grant that fails, or a replica killed
+// mid-grant, leaves it valid once the marker is gone.
 //
 // While a grant holds the token, a racer is told so (errRotating) instead
 // of a bare invalid_grant: its client waits for the winner's tokens (the
@@ -97,19 +97,18 @@ func (d OAuthDeps) token(w http.ResponseWriter, r *http.Request) {
 func (d OAuthDeps) refreshToken(w http.ResponseWriter, r *http.Request, clientID string) {
 	presented := r.PostForm.Get("refresh_token")
 	var rf oauthRefresh
-	ok, err := d.Store.Take(r.Context(), "refresh", presented, &rf)
+	var rot rotation
+	claimed, found, err := d.Store.claimRefresh(r.Context(), presented, &rf, &rot)
 	if err != nil {
 		oauthError(w, 500, "server_error", "")
 		return
 	}
-	if !ok {
-		var rot rotation
-		rotating, _ := d.Store.Get(r.Context(), rotatingKind, presented, &rot)
+	if !claimed {
 		switch {
-		case rotating && rot.Refresh == "":
+		case found && rot.Refresh == "":
 			d.Auth.Logger.Info("oauth: refresh refused: a concurrent refresh is rotating the token", "client_id", clientID)
 			oauthError(w, 400, "invalid_grant", errRotating)
-		case rotating && rot.ClientID == clientID && d.liveSession(r.Context(), rot.oauthUser) == nil:
+		case found && rot.ClientID == clientID && d.liveSession(r.Context(), rot.oauthUser) == nil:
 			d.Auth.Logger.Info("oauth: spent refresh token presented again; answering with the pair it was rotated to",
 				"sub", rot.Sub, "client_id", clientID)
 			writeTokenPair(w, rot.Access, rot.Refresh, time.Until(rot.Expires))
@@ -119,21 +118,19 @@ func (d OAuthDeps) refreshToken(w http.ResponseWriter, r *http.Request, clientID
 		}
 		return
 	}
-	// restore hands the taken token back. Uncancelable: the client may have
-	// hung up during a slow Dex call, and its retry still needs the token.
-	restore := func() {
-		if err := d.Store.Put(context.WithoutCancel(r.Context()), "refresh", presented, rf, d.RefreshTTL); err != nil {
-			d.Auth.Logger.Error("oauth: restoring the refresh token after a failed grant failed", "err", err)
+	// release drops the rotating marker: the token is valid again.
+	// Uncancelable: the client may have hung up during a slow Dex call, and
+	// its retry still needs the token.
+	release := func() {
+		if err := d.Store.Del(context.WithoutCancel(r.Context()), rotatingKind, presented); err != nil {
+			d.Auth.Logger.Warn("oauth: releasing the refresh token failed; it is valid again once the marker expires", "err", err)
 		}
 	}
 	if rf.ClientID != clientID {
-		restore() // another client's token: refuse it without spending it
+		release() // another client's token: refuse it without spending it
 		d.Auth.Logger.Info("oauth: refresh refused: token of another client", "client_id", clientID)
 		oauthError(w, 400, "invalid_grant", "")
 		return
-	}
-	if err := d.Store.Put(r.Context(), rotatingKind, presented, rotation{}, rotatingTTL); err != nil {
-		d.Auth.Logger.Warn("oauth: rotation marker not stored; a racer is told invalid_grant", "err", err)
 	}
 	// A record of an ended session never reaches Dex: the replay would rotate
 	// the Dex token of the user's current login, and a Dex refusal would end
@@ -143,24 +140,29 @@ func (d OAuthDeps) refreshToken(w http.ResponseWriter, r *http.Request, clientID
 		_, err = d.revalidateAtIdP(r.Context(), rf.Sub)
 	}
 	if err != nil {
-		if errors.Is(err, errIdPRefused) {
+		switch {
+		case errors.Is(err, errIdPRefused):
 			d.Auth.Logger.Info("oauth: refresh refused: session ended", "sub", rf.Sub, "client_id", clientID)
-			_ = d.Store.Del(context.WithoutCancel(r.Context()), rotatingKind, presented) // racers: the session is over, fail now
+			ctx := context.WithoutCancel(r.Context())
+			_ = d.Store.Del(ctx, "refresh", presented)
+			_ = d.Store.Del(ctx, rotatingKind, presented) // racers: the session is over, fail now
 			oauthError(w, 400, "invalid_grant", "the identity provider no longer honours this session")
-			return
-		}
-		restore()
-		if errors.Is(err, ErrIdPUnreachable) {
+		case errors.Is(err, errDexTokenLost):
+			release()
+			oauthError(w, 503, "temporarily_unavailable", errDexTokenLostDescription)
+		case errors.Is(err, ErrIdPUnreachable):
+			release()
 			oauthError(w, 503, "temporarily_unavailable", "identity provider unreachable")
-			return
+		default:
+			release()
+			oauthError(w, 500, "server_error", "")
 		}
-		oauthError(w, 500, "server_error", "")
 		return
 	}
 	if !d.issue(w, r, rf.oauthUser, clientID, presented) {
 		// No new pair went out: the client's retry works instead of
 		// forcing a fresh login.
-		restore()
+		release()
 	}
 }
 
@@ -169,12 +171,12 @@ func (d OAuthDeps) refreshToken(w http.ResponseWriter, r *http.Request, clientID
 // (opencode-oidc-provider matches it verbatim): keep it byte-stable.
 const errRotating = "refresh token rotation in progress"
 
-// rotatingKind marks a refresh token a grant has taken. rotatingTTL
+// rotatingKind marks a refresh token a grant has claimed. rotatingTTL
 // outlives the slowest grant: the wait for the Dex replay (dexCallerWait)
 // plus issue.
 const (
 	rotatingKind = "rotating"
-	rotatingTTL  = 2 * dexCallerWait
+	rotatingTTL  = time.Minute
 )
 
 // rotation is the rotating record of a refresh token: empty while the grant
@@ -192,10 +194,23 @@ type rotation struct {
 // or the record in hand belongs to a session EndSessions ended.
 var errIdPRefused = errors.New("oauth: identity provider refused the user")
 
+// errDexTokenLost: ACH holds no usable Dex token for a user whose sessions
+// were not ended — Dex refused the token itself (reused, expired, unknown)
+// or Valkey lost it. The IdP gave no verdict on the user, so nothing is
+// ended: no token is issued until the user signs in again, and that login
+// stores a new Dex token every session then replays.
+var errDexTokenLost = errors.New("oauth: no usable Dex refresh token for the user")
+
+// errDexTokenLostDescription is what a client is told on errDexTokenLost.
+const errDexTokenLostDescription = "the sign-in with the identity provider was lost; sign in again from any client (ach-cli login) and every session resumes"
+
 // dexCallerWait is how long a caller waits for the user's Dex replay before
 // it answers ErrIdPUnreachable. The replay itself goes on (dexReplayBudget):
 // Dex may already have rotated the token, and only the replay can store it.
-const dexCallerWait = 30 * time.Second
+// Well under platform-api's 30 s WriteTimeout (internal/platformapi/runnable.go),
+// which cuts any answer written later — the grant still has to issue the
+// pair (LiteLLM) after Dex answered.
+const dexCallerWait = 20 * time.Second
 
 // dexReplayBudget bounds a whole replay, retries included. It waits for
 // Dex's answer instead of giving up on it: a replay abandoned after Dex
@@ -226,20 +241,23 @@ var (
 )
 
 func (d OAuthDeps) revalidateAtIdP(ctx context.Context, sub string) ([]string, error) {
+	// Counted before the replay can start, and until it ends whether this
+	// caller waits for it or not: shutdown must never miss one.
+	dexReplaysRunning.Add(1)
 	replay := dexReplays.DoChan(sub, func() (any, error) {
-		dexReplaysRunning.Add(1)
-		defer dexReplaysRunning.Done()
 		return d.replayDexTokenLocked(context.WithoutCancel(ctx), sub)
 	})
 	wait := time.NewTimer(dexCallerWait)
 	defer wait.Stop()
 	select {
 	case res := <-replay:
+		dexReplaysRunning.Done()
 		groups, _ := res.Val.([]string)
 		return groups, res.Err
 	case <-wait.C:
 	case <-ctx.Done():
 	}
+	go func() { <-replay; dexReplaysRunning.Done() }()
 	return nil, fmt.Errorf("%w: the Dex replay of %s is still running", ErrIdPUnreachable, sub)
 }
 
@@ -298,29 +316,87 @@ func (d OAuthDeps) replayDexTokenLocked(ctx context.Context, sub string) ([]stri
 // nil: the IdP still honours the user, the rotated token is stored and
 // the SSO admin record follows the refreshed groups (recordSSOAdmin);
 // groups is the refreshed `groups` claim (nil when Dex sent none).
-// errIdPRefused: sessions ended (oauth pk_ revoked; the Dex token deleted,
-// unless an upstream rejection could not be recorded in idp_refusals).
+// errIdPRefused: the IdP refused the user (sessions ended: generation
+// bumped, oauth pk_ revoked, the Dex token deleted unless the refusal could
+// not be recorded in idp_refusals), or EndSessions ended them meanwhile.
+// errDexTokenLost: no usable Dex token, nothing ended (see its doc).
 // ErrIdPUnreachable: Dex did not answer — nothing changed, retry later.
 //
 // No caller can cut it short: Dex rotates the token even when our caller
 // hangs up mid-call, and a rotated token we never stored is "claimed twice"
-// at the next replay — which ends every session of the user (incident
-// 2026-10-08: a 15 s Dex answer, client gone). It waits for Dex's answer
-// (dexReplayBudget) and retries an unknown outcome with the same token.
+// at the next replay (incidents 2026-10-08 and 2026-12-08). It waits for
+// Dex's answer (dexReplayBudget) and retries an unknown outcome with the
+// same token.
+//
+// A login stores the user's new Dex token without this lock (and Dex
+// deletes the old one), so every write here compares against the token
+// this replay presented: a replay of a superseded token neither overwrites
+// nor deletes the login's, and a Dex refusal of it is retried with the
+// login's.
 func (d OAuthDeps) replayDexToken(ctx context.Context, sub string) (groups []string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, dexReplayBudget)
 	defer cancel()
-	var dexRefresh string
-	if ok, err := d.Store.Get(ctx, dexRefreshKind, sub, &dexRefresh); err != nil {
-		return nil, err
-	} else if !ok {
-		d.Auth.Logger.Info("oauth: no Dex refresh token stored for the user; sessions ended", "sub", sub)
-		return nil, errIdPRefused
+	var presented, rotated string
+	for superseded := 0; ; superseded++ {
+		if ok, err := d.Store.Get(ctx, dexRefreshKind, sub, &presented); err != nil {
+			return nil, err
+		} else if !ok {
+			d.Auth.Logger.Warn("oauth: no Dex refresh token stored for the user; a login restores it", "sub", sub)
+			return nil, errDexTokenLost
+		}
+		rotated, groups, err = d.replayDexRefresh(ctx, sub, presented)
+		if err == nil || !dexTokenRefused(err) || superseded == 1 {
+			break
+		}
+		var cur string
+		if ok, gerr := d.Store.Get(ctx, dexRefreshKind, sub, &cur); gerr != nil || !ok || cur == presented {
+			break
+		}
+		d.Auth.Logger.Info("oauth: a login replaced the Dex token during the replay; replaying the new one", "sub", sub)
 	}
-	var rotated string
+	switch {
+	case err == nil:
+	case dexUpstreamRejected(err):
+		return nil, d.endSessionsOnRefusal(ctx, sub, presented, err)
+	case dexTokenRefused(err):
+		d.Auth.Logger.Warn("oauth: Dex refused the user's Dex refresh token; a login restores it", "sub", sub, "err", err)
+		if _, derr := d.Store.DelIf(ctx, dexRefreshKind, sub, presented); derr != nil {
+			d.Auth.Logger.Warn("oauth: dropping the refused Dex token failed", "sub", sub, "err", derr)
+		}
+		return nil, errDexTokenLost
+	default:
+		d.Auth.Logger.Warn("oauth: dex refresh unreachable", "err", err)
+		return nil, fmt.Errorf("%w: %v", ErrIdPUnreachable, err)
+	}
+	swapped, err := d.Store.Swap(ctx, dexRefreshKind, sub, presented, rotated, d.RefreshTTL)
+	if err != nil {
+		return nil, err
+	}
+	if !swapped {
+		var cur string
+		if ok, err := d.Store.Get(ctx, dexRefreshKind, sub, &cur); err != nil {
+			return nil, err
+		} else if !ok {
+			// EndSessions (pk_ revoke) landed during the Dex call: it stays ended.
+			d.Auth.Logger.Info("oauth: sessions ended during the Dex refresh; refusing", "sub", sub)
+			return nil, errIdPRefused
+		}
+		// A login stored a newer token; Dex honoured the user all the same.
+		d.Auth.Logger.Info("oauth: a login replaced the Dex token during the replay; keeping the login's", "sub", sub)
+	}
+	if err := d.recordSSOAdmin(ctx, sub, groups); err != nil {
+		return nil, err
+	}
+	return groups, nil
+}
+
+// replayDexRefresh asks Dex once, retrying an unknown outcome with the same
+// token: Dex answers a token presented again within its reuseInterval
+// (30 s in prod) with the pair it rotated to.
+func (d OAuthDeps) replayDexRefresh(ctx context.Context, sub, presented string) (rotated string, groups []string, err error) {
 	started := time.Now()
 	for attempt := 1; ; attempt++ {
-		rotated, groups, err = d.dexRefresh(ctx, dexRefresh)
+		rotated, groups, err = d.dexRefresh(ctx, presented)
 		if err == nil || !dexUncertain(err) || attempt == dexReplayAttempts || ctx.Err() != nil {
 			break
 		}
@@ -329,45 +405,37 @@ func (d OAuthDeps) replayDexToken(ctx context.Context, sub string) (groups []str
 	if took := time.Since(started); took > dexCallerWait {
 		d.Auth.Logger.Warn("oauth: dex refresh outlived its caller", "sub", sub, "took", took.String(), "err", err)
 	}
-	if err != nil {
-		if !dexDenied(err) {
-			d.Auth.Logger.Warn("oauth: dex refresh unreachable", "err", err)
-			return nil, fmt.Errorf("%w: %v", ErrIdPUnreachable, err)
-		}
-		d.Auth.Logger.Info("oauth: identity provider refused the refresh; sessions ended", "sub", sub, "err", err)
-		recorded := true
-		if dexUpstreamRejected(err) {
-			if rerr := d.idpRefusal(ctx, sub, true); rerr != nil {
-				// The Dex token stays so the next replay meets the same
-				// rejection and records it.
-				recorded = false
-				d.Auth.Logger.Error("oauth: recording the IdP refusal failed; the user's ek_ keys still resolve", "sub", sub, "err", rerr)
-			}
-		}
-		if recorded {
-			_ = d.Store.Del(ctx, dexRefreshKind, sub)
-		}
-		if cur, lerr := d.lookupOAuthPK(ctx, sub); lerr == nil && cur != nil {
-			if rerr := d.revokeOAuthPK(ctx, cur.KeyID); rerr != nil {
-				d.Auth.Logger.Error("oauth: revoke of the oauth pk_ after IdP refusal failed", "key_id", cur.KeyID, "err", rerr)
-			}
-		}
-		return nil, errIdPRefused
+	return rotated, groups, err
+}
+
+// endSessionsOnRefusal ends every session of a user the upstream IdP
+// refused: the generation moves on (every refresh record and console
+// session is refused from then on), the oauth pk_ is revoked, and the Dex
+// token goes once the refusal is recorded for the ek_ keys. Unrecorded, the
+// token stays so the next replay meets the same rejection and records it.
+func (d OAuthDeps) endSessionsOnRefusal(ctx context.Context, sub, presented string, refusal error) error {
+	// A login since the replay read the token answered the IdP afresh: its
+	// sessions are not the refused ones. The next replay asks about its token.
+	var cur string
+	if ok, err := d.Store.Get(ctx, dexRefreshKind, sub, &cur); err == nil && ok && cur != presented {
+		d.Auth.Logger.Info("oauth: a login replaced the refused Dex token; ending nothing", "sub", sub)
+		return fmt.Errorf("%w: a login replaced the Dex token of %s", ErrIdPUnreachable, sub)
 	}
-	// PutIfExists: an EndSessions (pk_ revoke) landing during the Dex call
-	// must stay ended, not be undone by this rotation.
-	stored, err := d.Store.PutIfExists(ctx, dexRefreshKind, sub, rotated, d.RefreshTTL)
-	if err != nil {
-		return nil, err
+	d.Auth.Logger.Info("oauth: identity provider refused the refresh; sessions ended", "sub", sub, "err", refusal)
+	if err := d.Store.BumpSessionGen(ctx, sub, d.sessionGenTTL()); err != nil {
+		d.Auth.Logger.Error("oauth: ending the sessions after an IdP refusal failed", "sub", sub, "err", err)
 	}
-	if !stored {
-		d.Auth.Logger.Info("oauth: sessions ended during the Dex refresh; refusing", "sub", sub)
-		return nil, errIdPRefused
+	if err := d.idpRefusal(ctx, sub, true); err != nil {
+		d.Auth.Logger.Error("oauth: recording the IdP refusal failed; the user's ek_ keys still resolve", "sub", sub, "err", err)
+	} else {
+		_, _ = d.Store.DelIf(ctx, dexRefreshKind, sub, presented)
 	}
-	if err := d.recordSSOAdmin(ctx, sub, groups); err != nil {
-		return nil, err
+	if cur, lerr := d.lookupOAuthPK(ctx, sub); lerr == nil && cur != nil {
+		if rerr := d.revokeOAuthPK(ctx, cur.KeyID); rerr != nil {
+			d.Auth.Logger.Error("oauth: revoke of the oauth pk_ after IdP refusal failed", "key_id", cur.KeyID, "err", rerr)
+		}
 	}
-	return groups, nil
+	return errIdPRefused
 }
 
 // issue answers the grant with a new token pair; false when it answered
@@ -385,7 +453,10 @@ func (d OAuthDeps) issue(w http.ResponseWriter, r *http.Request, u oauthUser, cl
 		return false
 	}
 	var err error
-	if err := d.ensureOAuthPK(r.Context(), sub, userID); err != nil {
+	// Uncancelable: a re-mint revokes the old pk_ before it mints the new
+	// one, and a client hanging up in between must not leave the user with
+	// none.
+	if err := d.ensureOAuthPK(context.WithoutCancel(r.Context()), sub, userID); err != nil {
 		if errors.Is(err, ErrMintLiteLLM) {
 			oauthError(w, 503, "temporarily_unavailable", "litellm unreachable")
 			return false
@@ -404,16 +475,18 @@ func (d OAuthDeps) issue(w http.ResponseWriter, r *http.Request, u oauthUser, cl
 		oauthError(w, 500, "server_error", "")
 		return false
 	}
-	if err := d.Store.Put(r.Context(), "refresh", refresh, oauthRefresh{oauthUser: u, ClientID: clientID}, d.RefreshTTL); err != nil {
+	rec := oauthRefresh{oauthUser: u, ClientID: clientID}
+	if spent == "" {
+		err = d.Store.Put(r.Context(), "refresh", refresh, rec, d.RefreshTTL)
+	} else {
+		// Uncancelable: the client the rotated pair is kept for is the one
+		// that may be gone.
+		rot := rotation{oauthUser: u, ClientID: clientID, Access: access, Refresh: refresh, Expires: time.Now().Add(d.AccessTTL)}
+		err = d.Store.rotateRefresh(context.WithoutCancel(r.Context()), spent, refresh, rec, d.RefreshTTL, rot)
+	}
+	if err != nil {
 		oauthError(w, 500, "server_error", "")
 		return false
-	}
-	if spent != "" {
-		// Uncancelable: the client this record exists for is the one that is gone.
-		rot := rotation{oauthUser: u, ClientID: clientID, Access: access, Refresh: refresh, Expires: time.Now().Add(d.AccessTTL)}
-		if err := d.Store.Put(context.WithoutCancel(r.Context()), rotatingKind, spent, rot, rotatingTTL); err != nil {
-			d.Auth.Logger.Warn("oauth: rotated pair not kept; a retry with the spent token is told invalid_grant", "err", err)
-		}
 	}
 	writeTokenPair(w, access, refresh, d.AccessTTL)
 	return true

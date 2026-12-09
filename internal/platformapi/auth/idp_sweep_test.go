@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"slices"
 	"testing"
 	"time"
 
@@ -77,7 +78,8 @@ func TestSweepIdP_RetriesAnOwnerAfterAValkeyWriteError(t *testing.T) {
 	}
 }
 
-// failSetOnce fails the first SET of key, as a dropped Valkey connection.
+// failSetOnce fails the first write of key (a SET, or a script such as
+// Swap), as a dropped Valkey connection.
 type failSetOnce struct {
 	key  string
 	done bool
@@ -91,7 +93,7 @@ func (h *failSetOnce) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.
 
 func (h *failSetOnce) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
 	return func(ctx context.Context, cmd redis.Cmder) error {
-		if args := cmd.Args(); !h.done && cmd.Name() == "set" && len(args) > 1 && args[1] == h.key {
+		if !h.done && (cmd.Name() == "set" || cmd.Name() == "evalsha") && slices.Contains(cmd.Args(), any(h.key)) {
 			h.done = true
 			err := &net.OpError{Op: "write", Net: "tcp", Err: errors.New("connection reset by peer")}
 			cmd.SetErr(err)

@@ -4,6 +4,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"time"
@@ -49,9 +50,17 @@ func profileBearer(ctx context.Context, path, name string, dep *config.Profile, 
 	}
 	tok, updated, err := (&oauthlogin.Client{BaseURL: cur.URL}).CurrentAccessToken(context.WithoutCancel(ctx), cur.OAuth)
 	if err != nil {
-		return "", &exit.CodedError{
-			Code: exit.General, Msg: fmt.Sprintf("oauth session: %v; run `ach-cli login`", err), Wrapped: err,
+		// Only a dead session needs a login: a login replaces the user's
+		// token at the identity provider for every other tool too.
+		msg := fmt.Sprintf("oauth session: %v", err)
+		var te *oauthlogin.TokenError
+		switch {
+		case oauthlogin.LoginRequired(err):
+			msg += "; run `ach-cli login`"
+		case !errors.As(err, &te) || te.Description == "":
+			msg += "; retry"
 		}
+		return "", &exit.CodedError{Code: exit.General, Msg: msg, Wrapped: err}
 	}
 	if updated != nil {
 		cur.OAuth = updated

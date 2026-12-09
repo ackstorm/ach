@@ -120,9 +120,7 @@ func TestConsole_IdPRefusalEndsTheSessionAndRevokesTheOAuthPK(t *testing.T) {
 	c := consoleLogin(t, f, "/")
 	minted := pks.rows["u@x.com"].KeyID
 	f.now = f.now.Add(f.deps.AccessTTL + time.Second)
-	f.dexRefresh = func(string) (string, error) {
-		return "", &oauth2.RetrieveError{Response: &http.Response{StatusCode: 400}, ErrorCode: "invalid_grant"}
-	}
+	f.dexRefresh = func(string) (string, error) { return "", dexAnswer(400, "invalid_grant", dexUpstreamRejection) }
 	if _, ok, err := f.deps.ConsoleSession(context.Background(), c.Value); err != nil || ok {
 		t.Fatalf("refused: ok=%v err=%v", ok, err)
 	}
@@ -134,6 +132,28 @@ func TestConsole_IdPRefusalEndsTheSessionAndRevokesTheOAuthPK(t *testing.T) {
 	}
 	if ok, _ := f.store.Get(context.Background(), dexRefreshKind, "u@x.com", new(string)); ok {
 		t.Fatal("dex refresh token must be gone")
+	}
+}
+
+// A Dex token ACH lost ends this browser session only, so its sign-in
+// stores a new one; the pk_ and every other session stay.
+func TestConsole_LostDexTokenSendsThisSessionToSignIn(t *testing.T) {
+	f := withFakeDex(newAS(t), "u@x.com")
+	pks := installFakePKs(f)
+	f.mountConsole()
+	c := consoleLogin(t, f, "/")
+	f.now = f.now.Add(f.deps.AccessTTL + time.Second)
+	f.dexRefresh = func(string) (string, error) {
+		return "", dexAnswer(400, "invalid_grant", "Refresh token is invalid or has already been claimed by another client.")
+	}
+	if _, ok, err := f.deps.ConsoleSession(context.Background(), c.Value); err != nil || ok {
+		t.Fatalf("lost token: ok=%v err=%v", ok, err)
+	}
+	if len(pks.revoked) != 0 {
+		t.Fatalf("a lost Dex token must not revoke the pk_: %v", pks.revoked)
+	}
+	if gen, _ := f.store.SessionGen(context.Background(), "u@x.com", time.Hour); gen != 0 {
+		t.Fatalf("a lost Dex token must not end the other sessions: generation %d", gen)
 	}
 }
 

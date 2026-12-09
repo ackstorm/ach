@@ -22,7 +22,7 @@ import (
 // LiteLLM team lookups stay off the hourly path.
 //
 // pk_ callers only (an ek_ has no IdP session): 401 invalid_key_type.
-// IdP refused: 401 ach_login_required. Dex unreachable: 503
+// IdP refused, or the Dex token lost: 401 ach_login_required. Dex unreachable: 503
 // idp_unreachable. 204 otherwise.
 func (d OAuthDeps) Refresh(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -36,6 +36,9 @@ func (d OAuthDeps) Refresh(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, errIdPRefused):
 		render.Error(w, http.StatusUnauthorized, "ach_login_required", "the identity provider no longer honours this session; run ach-cli login", reqID)
+		return
+	case errors.Is(err, errDexTokenLost):
+		render.Error(w, http.StatusUnauthorized, "ach_login_required", errDexTokenLostDescription, reqID)
 		return
 	case errors.Is(err, ErrIdPUnreachable):
 		render.Error(w, http.StatusServiceUnavailable, "idp_unreachable", "identity provider unreachable", reqID)

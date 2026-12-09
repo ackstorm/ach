@@ -27,8 +27,8 @@ func TestRevalidate_RecordsOnlyTheUpstreamRejection(t *testing.T) {
 		want    []string
 	}{
 		{"upstream rejected", dexAnswer(400, "invalid_grant", dexUpstreamRejection), errIdPRefused, []string{"u@x.com=true"}},
-		{"token claimed twice", dexAnswer(400, "invalid_grant", "Refresh token is invalid or has already been claimed by another client."), errIdPRefused, nil},
-		{"dex token expired", dexAnswer(400, "invalid_grant", "Refresh token expired."), errIdPRefused, nil},
+		{"token claimed twice", dexAnswer(400, "invalid_grant", "Refresh token is invalid or has already been claimed by another client."), errDexTokenLost, nil},
+		{"dex token expired", dexAnswer(400, "invalid_grant", "Refresh token expired."), errDexTokenLost, nil},
 		{"dex server error", dexAnswer(500, "invalid_request", ""), ErrIdPUnreachable, nil},
 	}
 	for _, c := range cases {

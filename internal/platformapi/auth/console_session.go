@@ -189,7 +189,9 @@ func (d OAuthDeps) ConsoleSession(ctx context.Context, sid string) (string, bool
 		return s.Sub, true, nil
 	}
 	if _, err := d.revalidateAtIdP(ctx, s.Sub); err != nil {
-		if errors.Is(err, errIdPRefused) {
+		// A lost Dex token ends this browser session only: its sign-in
+		// stores a new Dex token, and every other session resumes.
+		if errors.Is(err, errIdPRefused) || errors.Is(err, errDexTokenLost) {
 			_ = d.Store.Del(ctx, consoleSessionKind, sid)
 			return "", false, nil
 		}

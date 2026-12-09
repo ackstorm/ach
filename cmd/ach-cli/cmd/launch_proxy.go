@@ -124,8 +124,13 @@ func startLaunchProxy(src *launchCred, upstream string, writeErr errorWriter) (s
 			}
 			c, err := src.get(r.Context())
 			if err != nil {
-				writeErr(w, http.StatusUnauthorized, "authentication_error",
-					"ACH: "+err.Error()+" (in another terminal)")
+				// A session that only failed to refresh is retryable: a 401
+				// would send the tool to its own login.
+				status, kind := http.StatusUnauthorized, "authentication_error"
+				if oauthlogin.Retryable(err) {
+					status, kind = http.StatusServiceUnavailable, "api_error"
+				}
+				writeErr(w, status, kind, "ACH: "+err.Error()+" (in another terminal)")
 				return
 			}
 			for k, vs := range r.Header {

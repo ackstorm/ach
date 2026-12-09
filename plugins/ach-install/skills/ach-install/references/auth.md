@@ -22,10 +22,12 @@ to the real IdP, and back to `https://<ACH_BASE_URL>/platform/oauth/as-callback`
 
 On each interactive login ACH provisions the user in LiteLLM, adds them to the
 configured teams, and seeds their budget. Access tokens are 1-hour Ed25519
-JWTs; every refresh goes back to Dex with the user's Dex refresh token. A Dex
-400 (reuse, unknown or expired token) ends the user's sessions. When Dex
-reports that the upstream IdP rejected the user (suspended, disabled or deleted
-there), every `ek-` key the user owns also stops resolving until they sign in
+JWTs; every refresh goes back to Dex with the user's Dex refresh token. Only
+Dex reporting that the upstream IdP rejected the user (suspended, disabled or
+deleted there) ends the user's sessions. If Dex refuses the token itself
+(reused, unknown or expired), every tool answers "sign in again" and keeps its
+session, and one sign-in from any tool brings them all back. On that upstream
+rejection every `ek-` key the user owns also stops resolving until they sign in
 again, and a daily check replays the Dex token of every owner whose `ek-` key
 was used in the last 7 days, so a leaver who never signs in again is caught
 within a day. That needs a Dex build with dexidp/dex#5132 and the connector's
@@ -81,9 +83,10 @@ must provide:
   startup and a failure stops the pod.
 
 Dex keeps ONE refresh token per user and client, and ACH shares it across all
-of a user's tools. Leave Dex's refresh-token reuse interval at its default or
-longer, and size `refreshTokens.validIfNotUsedFor` knowing it caps how long an
-idle user stays signed in.
+of a user's tools. Set Dex's `expiry.refreshTokens.reuseInterval` (30s or
+longer): Dex's default is no reuse at all, and a refresh answer lost on the way
+then costs the user a new sign-in. Size `refreshTokens.validIfNotUsedFor`
+knowing it caps how long an idle user stays signed in.
 
 ## OAuth redirect hosts
 

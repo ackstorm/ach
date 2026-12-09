@@ -425,18 +425,56 @@ func (c *Client) exchange(ctx context.Context, tokenEndpoint string, form url.Va
 	var tr tokenResponse
 	_ = json.NewDecoder(resp.Body).Decode(&tr)
 	if resp.StatusCode != http.StatusOK || tr.AccessToken == "" {
-		if tr.Error == "" {
-			tr.Error = fmt.Sprintf("status %d", resp.StatusCode)
-		}
-		if tr.ErrorDescription != "" {
-			return nil, fmt.Errorf("token endpoint: %s: %s", tr.Error, tr.ErrorDescription)
-		}
-		return nil, fmt.Errorf("token endpoint: %s", tr.Error)
+		return nil, &TokenError{Status: resp.StatusCode, Code: tr.Error, Description: tr.ErrorDescription}
 	}
 	return &config.OAuthCreds{
 		AccessToken: tr.AccessToken, RefreshToken: tr.RefreshToken,
 		ExpiresAt: time.Now().Add(time.Duration(tr.ExpiresIn) * time.Second),
 	}, nil
+}
+
+// TokenError is the token endpoint's answer to a refused grant.
+type TokenError struct {
+	Status      int
+	Code        string // OAuth error, e.g. invalid_grant
+	Description string
+}
+
+func (e *TokenError) Error() string {
+	msg := e.Code
+	if msg == "" {
+		msg = fmt.Sprintf("status %d", e.Status)
+	}
+	if e.Description != "" {
+		msg += ": " + e.Description
+	}
+	return "token endpoint: " + msg
+}
+
+// errRotating is the server's error_description while another grant holds
+// the refresh token (platform-api's errRotating): retry, the token is alive.
+const errRotating = "refresh token rotation in progress"
+
+// LoginRequired reports whether err means the session is gone and only a
+// new login helps: a bare invalid_grant. Unreachable, 5xx, a dropped
+// answer or a rotation in progress keep the session; a 503 that needs a
+// login says so in its description.
+func LoginRequired(err error) bool {
+	var te *TokenError
+	return errors.As(err, &te) && te.Code == "invalid_grant" && te.Description != errRotating
+}
+
+// Retryable reports whether a refresh failed with the session still
+// standing: the answer was lost on the way, or the server refused for now
+// (unreachable identity provider, rotation in progress, a lost sign-in
+// that its description asks to renew).
+func Retryable(err error) bool {
+	var te *TokenError
+	if errors.As(err, &te) {
+		return !LoginRequired(err)
+	}
+	var ue *url.Error
+	return errors.As(err, &ue)
 }
 
 // RefreshSkew: refresh when this close to expiry, so a token handed to a
@@ -451,6 +489,13 @@ func (c *Client) CurrentAccessToken(ctx context.Context, creds *config.OAuthCred
 		return creds.AccessToken, nil, nil
 	}
 	fresh, err := c.Refresh(ctx, creds.ClientID, creds.RefreshToken)
+	var te *TokenError
+	if err != nil && !errors.As(err, &te) {
+		// The answer was lost (dropped connection, timeout) after the
+		// server may have spent the token: a retry within a minute gets the
+		// pair it issued.
+		fresh, err = c.Refresh(ctx, creds.ClientID, creds.RefreshToken)
+	}
 	if err != nil {
 		return "", nil, err
 	}

@@ -62,7 +62,7 @@ func (d OAuthDeps) sweepIdP(ctx context.Context) {
 			d.Auth.Logger.Info("oauth: idp sweep: no Dex refresh token stored; owner not verifiable at the IdP", "owner", email)
 			continue
 		}
-		if _, err := d.revalidateAtIdP(ctx, email); err != nil && !errors.Is(err, errIdPRefused) {
+		if _, err := d.revalidateAtIdP(ctx, email); err != nil && !errors.Is(err, errIdPRefused) && !errors.Is(err, errDexTokenLost) {
 			d.Auth.Logger.Warn("oauth: idp sweep: owner not verifiable at the IdP", "owner", email, "err", err)
 			d.releaseIdPCheck(ctx, email)
 		}

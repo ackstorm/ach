@@ -444,6 +444,11 @@ refresh token as it answers, so a process that waited takes the saved pair and
 never presents the spent token, and the refresh and the save run detached from
 the caller's context: a tool that drops the request that triggered the refresh
 (the `launch` proxy) must not leave the profile with a dead refresh token.
+A refresh whose answer is lost (transport error) is retried once: the AS
+answers the spent token with the pair it issued for 60 s. The error advises
+`ach-cli login` only for a bare `invalid_grant` (`oauthlogin.LoginRequired`):
+a login replaces the user's Dex token for every other tool. The launch proxy
+answers 503 for a retryable failure (`oauthlogin.Retryable`), 401 otherwise.
 
 ### Instruction delivery (`adapter.InstructionTarget`, `hydrate/wiring_instructions.go`)
 
