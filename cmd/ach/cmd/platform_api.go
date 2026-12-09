@@ -685,6 +685,11 @@ func runPlatformAPI(_ *cobra.Command, _ []string) error {
 	defer func() {
 		cancel()
 		<-swept
+		// A Dex replay its caller stopped waiting for still runs: let it
+		// store the token Dex rotated.
+		if !auth.WaitDexReplays(cfg.ShutdownTimeout) {
+			logger.Warn("platform-api: Dex replays still running at shutdown; a rotated Dex token may be lost")
+		}
 	}()
 
 	logger.Info("platform-api starting",

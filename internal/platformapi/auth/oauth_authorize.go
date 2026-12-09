@@ -452,6 +452,14 @@ func dexDenied(err error) bool {
 	return errors.As(err, &re) && re.Response != nil && re.Response.StatusCode == http.StatusBadRequest
 }
 
+// dexUncertain: Dex may have rotated the token without the answer reaching
+// us — the connection failed or Dex answered 5xx. A 4xx is Dex refusing
+// before it rotated.
+func dexUncertain(err error) bool {
+	var re *oauth2.RetrieveError
+	return !errors.As(err, &re) || re.Response == nil || re.Response.StatusCode >= http.StatusInternalServerError
+}
+
 // dexUpstreamRejection is the error_description Dex gives an invalid_grant
 // when the upstream IdP refused the connector's refresh (dexidp/dex#5132):
 // the user is gone at the IdP. Dex's other invalid_grant answers (a token
