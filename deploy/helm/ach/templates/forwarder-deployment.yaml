@@ -49,16 +49,14 @@ spec:
         runAsNonRoot: true
         seccompProfile:
           type: RuntimeDefault
-      # W1 (REVIEW): the JWT signing-keys Secret is loaded via the K8s
-      # API client + controller-runtime informer (see
-      # cmd/ach/cmd/forwarder.go buildForwarderDeps), NOT via files on
-      # disk. A previous iteration mounted the Secret at /etc/ach/jwt as
-      # a defense-in-depth existence check, but it was dead weight: the
-      # loader never read those files, so an edit at the projected
-      # volume layer would not have triggered a Reload. The API client
-      # path is the single data plane; the RBAC carve-out
-      # (resourceNames: ["ach-jwt-signing-keys"]) keeps the SC#4
-      # contract intact without the file mount.
+      # The forwarder signs backend identity tokens and verifies access
+      # tokens with the Ed25519 seed platform-api signs with; it reads it as
+      # files (no k8s client) and re-reads them every 30 s. The operator
+      # mints the Secret on boot.
+      volumes:
+        - name: jwt-signing-keys
+          secret:
+            secretName: {{ .Values.forwarder.jwtSecretName | default "ach-jwt-signing-keys" }}
       containers:
         - name: forwarder
           image: {{ include "ach.image" . }}
@@ -81,8 +79,11 @@ spec:
               value: ":8080"
             - name: FORWARDER_HEALTH_BIND_ADDRESS
               value: ":8081"
-            - name: ACH_JWT_SECRET_NAME
-              value: {{ .Values.forwarder.jwtSecretName | default "ach-jwt-signing-keys" | quote }}
+            - name: ACH_JWT_SECRET_DIR
+              value: /etc/ach/jwt
+            # ACH_LITELLM_BASE_URL + ACH_LITELLM_MASTER_KEY derived from the
+            # single litellmConnection block — do NOT also set them in extraEnv.
+            {{- include "ach.litellmConnectionEnv" . | nindent 12 }}
             - name: ACH_CREDENTIAL_HEADERS
               value: {{ .Values.forwarder.headers | toJson | quote }}
             {{- with .Values.forwarder.gemini }}
@@ -136,9 +137,8 @@ spec:
             initialDelaySeconds: 15
             periodSeconds: 20
           readinessProbe:
-            # /readyz gates on mgr cache sync AND signer.Loaded() so
-            # backends never see a Forwarder that races a Sign call to
-            # an empty signer.
+            # /readyz gates on signer.Loaded() so backends never see a
+            # Forwarder that races a Sign call to an empty signer.
             httpGet:
               path: /readyz
               port: healthz
@@ -149,6 +149,10 @@ spec:
               sleep:
                 seconds: {{ .Values.shutdown.drainSeconds }}
           resources: {{ toYaml .Values.forwarder.resources | nindent 12 }}
+          volumeMounts:
+            - name: jwt-signing-keys
+              mountPath: /etc/ach/jwt
+              readOnly: true
           securityContext:
             allowPrivilegeEscalation: false
             runAsNonRoot: true

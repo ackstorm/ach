@@ -252,19 +252,15 @@ forwarder:
   # material per D-10 (data keys: current.kid, current.seed, next.kid?,
   # next.seed?). The operator MINTS + persists this Secret on boot
   # (internal/operator/jwtkeys.EnsureSigningKeys — random seed, mint-once),
-  # via a minimal namespaced `secrets: create` Role. The forwarder
-  # refuse-to-starts until it exists (FWD-09), then boots. The Secret is
+  # via a minimal namespaced `secrets: create` Role. platform-api, the
+  # forwarder and content-service mount it as files; the forwarder Pod
+  # waits for it (FWD-09), then boots. The Secret is
   # operator-owned (not Helm-managed), so it survives `helm uninstall` and a
   # reinstall reuses the same key — no JWKS rotation. To force rotation,
   # delete the Secret and let the operator re-mint.
   jwtSecretName: ach-jwt-signing-keys
-  # The LiteLLM master-key Secret the forwarder reads at boot is sourced
-  # from the single litellmConnection.masterKeySecretRef block (name + key,
-  # plus an optional cross-namespace `namespace`). The forwarder RBAC scopes
-  # to it automatically — there is no longer a per-forwarder master-key knob
-  # to keep in sync (the deprecated litellmMasterSecretName + litellmMasterKey
-  # were removed; set litellmConnection.masterKeySecretRef.namespace for the
-  # cross-namespace case, issue #34 C7).
+  # The forwarder takes ACH_LITELLM_BASE_URL + ACH_LITELLM_MASTER_KEY from the
+  # litellmConnection block, as platform-api does; it needs no Kubernetes RBAC.
   #
   # extraEnv supplies env vars (ACH_BASE_URL, ACH_DB_URL, ACH_REDIS_ADDR,
   # ACH_REDIS_PASSWORD via valueFrom). The DEK + pepper are sourced from the
@@ -340,13 +336,11 @@ forwarder:
 # litellmConnection — the SINGLE place to configure the ACH↔LiteLLM wire.
 # Configure endpoint + master-key Secret ref here ONCE; the chart fans it
 # out to every consumer:
-#   - feeds the operator, which creates and keeps LiteLLMConnection/default
-#     (→ the Postgres projection the forwarder + Environment controller
-#     read), and
+#   - feeds the operator, which creates and keeps LiteLLMConnection/default,
+#     and
 #   - derives ACH_LITELLM_BASE_URL + ACH_LITELLM_MASTER_KEY env for
-#     platform-api + content-service (via the ach.litellmConnectionEnv
-#     helper), and
-#   - points the forwarder's master-key Secret RBAC at the same Secret.
+#     platform-api, the forwarder and content-service (via the ach.litellmConnectionEnv
+#     helper).
 # Do NOT also set ACH_LITELLM_* in extraEnv — that is the duplication this
 # block removes. The Secret named here must exist in the release namespace
 # (create it out-of-band, e.g. a pre-install step).
@@ -356,12 +350,6 @@ litellmConnection:
   masterKeySecretRef:
     name: litellm-master-key
     key: master_key
-    # namespace: optional cross-namespace override (issue #34 C7). Empty
-    # resolves to the release namespace. Set this only when the master-key
-    # Secret lives in a different namespace from the release — the forwarder
-    # RBAC then renders a cross-namespace Role + RoleBinding scoped to
-    # masterKeySecretRef.name. (Replaces the removed forwarder.litellmMasterKey.)
-    namespace: ""
 
 # security — at-rest crypto material that platform-api AND the forwarder
 # REQUIRE at startup (validateConfig aborts the process otherwise). Both are

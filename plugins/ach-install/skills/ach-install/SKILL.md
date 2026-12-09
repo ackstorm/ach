@@ -206,8 +206,7 @@ the schema back. Full procedure: `references/upgrade.md`.
   `<release>-keygrant-editor` is a Role. Agents then share the namespace with ACH's
   Secrets (signing keys, LiteLLM master key, database credentials): anyone who can create a
   pod there can mount them, so restrict pod creation to the GitOps tool and the ach-agent
-  operator. `litellmConnection.masterKeySecretRef.namespace` naming another namespace fails
-  the render. The installer needs `admin` on the namespace plus every verb on
+  operator. The LiteLLM master-key Secret stays in the release namespace. The installer needs `admin` on the namespace plus every verb on
   `ach.ackstorm.ai` resources. With the default `scope: cluster`, two releases need
   different release names and `installCRDs: false` on all but the first. Each release
   still needs its own LiteLLM, Postgres, Valkey and Dex.

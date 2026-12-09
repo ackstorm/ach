@@ -48,7 +48,6 @@ import (
 	"github.com/ackstorm/ach/internal/credhash/pepperenv"
 	"github.com/ackstorm/ach/internal/db"
 	"github.com/ackstorm/ach/internal/forwarder/jwt"
-	"github.com/ackstorm/ach/internal/forwarder/litellmconn"
 	"github.com/ackstorm/ach/internal/jwtkeys"
 	achmetrics "github.com/ackstorm/ach/internal/metrics"
 	"github.com/ackstorm/ach/internal/operator/litellmconnboot"
@@ -360,7 +359,7 @@ func runOperator(_ *cobra.Command, _ []string) error {
 	// here instead, with its live-discovery client. Idempotent + drift-aware;
 	// no-op when --litellm-endpoint is empty (litellmConnection disabled).
 	if err := litellmconnboot.EnsureConnection(context.Background(), bootClient, watchNS,
-		litellmconn.CRName, operatorFlags.litellmEndpoint,
+		litellmconnboot.CRName, operatorFlags.litellmEndpoint,
 		operatorFlags.litellmKeySecretName, operatorFlags.litellmKeySecretKey,
 		ctrl.Log.WithName("litellmconnboot")); err != nil {
 		return fmt.Errorf("unable to bootstrap LiteLLMConnection: %w", err)

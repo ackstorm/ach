@@ -10,8 +10,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-
-	"github.com/go-logr/logr/testr"
 )
 
 func mustSeed(t *testing.T) []byte {
@@ -26,8 +24,7 @@ func mustSeed(t *testing.T) []byte {
 // JWKS1: response has 200, Content-Type application/jwk-set+json, Cache-Control public,max-age=3600.
 func TestJWKSHandler_Headers(t *testing.T) {
 	signer := NewEd25519Signer()
-	loader := NewSecretLoader(signer, "ach-system", SecretName, testr.New(t))
-	if err := loader.LoadOnce(newTestSecret("k1", mustSeed(t), "", nil)); err != nil {
+	if err := loadTestKeys(t, signer, "k1", mustSeed(t), "", nil); err != nil {
 		t.Fatalf("LoadOnce: %v", err)
 	}
 	rec := httptest.NewRecorder()
@@ -48,8 +45,7 @@ func TestJWKSHandler_Headers(t *testing.T) {
 // JWKS2: response body is {"keys":[...]} with correct JWK fields.
 func TestJWKSHandler_BodyShape(t *testing.T) {
 	signer := NewEd25519Signer()
-	loader := NewSecretLoader(signer, "ach-system", SecretName, testr.New(t))
-	if err := loader.LoadOnce(newTestSecret("k1", mustSeed(t), "", nil)); err != nil {
+	if err := loadTestKeys(t, signer, "k1", mustSeed(t), "", nil); err != nil {
 		t.Fatalf("LoadOnce: %v", err)
 	}
 	rec := httptest.NewRecorder()
@@ -89,8 +85,7 @@ func TestJWKSHandler_BodyShape(t *testing.T) {
 func TestJWKSHandler_KeyCount(t *testing.T) {
 	t.Run("both", func(t *testing.T) {
 		signer := NewEd25519Signer()
-		loader := NewSecretLoader(signer, "ach-system", SecretName, testr.New(t))
-		if err := loader.LoadOnce(newTestSecret("kc", mustSeed(t), "kn", mustSeed(t))); err != nil {
+		if err := loadTestKeys(t, signer, "kc", mustSeed(t), "kn", mustSeed(t)); err != nil {
 			t.Fatalf("LoadOnce: %v", err)
 		}
 		rec := httptest.NewRecorder()
@@ -107,8 +102,7 @@ func TestJWKSHandler_KeyCount(t *testing.T) {
 	})
 	t.Run("current_only", func(t *testing.T) {
 		signer := NewEd25519Signer()
-		loader := NewSecretLoader(signer, "ach-system", SecretName, testr.New(t))
-		if err := loader.LoadOnce(newTestSecret("kc", mustSeed(t), "", nil)); err != nil {
+		if err := loadTestKeys(t, signer, "kc", mustSeed(t), "", nil); err != nil {
 			t.Fatalf("LoadOnce: %v", err)
 		}
 		rec := httptest.NewRecorder()
@@ -148,8 +142,7 @@ func TestJWKSHandler_KeyCount(t *testing.T) {
 // pub key reconstructed from the JWK's x field.
 func TestJWKSHandler_PublicKeyRoundtrip(t *testing.T) {
 	signer := NewEd25519Signer()
-	loader := NewSecretLoader(signer, "ach-system", SecretName, testr.New(t))
-	if err := loader.LoadOnce(newTestSecret("k-roundtrip", mustSeed(t), "", nil)); err != nil {
+	if err := loadTestKeys(t, signer, "k-roundtrip", mustSeed(t), "", nil); err != nil {
 		t.Fatalf("LoadOnce: %v", err)
 	}
 	rec := httptest.NewRecorder()
@@ -179,4 +172,16 @@ func TestJWKSHandler_PublicKeyRoundtrip(t *testing.T) {
 	if tok == "" {
 		t.Fatal("empty token")
 	}
+}
+
+// loadTestKeys loads the given slots the way production does: as files in
+// a Secret-volume-shaped directory. An empty nextKid leaves next unset.
+func loadTestKeys(t *testing.T, s *Ed25519Signer, kid string, seed []byte, nextKid string, nextSeed []byte) error {
+	t.Helper()
+	dir := t.TempDir()
+	writeSlot(t, dir, "current", kid, seed)
+	if nextKid != "" {
+		writeSlot(t, dir, "next", nextKid, nextSeed)
+	}
+	return LoadFromDir(s, dir)
 }

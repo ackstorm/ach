@@ -126,10 +126,9 @@ type signerSlot struct {
 
 // newSignerSlot validates kid + seed and constructs a signerSlot. Refuses
 // to construct on empty kid (ErrEmptyKid) or non-32-byte seed
-// (ErrEmptySeed) per FWD-09 refuse-to-load discipline. The caller (the
-// SecretLoader) is responsible for surfacing the error to the cobra
-// RunE on the startup path, and for logging + keep-prior-slot on the
-// informer-event path.
+// (ErrEmptySeed) per FWD-09 refuse-to-load discipline. The caller
+// (LoadFromDir) surfaces the error to the cobra RunE on the startup path;
+// WatchDir logs it and keeps the prior slots.
 func newSignerSlot(kid string, seed []byte) (*signerSlot, error) {
 	if kid == "" {
 		return nil, ErrEmptyKid
@@ -154,7 +153,7 @@ type Ed25519Signer struct {
 }
 
 // NewEd25519Signer returns a zero-slots signer. The caller (the cobra
-// RunE) MUST invoke SecretLoader.LoadOnce before treating Loaded() as
+// RunE) MUST invoke LoadFromDir before treating Loaded() as
 // true; until then, Sign returns ErrNoCurrentSlot and JWKS returns nil.
 func NewEd25519Signer() *Ed25519Signer {
 	return &Ed25519Signer{}

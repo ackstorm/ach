@@ -2,6 +2,8 @@
 
 `ach forwarder`: the data path for `/v1`, `/gemini`, `/mcp/<n>`, `/a2a/<n>` (plus its MCP face `/a2a/<n>/mcp`), `/otel/v1/metrics` and `/.well-known`. Read before changing `internal/forwarder/`, together with [`../../docs/integrate/trust-path.md`](../../docs/integrate/trust-path.md) and, for the JWT claims and JWKS, [`../../docs/reference/jwt.md`](../../docs/reference/jwt.md).
 
+It makes no Kubernetes call and holds no RBAC: LiteLLM comes from `ACH_LITELLM_BASE_URL` + `ACH_LITELLM_MASTER_KEY` (as platform-api), the `ach-jwt-signing-keys` Secret from files in `ACH_JWT_SECRET_DIR` (re-read every 30 s; missing or malformed current slot refuses to start), BIPs and Environments from Postgres.
+
 ## Routes and discovery documents
 
 JWT trust path, `/v1`/`/gemini`/`mcp`/`a2a` rewrite; anonymous `/.well-known/jwks.json` + **ACH-composed** RFC 8414 (`/.well-known/oauth-authorization-server`) + RFC 9728 (`/.well-known/oauth-protected-resource[/v1|/gemini|/mcp/<n>|/a2a/<n>]`) documents (both are served on the path's SHAPE and never on whether the named server exists — an unknown but well-formed `/mcp/<n>` still gets a 200 document, so the anonymous surface is not an existence oracle).

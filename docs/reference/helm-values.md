@@ -114,7 +114,6 @@ The LiteLLM endpoint and master key, set once for every component.
 | `litellmConnection.endpoint` | `http://litellm.litellm.svc.cluster.local:4000` | LiteLLM base URL. |
 | `litellmConnection.masterKeySecretRef.name` | `litellm-master-key` | Secret with the LiteLLM master key. It must exist before the install. |
 | `litellmConnection.masterKeySecretRef.key` | `master_key` | Key inside that Secret. |
-| `litellmConnection.masterKeySecretRef.namespace` | `""` | Namespace of the Secret; empty is the release namespace. |
 
 ## `security`
 

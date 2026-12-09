@@ -259,9 +259,8 @@ func testSC5RBACMatrix(t *testing.T) {
 		{"platform-api cannot patch plugins", "patch", "plugins.ach.ackstorm.ai", "ach-platform-api", "no"},
 		{"platform-api cannot patch prompts", "patch", "prompts.ach.ackstorm.ai", "ach-platform-api", "no"},
 		{"platform-api cannot patch instructions", "patch", "instructions.ach.ackstorm.ai", "ach-platform-api", "no"},
-		// Forwarder SA: NO CRD access under Postgres-as-SoT (#34). It reads
-		// Environments + BackendIdentityPolicies from Postgres (LISTEN/NOTIFY +
-		// periodic refresh); its only k8s read is the ach-jwt-signing-keys Secret.
+		// Forwarder SA: NO Kubernetes access. It reads Environments +
+		// BackendIdentityPolicies from Postgres and its signing keys as files.
 		{"forwarder cannot create environments", "create", "environments.ach.ackstorm.ai", "ach-forwarder", "no"},
 		{"forwarder cannot get environments", "get", "environments.ach.ackstorm.ai", "ach-forwarder", "no"},
 		// Content-service: co-located in the operator Pod (Phase 9 Helm

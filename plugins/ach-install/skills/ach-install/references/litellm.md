@@ -46,13 +46,11 @@ litellmConnection:
   (`ACH_LITELLM_CONNECTION_*`) and creates `LiteLLMConnection/default` in the
   release namespace on boot. Helm cannot create that CR itself in the same
   release that installs its CRD, so do not add one to your manifests.
-- The forwarder reads the connection from Postgres. Its Role in the release
-  namespace reads every Secret there, not one.
-- Keep the master-key Secret in the release namespace and leave
-  `masterKeySecretRef.namespace` empty. That value only moves the forwarder's
-  RBAC: platform-api and content-service read the Secret with a same-namespace
-  `secretKeyRef` and the `LiteLLMConnection` CR requires it in its own
-  namespace, so a Secret elsewhere leaves them in `CreateContainerConfigError`.
+- platform-api, the forwarder and content-service read the endpoint and the
+  master key from env (a same-namespace `secretKeyRef`); the forwarder holds no
+  RBAC.
+- Keep the master-key Secret in the release namespace. `masterKeySecretRef.namespace`
+  was removed: setting it fails the render.
 
 Check: `kubectl -n ach get llmconn default` shows `READY=True`. The operator
 also creates the LiteLLM team with alias `default` once the connection is

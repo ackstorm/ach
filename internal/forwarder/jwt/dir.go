@@ -14,10 +14,9 @@ import (
 
 // LoadFromDir populates the signer from a directory holding the
 // ach-jwt-signing-keys Secret as files (a Helm secret volume): current.kid,
-// current.seed and optionally next.kid, next.seed — the same keys the
-// forwarder's SecretLoader reads from Secret.Data. WatchDir re-runs it so a
-// rotation reaches a running Pod. platform-api uses this so it never needs a
-// Kubernetes client.
+// current.seed and optionally next.kid, next.seed. WatchDir re-runs it so a
+// rotation reaches a running Pod. Every service loads its keys this way, so
+// none needs a Kubernetes client for them.
 func LoadFromDir(s *Ed25519Signer, dir string) error {
 	// kubelet swaps a Secret volume by repointing ..data at a fresh
 	// directory; reading through the resolved target keeps kid and seed
@@ -72,8 +71,7 @@ func WatchDir(ctx context.Context, s *Ed25519Signer, dir string, interval time.D
 }
 
 // LoadSeed populates the current slot directly. Used by tests in other
-// packages and by nothing else; production paths go through LoadFromDir or
-// the SecretLoader.
+// packages and by nothing else; production paths go through LoadFromDir.
 func LoadSeed(s *Ed25519Signer, kid string, seed []byte) error {
 	slot, err := newSignerSlot(kid, seed)
 	if err != nil {

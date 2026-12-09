@@ -4,6 +4,14 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Breaking
+
+- The Helm value `litellmConnection.masterKeySecretRef.namespace` is removed, and setting it now fails the render. Keep the LiteLLM master-key Secret in the release namespace, which platform-api already required, and delete the value.
+
+### Changed
+
+- The forwarder no longer calls the Kubernetes API and holds no RBAC. It reads the JWT signing keys as a mounted Secret volume and the LiteLLM endpoint and master key from the `litellmConnection` values, like platform-api. A signing-key rotation now reaches the forwarder within about 90 seconds, as for platform-api and content-service, instead of at once.
+
 ## [1.3.23] - 2026-12-09
 
 ### Added
