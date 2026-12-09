@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -172,11 +173,24 @@ func (l *Loop) sync(ctx context.Context) error {
 		want[k], hashes[k] = o, fmt.Sprintf("%x", sha256.Sum256(b))
 	}
 	changed := false
+	// What was written gets reconciled even when a later write fails.
+	defer func() {
+		if changed {
+			l.markAllDue(ctx)
+		}
+	}()
 	for k, o := range want {
 		if l.applied[k] == hashes[k] {
 			continue
 		}
-		if err := l.put(ctx, o); err != nil {
+		_, owned := l.applied[k]
+		switch err := l.put(ctx, o, owned); {
+		case errors.Is(err, errStillDeleting):
+			// Re-added before its finalizer drained: created again on a
+			// later read, once it is gone.
+			l.Log.Info("source folder: object still being deleted; will retry", "kind", k.kind, "name", k.name.Name)
+			continue
+		case err != nil:
 			return fmt.Errorf("sourcedir: %s %s: %w", k.kind, k.name.Name, err)
 		}
 		l.applied[k], changed = hashes[k], true
@@ -202,14 +216,17 @@ func (l *Loop) sync(ctx context.Context) error {
 			l.Log.Info("source folder: document skipped", "file", s.File, "kind", s.Kind, "name", s.Name, "reason", s.Reason)
 		}
 		l.Log.Info("source folder applied", "dir", l.Dir, "objects", len(want))
-		l.markAllDue(ctx)
 	}
 	return nil
 }
 
+var errStillDeleting = errors.New("still being deleted")
+
 // put creates o, or replaces the stored object's spec and metadata with o's
-// and bumps its generation (status is a subresource and survives).
-func (l *Loop) put(ctx context.Context, o client.Object) error {
+// and bumps its generation (status is a subresource and survives). An
+// object the folder does not own yet must not exist: it was created by ach
+// lite itself (LiteLLM's master-key Secret), and the folder may not replace it.
+func (l *Loop) put(ctx context.Context, o client.Object, owned bool) error {
 	cur := o.DeepCopyObject().(client.Object)
 	err := l.Client.Get(ctx, client.ObjectKeyFromObject(o), cur)
 	if apierrors.IsNotFound(err) {
@@ -218,6 +235,12 @@ func (l *Loop) put(ctx context.Context, o client.Object) error {
 	}
 	if err != nil {
 		return err
+	}
+	if cur.GetDeletionTimestamp() != nil {
+		return errStillDeleting
+	}
+	if !owned {
+		return errors.New("already defined by ach lite; rename it in the folder")
 	}
 	o.SetResourceVersion(cur.GetResourceVersion())
 	o.SetGeneration(cur.GetGeneration() + 1)

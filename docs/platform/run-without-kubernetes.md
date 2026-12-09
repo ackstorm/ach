@@ -35,9 +35,16 @@ Postgres, Valkey or Redis, LiteLLM and Dex. Then:
 
 `ach lite --source-dir <folder>` reads every `*.yaml` and `*.yml` file under
 the folder, subfolders included and hidden folders such as `.git` excluded.
+The folder may be a symlink, as git-sync lays a checkout out.
 
 - Documents of other kinds are skipped and logged, so a `kustomization.yaml`
-  or an `ExternalSecret` can stay.
+  or an `ExternalSecret` can stay. A `LiteLLMConnection` is skipped too:
+  `ach lite` builds it from `ACH_LITELLM_BASE_URL` and `ACH_LITELLM_MASTER_KEY`,
+  and keeps its master key in a Secret named `litellm-master-key` that the
+  folder may not redefine.
+- Fields the API server sets (`resourceVersion`, `uid`, `status`, ...) are
+  ignored, so `kubectl get -o yaml` output works as is. Names follow the same
+  rules as in Kubernetes.
 - A resource without `metadata.namespace` is placed in the ACH namespace
   (`POD_NAMESPACE`, default `ach`); one that names another namespace is an
   error.

@@ -62,8 +62,9 @@ func runOperatorFromDir(ctx context.Context, dir string, d operatorDeps) error {
 		return fmt.Errorf("unable to bootstrap LiteLLMConnection: %w", err)
 	}
 
-	// One channel for every kind: the loop reads the kind off the object.
-	events := make(chan event.GenericEvent, resyncSourceChanCap)
+	// One channel for every kind (the loop reads the kind off the object),
+	// as deep as the manager path's per-kind channels together.
+	events := make(chan event.GenericEvent, resyncSourceChanCap*11)
 	ch := newOperatorChannels(func() chan event.GenericEvent { return events })
 	var kinds []sourcedir.Kind
 	for _, r := range newOperatorReconcilers(c, d, ch) {

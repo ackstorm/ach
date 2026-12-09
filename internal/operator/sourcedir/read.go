@@ -19,6 +19,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/validation"
 	utilyaml "k8s.io/apimachinery/pkg/util/yaml"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -41,6 +42,11 @@ type Skipped struct {
 // an error. Any error fails the whole read: a half-applied folder is worse
 // than the last good one.
 func Read(ctx context.Context, dir, ns string, scheme *runtime.Scheme, schemas crdschema.Schemas) (objs []client.Object, skipped []Skipped, err error) {
+	// A symlinked folder (git-sync's current -> rev-...) is walked through
+	// its target, read as one snapshot.
+	if dir, err = filepath.EvalSymlinks(dir); err != nil {
+		return nil, nil, fmt.Errorf("sourcedir: %w", err)
+	}
 	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -106,10 +112,23 @@ func admit(ctx context.Context, u map[string]any, ns string, scheme *runtime.Sch
 		return nil, "not an ACH kind", nil
 	case kind == "KeyGrant":
 		return nil, "needs Kubernetes ServiceAccounts", nil
+	case kind == "LiteLLMConnection":
+		return nil, "ach lite builds it from ACH_LITELLM_BASE_URL and ACH_LITELLM_MASTER_KEY", nil
 	default:
 		if err := schemas.Admit(ctx, u); err != nil {
 			return nil, "", fmt.Errorf("%s: %w", kind, err)
 		}
+	}
+	// What the API server sets, so `kubectl get -o yaml` output reads as
+	// written; status comes from the reconcilers.
+	delete(u, "status")
+	for _, f := range []string{"resourceVersion", "uid", "generation", "creationTimestamp", "managedFields",
+		"deletionTimestamp", "deletionGracePeriodSeconds", "selfLink"} {
+		unstructured.RemoveNestedField(u, "metadata", f)
+	}
+	name, _, _ := unstructured.NestedString(u, "metadata", "name")
+	if errs := validation.IsDNS1123Subdomain(name); len(errs) > 0 {
+		return nil, "", fmt.Errorf("%s %q: metadata.name: %s", kind, name, strings.Join(errs, "; "))
 	}
 	switch got, _, _ := unstructured.NestedString(u, "metadata", "namespace"); {
 	case got == "":
