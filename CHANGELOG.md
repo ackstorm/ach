@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.3.23] - 2026-12-09
+
 ### Added
 
 - Claude Code and Codex usage metrics (lines of code, commits, pull requests, edits accepted or rejected, tool calls) can reach your metrics backend with each person's identity on them. Set the Helm value `forwarder.otel.metricsURL` to an OTLP/HTTP metrics endpoint, such as Prometheus with its OTLP receiver and `otlp-deltatocumulative`; the forwarder then serves `/otel/v1/metrics`, writes `user.email`, `user.groups` and, for an environment key, `ach.environment` over what the tool sent, and passes the export on. It stores nothing.
