@@ -6,7 +6,14 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ### Breaking
 
+- `ach all` is replaced by `ach lite --source-dir <folder>`, which runs ACH with no Kubernetes at all. `ach all` still needed a Kubernetes API server.
+
 - The Helm value `litellmConnection.masterKeySecretRef.namespace` is removed, and setting it now fails the render. Keep the LiteLLM master-key Secret in the release namespace, which platform-api already required, and delete the value.
+
+### Added
+
+- ACH runs without Kubernetes: `ach lite --source-dir <folder>` runs every service in one container and reads the ACH resources from a folder (for example a copy of your GitOps folder) instead of the Kubernetes API, re-reading it every 10 seconds. Resources are validated against the same CRD schemas and rules; Secrets they reference go in the folder with `${VARIABLE}` values taken from the environment. KeyGrants are not available. See [Run ACH without Kubernetes](docs/platform/run-without-kubernetes.md) and `examples/lite` for Docker Compose. Kubernetes with the Helm chart stays the primary install.
+- The image creates `/var/cache/ach` and `/var/lib/ach` owned by its user, so volumes mounted there start writable.
 
 ### Changed
 

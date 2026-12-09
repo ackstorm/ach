@@ -26,8 +26,9 @@ Run a long-running service:
 Run a one-shot job:
   ach migrate
 
-Run migrate and every service in one container, outside Kubernetes:
-  ach all
+Run migrate and every service in one container, without Kubernetes,
+reading the ACH resources from a folder:
+  ach lite --source-dir <dir>
 
 For the user-facing CLI (login/whoami/logout/config/environment/env-keys/
 hydrate/admin), use the sibling 'ach-cli' binary.`,

@@ -16,13 +16,16 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	// Import all Kubernetes client auth plugins (e.g. Azure, GCP, OIDC, etc.)
 	// to ensure that exec-entrypoint and run can make use of them.
 	_ "k8s.io/client-go/plugin/pkg/client/auth"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/spf13/cobra"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -35,9 +38,11 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
+	"sigs.k8s.io/controller-runtime/pkg/manager"
 	crmetrics "sigs.k8s.io/controller-runtime/pkg/metrics"
 	"sigs.k8s.io/controller-runtime/pkg/metrics/filters"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	achv1alpha1 "github.com/ackstorm/ach/api/ach/v1alpha1"
 	"github.com/ackstorm/ach/internal/audit"
@@ -49,6 +54,7 @@ import (
 	"github.com/ackstorm/ach/internal/db"
 	"github.com/ackstorm/ach/internal/forwarder/jwt"
 	"github.com/ackstorm/ach/internal/jwtkeys"
+	"github.com/ackstorm/ach/internal/litellm"
 	achmetrics "github.com/ackstorm/ach/internal/metrics"
 	"github.com/ackstorm/ach/internal/operator/litellmconnboot"
 	"github.com/ackstorm/ach/internal/operator/refreshsignal"
@@ -320,6 +326,40 @@ func runOperator(_ *cobra.Command, _ []string) error {
 		})
 	}
 
+	// The reaper owns only keys stamped with this release's ACH_BASE_URL.
+	orphanIssuer, err := config.MustEnvNonEmpty("ACH_BASE_URL")
+	if err != nil {
+		return fmt.Errorf("ACH_BASE_URL required (orphan-cleanup key ownership): %w", err)
+	}
+	snapshotter := snapshot.NewSnapshotter(realLiteLLM, ctrl.Log.WithName("litellm-snapshot")).
+		EnableCatalog(dbPool, watchNS, "default")
+	// G7: register the ACH-domain operator collectors (ach_environment_available
+	// + ach_operator_external_ref_refresh_total) on controller-runtime's metrics
+	// Registry so the operator /metrics surfaces them.
+	deps := operatorDeps{
+		namespace:        watchNS,
+		pool:             dbPool,
+		connCache:        connCache,
+		liteLLM:          realLiteLLM,
+		snapshotter:      snapshotter,
+		metrics:          achmetrics.NewOperatorCollectors(crmetrics.Registry),
+		cacheRoot:        cacheRoot,
+		pluginMaxSizeMiB: pluginMaxSizeMiB,
+		skillMaxSizeMiB:  skillMaxSizeMiB,
+		orphan: orphan.NewRunnable(realLiteLLM, dbPool, auditLog, orphanInterval,
+			orphanDryRun, orphanMaxRevoke, orphanIssuer, ctrl.Log.WithName("orphan-cleanup")),
+	}
+	// Register the orphan-cleanup collectors on controller-runtime's
+	// global metrics Registry so the operator /metrics surfaces them.
+	deps.orphan.Metrics = orphan.NewMetrics(crmetrics.Registry)
+	deps.orphan.Actor = watchNS + "/system:operator"
+
+	if dir := os.Getenv("ACH_SOURCE_DIR"); dir != "" {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		defer stop()
+		return runOperatorFromDir(ctx, dir, deps)
+	}
+
 	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
 		Scheme:  operatorScheme,
 		Metrics: metricsServerOptions,
@@ -372,262 +412,24 @@ func runOperator(_ *cobra.Command, _ []string) error {
 
 	// ─── Issue #34 (A10/A11): per-Kind source.Channel feeds ───
 	//
-	// Each reconciler that owns an ACH CR Kind picks up
-	// GenericEvents from a dedicated buffered channel via
-	// WatchesRawSource(source.Channel(...)). Two upstream producers push
-	// into these channels:
-	//
-	//   - resync.Resync (this file) — 5-minute periodic full re-list of
-	//     every Kind in watchNS. Safety net for missed events, operator
-	//     restart drift, and rare DB-NOTIFY drops.
-	//
-	//   - refreshsignal.Listener (this file) — Postgres LISTEN
-	//     ach_refresh consumer. Replaces the legacy platform-api
-	//     annotation-patch path; each payload "<kind>/<name>" is
-	//     resolved against the namespaced cache and a GenericEvent
-	//     is pushed into the matching channel.
-	//
-	// Capacity 64 (resyncSourceChanCap) bounds per-Kind backpressure.
-	envCh := make(chan event.GenericEvent, resyncSourceChanCap)
-	promptCh := make(chan event.GenericEvent, resyncSourceChanCap)
-	instructionCh := make(chan event.GenericEvent, resyncSourceChanCap)
-	artifactCh := make(chan event.GenericEvent, resyncSourceChanCap)
-	skillCh := make(chan event.GenericEvent, resyncSourceChanCap)
-	smpCh := make(chan event.GenericEvent, resyncSourceChanCap)
-	bipCh := make(chan event.GenericEvent, resyncSourceChanCap)
-	llmCh := make(chan event.GenericEvent, resyncSourceChanCap)
-	kgCh := make(chan event.GenericEvent, resyncSourceChanCap)
-
-	pluginCh := make(chan event.GenericEvent, resyncSourceChanCap)
-	mpCh := make(chan event.GenericEvent, resyncSourceChanCap)
-
-	if err = (&achcontroller.LiteLLMConnectionReconciler{
-		Client:       mgr.GetClient(),
-		Scheme:       mgr.GetScheme(),
-		Cache:        connCache,
-		Namespace:    watchNS,
-		Log:          ctrl.Log.WithName("controller").WithName("LiteLLMConnection"),
-		Pool:         dbPool,
-		ResyncSource: llmCh,
-	}).SetupWithManager(mgr); err != nil {
-		return fmt.Errorf("unable to create controller LiteLLMConnection: %w", err)
-	}
-
-	snapshotter := snapshot.NewSnapshotter(realLiteLLM, ctrl.Log.WithName("litellm-snapshot")).
-		EnableCatalog(dbPool, watchNS, "default")
-	if err := mgr.Add(snapshotter); err != nil {
-		return fmt.Errorf("unable to add LiteLLM snapshot Runnable: %w", err)
-	}
-
-	// The reaper owns only keys stamped with this release's ACH_BASE_URL.
-	orphanIssuer, err := config.MustEnvNonEmpty("ACH_BASE_URL")
-	if err != nil {
-		return fmt.Errorf("ACH_BASE_URL required (orphan-cleanup key ownership): %w", err)
-	}
-	orphanRunnable := orphan.NewRunnable(realLiteLLM, dbPool, auditLog, orphanInterval,
-		orphanDryRun, orphanMaxRevoke, orphanIssuer, ctrl.Log.WithName("orphan-cleanup"))
-	// Register the orphan-cleanup collectors on controller-runtime's
-	// global metrics Registry so the operator /metrics surfaces them.
-	orphanRunnable.Metrics = orphan.NewMetrics(crmetrics.Registry)
-	orphanRunnable.Actor = watchNS + "/system:operator"
-	if err := mgr.Add(orphanRunnable); err != nil {
-		return fmt.Errorf("unable to add orphan-cleanup Runnable: %w", err)
-	}
-
-	// G7: register the ACH-domain operator collectors (ach_environment_available
-	// + ach_operator_external_ref_refresh_total) on controller-runtime's metrics
-	// Registry so the operator /metrics surfaces them.
-	opMetrics := achmetrics.NewOperatorCollectors(crmetrics.Registry)
-	if err := mgr.Add(&achcontroller.EnvironmentBudgetGauges{
-		Client:    mgr.GetClient(),
-		LiteLLM:   realLiteLLM,
-		Namespace: watchNS,
-		Metrics:   opMetrics,
-		Log:       ctrl.Log.WithName("environment-budget-gauges"),
-	}); err != nil {
-		return fmt.Errorf("unable to add Environment budget gauges Runnable: %w", err)
-	}
-
-	if err = (&achcontroller.EnvironmentReconciler{
-		Client:       mgr.GetClient(),
-		Scheme:       mgr.GetScheme(),
-		LiteLLM:      realLiteLLM,
-		Namespace:    watchNS,
-		Log:          ctrl.Log.WithName("controller").WithName("Environment"),
-		DB:           dbPool,
-		Snapshotter:  snapshotter,
-		ResyncSource: envCh,
-		Metrics:      opMetrics,
-	}).SetupWithManager(mgr); err != nil {
-		return fmt.Errorf("unable to create controller Environment: %w", err)
-	}
-	if err = (&achcontroller.PluginReconciler{
-		FetchedObjectReconciler: achcontroller.FetchedObjectReconciler{
-			Client:       mgr.GetClient(),
-			Scheme:       mgr.GetScheme(),
-			Namespace:    watchNS,
-			Log:          ctrl.Log.WithName("controller").WithName("Plugin"),
-			CacheRoot:    cacheRoot,
-			DB:           dbPool,
-			Fetchers:     nil,
-			ResyncSource: pluginCh,
-			Metrics:      opMetrics,
-		},
-		PluginMaxSizeMiB: pluginMaxSizeMiB,
-	}).SetupWithManager(mgr); err != nil {
-		return fmt.Errorf("unable to create controller Plugin: %w", err)
-	}
-	if err = (&achcontroller.PluginMarketplaceReconciler{
-		Client:           mgr.GetClient(),
-		Scheme:           mgr.GetScheme(),
-		Namespace:        watchNS,
-		Log:              ctrl.Log.WithName("controller").WithName("PluginMarketplace"),
-		CacheRoot:        cacheRoot,
-		DB:               dbPool,
-		PluginMaxSizeMiB: pluginMaxSizeMiB,
-		Fetchers:         nil,
-		ResyncSource:     mpCh,
-	}).SetupWithManager(mgr); err != nil {
-		return fmt.Errorf("unable to create controller PluginMarketplace: %w", err)
-	}
-	if err = (&achcontroller.ArtifactReconciler{
-		FetchedObjectReconciler: achcontroller.FetchedObjectReconciler{
-			Client:       mgr.GetClient(),
-			Scheme:       mgr.GetScheme(),
-			Namespace:    watchNS,
-			Log:          ctrl.Log.WithName("controller").WithName("Artifact"),
-			CacheRoot:    cacheRoot,
-			DB:           dbPool,
-			Fetchers:     nil,
-			ResyncSource: artifactCh,
-			Metrics:      opMetrics,
-		},
-	}).SetupWithManager(mgr); err != nil {
-		return fmt.Errorf("unable to create controller Artifact: %w", err)
-	}
-	if err = (&achcontroller.PromptReconciler{
-		FetchedObjectReconciler: achcontroller.FetchedObjectReconciler{
-			Client:       mgr.GetClient(),
-			Scheme:       mgr.GetScheme(),
-			Namespace:    watchNS,
-			Log:          ctrl.Log.WithName("controller").WithName("Prompt"),
-			CacheRoot:    cacheRoot,
-			DB:           dbPool,
-			Fetchers:     nil,
-			ResyncSource: promptCh,
-			Metrics:      opMetrics,
-		},
-	}).SetupWithManager(mgr); err != nil {
-		return fmt.Errorf("unable to create controller Prompt: %w", err)
-	}
-	if err = (&achcontroller.InstructionReconciler{
-		FetchedObjectReconciler: achcontroller.FetchedObjectReconciler{
-			Client:       mgr.GetClient(),
-			Scheme:       mgr.GetScheme(),
-			Namespace:    watchNS,
-			Log:          ctrl.Log.WithName("controller").WithName("Instruction"),
-			CacheRoot:    cacheRoot,
-			DB:           dbPool,
-			Fetchers:     nil,
-			ResyncSource: instructionCh,
-			Metrics:      opMetrics,
-		},
-	}).SetupWithManager(mgr); err != nil {
-		return fmt.Errorf("unable to create controller Instruction: %w", err)
-	}
-	if err = (&achcontroller.SkillReconciler{
-		FetchedObjectReconciler: achcontroller.FetchedObjectReconciler{
-			Client:       mgr.GetClient(),
-			Scheme:       mgr.GetScheme(),
-			Namespace:    watchNS,
-			Log:          ctrl.Log.WithName("controller").WithName("Skill"),
-			CacheRoot:    cacheRoot,
-			DB:           dbPool,
-			Fetchers:     nil,
-			ResyncSource: skillCh,
-			Metrics:      opMetrics,
-		},
-		SkillMaxSizeMiB: skillMaxSizeMiB,
-	}).SetupWithManager(mgr); err != nil {
-		return fmt.Errorf("unable to create controller Skill: %w", err)
-	}
-	if err = (&achcontroller.SkillMarketplaceReconciler{
-		Client:          mgr.GetClient(),
-		Scheme:          mgr.GetScheme(),
-		Namespace:       watchNS,
-		Log:             ctrl.Log.WithName("controller").WithName("SkillMarketplace"),
-		CacheRoot:       cacheRoot,
-		DB:              dbPool,
-		SkillMaxSizeMiB: skillMaxSizeMiB,
-		Fetchers:        nil,
-		ResyncSource:    smpCh,
-	}).SetupWithManager(mgr); err != nil {
-		return fmt.Errorf("unable to create controller SkillMarketplace: %w", err)
-	}
-	if err = (&achcontroller.BackendIdentityPolicyReconciler{
-		Client:       mgr.GetClient(),
-		Scheme:       mgr.GetScheme(),
-		Namespace:    watchNS,
-		Log:          ctrl.Log.WithName("controller").WithName("BackendIdentityPolicy"),
-		Pool:         dbPool,
-		ResyncSource: bipCh,
-	}).SetupWithManager(mgr); err != nil {
-		return fmt.Errorf("unable to create controller BackendIdentityPolicy: %w", err)
-	}
-	if err = (&achcontroller.KeyGrantReconciler{
-		Client:       mgr.GetClient(),
-		Scheme:       mgr.GetScheme(),
-		LiteLLM:      realLiteLLM,
-		Namespace:    watchNS,
-		Log:          ctrl.Log.WithName("controller").WithName("KeyGrant"),
-		Store:        achcontroller.NewKeyGrantStore(dbPool),
-		ResyncSource: kgCh,
-	}).SetupWithManager(mgr); err != nil {
-		return fmt.Errorf("unable to create controller KeyGrant: %w", err)
+	// Each reconciler that owns an ACH CR Kind picks up GenericEvents from a
+	// dedicated buffered channel via WatchesRawSource(source.Channel(...)),
+	// fed by resync.Resync (5-minute full re-list) and refreshsignal.Listener
+	// (Postgres LISTEN ach_refresh). Capacity resyncSourceChanCap bounds
+	// per-Kind backpressure.
+	ch := newOperatorChannels(func() chan event.GenericEvent {
+		return make(chan event.GenericEvent, resyncSourceChanCap)
+	})
+	for _, r := range newOperatorReconcilers(mgr.GetClient(), deps, ch) {
+		if err := r.reconciler.SetupWithManager(mgr); err != nil {
+			return fmt.Errorf("unable to create controller %s: %w", r.kind, err)
+		}
 	}
 	// +kubebuilder:scaffold:builder
-
-	// ─── Issue #34 A10: periodic full resync runnable. ───
-	resyncRunnable := &resync.Resync{
-		Client:    mgr.GetClient(),
-		Namespace: watchNS,
-		Log:       ctrl.Log.WithName("resync"),
-		Channels: resync.Channels{
-			Environment:       envCh,
-			Plugin:            pluginCh,
-			Prompt:            promptCh,
-			Instruction:       instructionCh,
-			Artifact:          artifactCh,
-			Skill:             skillCh,
-			Marketplace:       mpCh,
-			SkillMarketplace:  smpCh,
-			BIP:               bipCh,
-			LiteLLMConnection: llmCh,
-			KeyGrant:          kgCh,
-		},
-	}
-	if err := mgr.Add(resyncRunnable); err != nil {
-		return fmt.Errorf("unable to add resync Runnable: %w", err)
-	}
-
-	// ─── Issue #34 A11: refreshsignal listener (LISTEN ach_refresh). ───
-	//
-	// Consumes ach_refresh NOTIFY events fired by the platform-api's
-	// /admin/refresh handler (db.SetForceRefresh) and pushes a
-	// GenericEvent for the named CR into the matching per-Kind
-	// source.Channel. Replaces the pre-issue-34 annotation-patching
-	// path on the platform-api side. Only the "external-ref" Kinds —
-	// plugin, prompt, instruction, artifact, skill, pluginmarketplace, skillmarketplace —
-	// receive signals; the listener silently drops payloads for any other kind.
-	refreshListener := &refreshsignal.Listener{
-		Pool:      dbPool,
-		Namespace: watchNS,
-		Log:       ctrl.Log.WithName("refresh-signal"),
-		Client:    mgr.GetClient(),
-		Channels:  refreshChannels(pluginCh, promptCh, instructionCh, artifactCh, skillCh, mpCh, smpCh),
-	}
-	if err := mgr.Add(refreshListener); err != nil {
-		return fmt.Errorf("unable to add refresh-signal Runnable: %w", err)
+	for _, run := range newOperatorRunnables(mgr.GetClient(), deps, ch) {
+		if err := mgr.Add(run); err != nil {
+			return fmt.Errorf("unable to add Runnable %T: %w", run, err)
+		}
 	}
 
 	if metricsCertWatcher != nil {
@@ -649,6 +451,177 @@ func runOperator(_ *cobra.Command, _ []string) error {
 		return fmt.Errorf("problem running manager: %w", err)
 	}
 	return nil
+}
+
+// operatorDeps is what every reconciler and runnable shares, whichever way
+// the operator runs (manager or source folder).
+type operatorDeps struct {
+	namespace        string
+	pool             *pgxpool.Pool
+	connCache        *connection.Cache
+	liteLLM          litellm.Client
+	snapshotter      *snapshot.Snapshotter
+	metrics          *achmetrics.OperatorCollectors
+	cacheRoot        string
+	pluginMaxSizeMiB int
+	skillMaxSizeMiB  int
+	orphan           *orphan.Runnable
+}
+
+// operatorChannels holds one resync/refresh channel per ACH kind.
+type operatorChannels struct {
+	env, plugin, prompt, instruction, artifact, skill, mp, smp, bip, llm, kg chan event.GenericEvent
+}
+
+func newOperatorChannels(mk func() chan event.GenericEvent) operatorChannels {
+	return operatorChannels{env: mk(), plugin: mk(), prompt: mk(), instruction: mk(), artifact: mk(),
+		skill: mk(), mp: mk(), smp: mk(), bip: mk(), llm: mk(), kg: mk()}
+}
+
+type operatorReconciler struct {
+	kind       string
+	reconciler interface {
+		reconcile.Reconciler
+		SetupWithManager(ctrl.Manager) error
+	}
+}
+
+// newOperatorReconcilers builds every ACH reconciler against c, in the order
+// the source-folder loop runs them: a kind after the kinds it reads.
+//
+//nolint:funlen // one literal per reconciler
+func newOperatorReconcilers(c client.Client, d operatorDeps, ch operatorChannels) []operatorReconciler {
+	log := ctrl.Log.WithName("controller")
+	fetched := func(kind string, src chan event.GenericEvent) achcontroller.FetchedObjectReconciler {
+		return achcontroller.FetchedObjectReconciler{
+			Client:       c,
+			Scheme:       operatorScheme,
+			Namespace:    d.namespace,
+			Log:          log.WithName(kind),
+			CacheRoot:    d.cacheRoot,
+			DB:           d.pool,
+			Fetchers:     nil,
+			ResyncSource: src,
+			Metrics:      d.metrics,
+		}
+	}
+	return []operatorReconciler{
+		{"LiteLLMConnection", &achcontroller.LiteLLMConnectionReconciler{
+			Client:       c,
+			Scheme:       operatorScheme,
+			Cache:        d.connCache,
+			Namespace:    d.namespace,
+			Log:          log.WithName("LiteLLMConnection"),
+			Pool:         d.pool,
+			ResyncSource: ch.llm,
+		}},
+		{"Plugin", &achcontroller.PluginReconciler{
+			FetchedObjectReconciler: fetched("Plugin", ch.plugin),
+			PluginMaxSizeMiB:        d.pluginMaxSizeMiB,
+		}},
+		{"Prompt", &achcontroller.PromptReconciler{FetchedObjectReconciler: fetched("Prompt", ch.prompt)}},
+		{"Instruction", &achcontroller.InstructionReconciler{FetchedObjectReconciler: fetched("Instruction", ch.instruction)}},
+		{"Artifact", &achcontroller.ArtifactReconciler{FetchedObjectReconciler: fetched("Artifact", ch.artifact)}},
+		{"Skill", &achcontroller.SkillReconciler{
+			FetchedObjectReconciler: fetched("Skill", ch.skill),
+			SkillMaxSizeMiB:         d.skillMaxSizeMiB,
+		}},
+		{"PluginMarketplace", &achcontroller.PluginMarketplaceReconciler{
+			Client:           c,
+			Scheme:           operatorScheme,
+			Namespace:        d.namespace,
+			Log:              log.WithName("PluginMarketplace"),
+			CacheRoot:        d.cacheRoot,
+			DB:               d.pool,
+			PluginMaxSizeMiB: d.pluginMaxSizeMiB,
+			Fetchers:         nil,
+			ResyncSource:     ch.mp,
+		}},
+		{"SkillMarketplace", &achcontroller.SkillMarketplaceReconciler{
+			Client:          c,
+			Scheme:          operatorScheme,
+			Namespace:       d.namespace,
+			Log:             log.WithName("SkillMarketplace"),
+			CacheRoot:       d.cacheRoot,
+			DB:              d.pool,
+			SkillMaxSizeMiB: d.skillMaxSizeMiB,
+			Fetchers:        nil,
+			ResyncSource:    ch.smp,
+		}},
+		{"BackendIdentityPolicy", &achcontroller.BackendIdentityPolicyReconciler{
+			Client:       c,
+			Scheme:       operatorScheme,
+			Namespace:    d.namespace,
+			Log:          log.WithName("BackendIdentityPolicy"),
+			Pool:         d.pool,
+			ResyncSource: ch.bip,
+		}},
+		{"Environment", &achcontroller.EnvironmentReconciler{
+			Client:       c,
+			Scheme:       operatorScheme,
+			LiteLLM:      d.liteLLM,
+			Namespace:    d.namespace,
+			Log:          log.WithName("Environment"),
+			DB:           d.pool,
+			Snapshotter:  d.snapshotter,
+			ResyncSource: ch.env,
+			Metrics:      d.metrics,
+		}},
+		{"KeyGrant", &achcontroller.KeyGrantReconciler{
+			Client:       c,
+			Scheme:       operatorScheme,
+			LiteLLM:      d.liteLLM,
+			Namespace:    d.namespace,
+			Log:          log.WithName("KeyGrant"),
+			Store:        achcontroller.NewKeyGrantStore(d.pool),
+			ResyncSource: ch.kg,
+		}},
+	}
+}
+
+// newOperatorRunnables builds the operator's background loops against c.
+func newOperatorRunnables(c client.Client, d operatorDeps, ch operatorChannels) []manager.Runnable {
+	return []manager.Runnable{
+		d.snapshotter,
+		d.orphan,
+		&achcontroller.EnvironmentBudgetGauges{
+			Client:    c,
+			LiteLLM:   d.liteLLM,
+			Namespace: d.namespace,
+			Metrics:   d.metrics,
+			Log:       ctrl.Log.WithName("environment-budget-gauges"),
+		},
+		// ─── Issue #34 A10: periodic full resync runnable. ───
+		&resync.Resync{
+			Client:    c,
+			Namespace: d.namespace,
+			Log:       ctrl.Log.WithName("resync"),
+			Channels: resync.Channels{
+				Environment:       ch.env,
+				Plugin:            ch.plugin,
+				Prompt:            ch.prompt,
+				Instruction:       ch.instruction,
+				Artifact:          ch.artifact,
+				Skill:             ch.skill,
+				Marketplace:       ch.mp,
+				SkillMarketplace:  ch.smp,
+				BIP:               ch.bip,
+				LiteLLMConnection: ch.llm,
+				KeyGrant:          ch.kg,
+			},
+		},
+		// ─── Issue #34 A11: refreshsignal listener (LISTEN ach_refresh). ───
+		// platform-api's /admin/refresh (db.SetForceRefresh) names a CR; the
+		// listener pushes it into its kind's channel. Only the external-ref
+		// kinds receive signals.
+		&refreshsignal.Listener{
+			Pool:      d.pool,
+			Namespace: d.namespace,
+			Log:       ctrl.Log.WithName("refresh-signal"),
+			Client:    c,
+			Channels:  refreshChannels(ch.plugin, ch.prompt, ch.instruction, ch.artifact, ch.skill, ch.mp, ch.smp),
+		},
+	}
 }
 
 // refreshChannels builds the refresh-signal kind→channel map.
