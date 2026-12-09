@@ -441,15 +441,14 @@ func (d OAuthDeps) dexRefresh(ctx context.Context, refresh string) (string, []st
 	return rotated, claims.Groups, nil
 }
 
-// dexDenied: Dex answered the refresh with an OAuth error (invalid_grant —
-// the IdP revoked the user, the token expired or was rotated away) as
-// opposed to being unreachable.
-// dexDenied is true only when Dex refused the USER (invalid_grant is a
-// 400). A 401 (rotated client secret), 403/429 (WAF), 404 (wrong endpoint)
-// or 5xx is our problem: retryable, never a reason to end sessions.
-func dexDenied(err error) bool {
+// dexTokenRefused: Dex itself answered invalid_grant — the token is
+// reused, expired or unknown, or the upstream IdP refused the user
+// (dexUpstreamRejected). Any other refusal (a 400 from a proxy or WAF
+// without Dex's error body, a 401 for a rotated client secret, 403/429,
+// 404, 5xx) is our problem: retryable, never a verdict on the user.
+func dexTokenRefused(err error) bool {
 	var re *oauth2.RetrieveError
-	return errors.As(err, &re) && re.Response != nil && re.Response.StatusCode == http.StatusBadRequest
+	return errors.As(err, &re) && re.ErrorCode == "invalid_grant"
 }
 
 // dexUncertain: Dex may have rotated the token without the answer reaching
@@ -468,7 +467,7 @@ const dexUpstreamRejection = "The upstream identity provider rejected the refres
 
 func dexUpstreamRejected(err error) bool {
 	var re *oauth2.RetrieveError
-	return errors.As(err, &re) && re.ErrorDescription == dexUpstreamRejection
+	return errors.As(err, &re) && re.ErrorCode == "invalid_grant" && re.ErrorDescription == dexUpstreamRejection
 }
 
 func (d OAuthDeps) provision(ctx context.Context, email, name string, groups []string) (string, error) {

@@ -17,9 +17,13 @@
 ## Common situations
 
 - **`ach-cli whoami` says not signed in, or a command returns 401**: sign in again
-  ([login](login.md)). A session ends when the identity provider refuses the refresh with a
-  dead token; a user who stops refreshing is not detected, and an `ek-` key of a disabled user
-  stays alive until an admin runs `ach-cli admin keys revoke --owner <email>`.
+  ([login](login.md)). A session ends when the identity provider refuses the user; a user who
+  stops refreshing is not detected, and an `ek-` key of a disabled user stays alive until an
+  admin runs `ach-cli admin keys revoke --owner <email>`.
+- **`oauth session: … sign in again from any client`**: the sign-in at the identity provider
+  was lost, not ended. One `ach-cli login` (or a sign-in from any other tool) brings every
+  tool back. An `oauth session` error ending in `retry`, or `rotation in progress`, needs no
+  sign-in: retry. Signing in replaces the sign-in every other tool uses.
 - **An Environment is missing from `environment list`**: no access ([environments](environments.md)).
   If the user was just added to an SSO group, run `ach-cli refresh` (or `ach-cli login`)
   and allow a few minutes for the Environment to reconcile.

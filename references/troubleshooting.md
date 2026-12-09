@@ -817,25 +817,28 @@ an `mcp` tool) is `client_param_not_allowed`: remove the field.
 
 ### ❌ `ach-cli token` / a tool refresh fails `invalid_grant`
 
-The refresh is dead. Since 0.9.8 every ACH refresh replays Dex's refresh
-token (`offline_access`), so the first suspect is the **IdP** side: Dex's own
-refresh token expired (`expiry.refreshTokens` in the Dex config —
-`validIfNotUsedFor`, `absoluteLifetime`) or was claimed twice. Dex answers all of
-reuse, unknown and expired with the same 400; a user disabled at Google/Azure
-is a connector refusal, Dex 500, which ACH answers 503 and does not end the
-session. platform-api logs `oauth: identity provider refused
-the refresh; sessions ended` and revokes the user's oauth `pk_` (Dex keeps
-ONE refresh token per user+client, so ACH keeps one per user shared by all
-their tools; the other tools fail their next refresh without asking Dex). Otherwise: the ACH refresh token expired
-(`ACH_OAUTH_REFRESH_TTL`), was rotated by another process (single-use — a
-second copy of the profile on another machine races the first), or Redis
-was flushed. Fix: `ach-cli login` again; for a tool, its `… mcp login`
-again — the IdP decides there. A login that fails `the identity provider
-did not complete the login` with `no refresh_token in the Dex response`
-means Dex did not grant `offline_access`: the connector must support
+The refresh is dead. Every ACH refresh replays the user's Dex refresh token
+(`offline_access`). Only Dex reporting that the upstream IdP rejected the user
+(`invalid_grant`, "The upstream identity provider rejected the refresh
+token.") ends the user's sessions: platform-api logs `oauth: identity provider
+refused the refresh; sessions ended`, bumps the session generation, revokes the
+oauth `pk_`, and every other tool of the user gets `invalid_grant` at its next
+refresh without asking Dex. Otherwise the ACH refresh token itself is dead: it
+expired (`ACH_OAUTH_REFRESH_TTL`, 720h by default), was rotated by another
+process (single-use: a second copy of the profile on another machine races
+the first), or Redis was flushed. Fix: `ach-cli login` again; for a tool, its
+`… mcp login` again; the IdP decides there. A login that fails `the identity
+provider did not complete the login` with `no refresh_token in the Dex
+response` means Dex did not grant `offline_access`: the connector must support
 refresh (Google needs `promptType: consent`).
-`temporarily_unavailable` / 503 on refresh is Dex unreachable — the token
-stays valid, retry.
+
+`temporarily_unavailable` / 503 on refresh keeps the token valid. With
+"identity provider unreachable", retry. With "sign in again from any client",
+ACH lost the user's Dex token (Dex refused the token itself: reused, unknown
+or expired; or Valkey lost it; log `Dex refused the user's Dex refresh token`
+or `no Dex refresh token stored for the user`): nothing was ended, and one
+login from any client (`ach-cli login`, the console, an MCP sign-in) restores
+every session at its next refresh.
 
 ### ❌ OAuth session works at login, model call answers LiteLLM `Invalid proxy server token passed … Unable to find token in cache or LiteLLM_VerificationTokenTable`
 
@@ -1401,39 +1404,51 @@ A plugin under `~/.config/opencode/plugins/` that logs `Plugin must export a def
 definition with an id and an effect or setup function` is a v1-only plugin that v2
 skips. Harmless to ACH.
 
-### ❌ OpenCode refresh `400 invalid_grant` for every install of one user; log `identity provider refused the refresh; sessions ended … claimed twice`
+### ❌ Every tool of one user fails its refresh at once; log `claimed twice`
 
 Every `/platform/oauth/token` refresh replays the user's ONE shared Dex refresh
-token. Before 2026-10-09 that replay ran on the request context: a slow Dex
-answer (15 s on 2026-10-08) whose client hung up was cancelled AFTER Dex had
-rotated, the rotated token was never stored, and the next replay got Dex's
-`refresh token claimed twice` (400) — which ends every session of the user and
-revokes the oauth `pk_`. `revalidateAtIdP` then ran detached
-(`context.WithoutCancel` + 30 s). On 2026-12-08 that 30 s limit did the same:
-Dex (Google connector + Directory API groups) took over 30 s, ACH hung up
-(`oauth: dex refresh unreachable … context deadline exceeded`, the edge proxy
-logs `POST auth.<domain>/token` 30000 ms `DC`), Dex had already claimed the
-token, and the next replay 4 min later was "claimed twice". Since then the
-replay never gives up on Dex: the caller still gets its 503 after 30 s, but
-the replay waits for Dex's answer (up to 5 min, the `dex_replay` lock held
-throughout) and stores the rotated token; a connection error or a Dex 5xx is
-retried at once with the same token, which Dex's `reuseInterval` (30 s in
-prod) answers with the pair it rotated to; shutdown waits for running
-replays. Only a Dex silent for 5 min or a platform-api killed mid-replay can
-still lose the token: then sessions end (fail closed). An affected user must
-log in again (`ach-cli login`, `opencode auth login -p <provider>`). Every
-refused refresh logs an `oauth: refresh refused: …` line with
-`sub`/`client_id`; the FIRST one for the user (`session ended`, not
-`unknown refresh token`) dates the loss.
+token, and Dex rotates it on each use. A rotated token ACH never stored is
+"claimed twice" at the next replay. Up to v1.3.21 that answer ended every
+session of the user and revoked the oauth `pk_`, so each tool needed its own
+login: on 2026-10-08 a client hung up after a 15 s Dex answer and the replay
+was cancelled; on 2026-12-08 Dex (Google connector + Directory API groups)
+took over 30 s and ACH's 30 s limit gave up after Dex had rotated (22 OAuth
+clients of one user cut off within a minute; the edge proxy logs
+`POST auth.<domain>/token` 30000 ms `DC`).
+
+Since then:
+- the replay never gives up on Dex: the caller gets its 503 after 20 s, the
+  replay waits for Dex's answer (up to 5 min, the `dex_replay` lock held
+  throughout) and stores the rotated token; a connection error or a Dex 5xx is
+  retried at once with the same token, which Dex's `reuseInterval` answers
+  with the pair it rotated to only if the first attempt reached Dex less than
+  30 s earlier (Dex counts the interval from when the request arrived);
+  shutdown waits for running replays, up to `ShutdownTimeout` (120 s);
+- a login during a replay wins: the replay stores and deletes only the token
+  it presented, and a refusal of a token a login replaced is retried with the
+  login's;
+- a token Dex refuses (reused, unknown, expired) or that Valkey lost ends
+  nothing: each refresh answers 503 "sign in again from any client", and one
+  login restores every session (log `Dex refused the user's Dex refresh
+  token`).
+
+What can still lose the token: Dex silent for 5 min, a platform-api killed or
+rolled mid-replay, a Valkey write failing after Dex answered, a retry more than
+30 s after the first attempt. Each costs the user one login, not one per tool.
+Dex `expiry.refreshTokens.disableRotation: true` would remove them; it is
+Dex-wide, an install decision. Every refused refresh logs an
+`oauth: refresh refused: …` line with `sub`/`client_id`.
 
 Racing refreshes of ONE ACH refresh token (several opencode processes waking
 up after an expiry) were a second path to the same outcome: the grant read the
 token, asked Dex, and only then took it, so every racer replayed the shared Dex
 token, and one outside Dex's reuse interval was "claimed twice". Since
-2026-10-10 the grant takes the token FIRST (`GETDEL`): losers get
-`invalid_grant` without reaching Dex, and the token is put back on a 503/500
-or a failed issue. While a grant holds it, a short-lived `rotating` marker
-(Valkey `ach:oauth:rotating:<token>`, 60 s) makes a racer's answer carry
+2026-10-10 the grant claims the token FIRST: losers get
+`invalid_grant` without reaching Dex. The claim is a short-lived `rotating`
+marker (Valkey `ach:oauth:rotating:<token>`, 60 s) set while the token stays;
+the token is deleted only in the transaction that stores the new pair, so a
+503/500, a failed issue or a replica killed mid-grant leaves it valid. The
+marker makes a racer's answer carry
 `error_description: "refresh token rotation in progress"` — a contract with
 opencode-oidc-provider ≥ v0.4.9, which then waits up to 35 s for the winner's
 tokens in its `rotation.json` (a slow Dex no longer costs the racer its turn)
@@ -1450,12 +1465,15 @@ unknown refresh token`) and the user logs in again. `ach-cli` itself refreshes
 under `~/.config/ach/token.lock` on a context the caller cannot cancel, so a
 tool dropping its request no longer loses the pair (`internal/cli/AGENTS.md`).
 
-Dex facts (`dexidp/dex` `grants/refresh.go`): reuse, an unknown token and an
-expired one all answer 400 with the same "invalid or already claimed" family —
-not distinguishable; an upstream connector refusal (user disabled at Google)
-answers **500**, which ACH maps to 503, not to "sessions ended". The prod Dex
-`refreshTokens.validIfNotUsedFor: 720h` ends a session idle for 30 days — an
-accepted cap below `RefreshTTL` (90 d).
+Dex facts (`dexidp/dex` `server/refreshhandlers.go`): reuse, an unknown token
+and an expired one all answer 400 `invalid_grant` with the same "invalid or
+already claimed" family, not distinguishable; a login deletes the user's
+previous token for that client; `reuseInterval` unset means no reuse at all.
+An upstream connector refusal (user disabled at Google) answers 400 with the
+upstream-rejection description on a Dex build with dexidp/dex#5132, and 500
+(503 here, nothing ended) without it. The prod Dex
+`refreshTokens.validIfNotUsedFor: 720h` ends a session idle for 30 days, the
+same as `RefreshTTL` (720h).
 
 ### ❌ `environment list` empty / `403 unauthorized_team` for one user whose LiteLLM `user_email` is NULL
 

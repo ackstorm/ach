@@ -302,3 +302,48 @@ func TestLoginHintAndRefusalReason(t *testing.T) {
 		t.Fatalf("device: %v", err)
 	}
 }
+
+// A refresh answer lost on the way is retried once: the server keeps the
+// pair it issued for the spent token. Only a bare invalid_grant asks for a
+// login.
+func TestCurrentAccessToken_RetriesALostAnswerAndClassifiesRefusals(t *testing.T) {
+	var calls int32
+	var srv *httptest.Server
+	answer := func(w http.ResponseWriter) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "d.e.f", "refresh_token": "r2", "expires_in": 3600})
+	}
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/token" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"issuer": srv.URL, "authorization_endpoint": srv.URL + "/authorize", "token_endpoint": srv.URL + "/token"})
+			return
+		}
+		if atomic.AddInt32(&calls, 1) == 1 {
+			conn, _, _ := w.(http.Hijacker).Hijack()
+			_ = conn.Close() // the answer never arrives
+			return
+		}
+		answer(w)
+	}))
+	t.Cleanup(srv.Close)
+	near := &config.OAuthCreds{ClientID: "oc_test", AccessToken: "a.b.c", RefreshToken: "r1", ExpiresAt: time.Now()}
+	tok, _, err := (&Client{BaseURL: srv.URL}).CurrentAccessToken(context.Background(), near)
+	if err != nil || tok != "d.e.f" || calls != 2 {
+		t.Fatalf("tok=%q err=%v calls=%d", tok, err, calls)
+	}
+
+	cases := []struct {
+		err              error
+		login, retryable bool
+	}{
+		{&TokenError{Status: 400, Code: "invalid_grant"}, true, false},
+		{&TokenError{Status: 400, Code: "invalid_grant", Description: errRotating}, false, true},
+		{&TokenError{Status: 503, Code: "temporarily_unavailable", Description: "sign in again"}, false, true},
+		{&url.Error{Op: "Post", Err: errors.New("EOF")}, false, true},
+		{errors.New("no profile configured"), false, false},
+	}
+	for _, c := range cases {
+		if LoginRequired(c.err) != c.login || Retryable(c.err) != c.retryable {
+			t.Errorf("%v: login=%v retryable=%v", c.err, LoginRequired(c.err), Retryable(c.err))
+		}
+	}
+}

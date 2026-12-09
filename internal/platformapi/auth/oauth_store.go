@@ -75,6 +75,94 @@ func (s *OAuthStore) Take(ctx context.Context, kind, id string, out any) (bool, 
 	return true, json.Unmarshal(b, out)
 }
 
+// Swap replaces a record only while it still holds old; false when it holds
+// anything else or is gone. The user's Dex token goes through it: a login
+// may replace the token while a replay of the old one runs.
+func (s *OAuthStore) Swap(ctx context.Context, kind, id string, old, v any, ttl time.Duration) (bool, error) {
+	ob, err := json.Marshal(old)
+	if err != nil {
+		return false, err
+	}
+	nb, err := json.Marshal(v)
+	if err != nil {
+		return false, err
+	}
+	return swapScript.Run(ctx, s.RDB, []string{oauthKey(kind, id)}, ob, nb, ttl.Milliseconds()).Bool()
+}
+
+var swapScript = redis.NewScript(`
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+redis.call('SET', KEYS[1], ARGV[2], 'PX', ARGV[3])
+return 1`)
+
+// DelIf deletes a record only while it still holds old.
+func (s *OAuthStore) DelIf(ctx context.Context, kind, id string, old any) (bool, error) {
+	ob, err := json.Marshal(old)
+	if err != nil {
+		return false, err
+	}
+	return delIfScript.Run(ctx, s.RDB, []string{oauthKey(kind, id)}, ob).Bool()
+}
+
+var delIfScript = redis.NewScript(`
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+redis.call('DEL', KEYS[1])
+return 1`)
+
+// claimRefresh starts a refresh grant on a token without spending it: it
+// sets the token's rotating marker and returns the record. The record is
+// deleted only together with storing the new pair (rotateRefresh), so a
+// replica killed mid-grant leaves a marker that expires and a token that
+// still works. claimed false: rot holds the rotating record when there is
+// one (a grant running, or the pair it issued); found false when neither.
+func (s *OAuthStore) claimRefresh(ctx context.Context, token string, rf *oauthRefresh, rot *rotation) (claimed, found bool, err error) {
+	marker, err := json.Marshal(rotation{})
+	if err != nil {
+		return false, false, err
+	}
+	res, err := claimRefreshScript.Run(ctx, s.RDB,
+		[]string{oauthKey("refresh", token), oauthKey(rotatingKind, token)}, marker, rotatingTTL.Milliseconds()).StringSlice()
+	if err != nil {
+		return false, false, err
+	}
+	switch res[0] {
+	case "claimed":
+		return true, true, json.Unmarshal([]byte(res[1]), rf)
+	case "rotating":
+		return false, true, json.Unmarshal([]byte(res[1]), rot)
+	}
+	return false, false, nil
+}
+
+var claimRefreshScript = redis.NewScript(`
+local rot = redis.call('GET', KEYS[2])
+if rot then return {'rotating', rot} end
+local rf = redis.call('GET', KEYS[1])
+if not rf then return {'unknown'} end
+redis.call('SET', KEYS[2], ARGV[1], 'PX', ARGV[2])
+return {'claimed', rf}`)
+
+// rotateRefresh ends a grant that issued a pair, in one transaction: the
+// spent token goes, the new one is stored, and the spent token's rotating
+// record answers with the pair for rotatingTTL.
+func (s *OAuthStore) rotateRefresh(ctx context.Context, spent, fresh string, rec oauthRefresh, refreshTTL time.Duration, rot rotation) error {
+	rb, err := json.Marshal(rec)
+	if err != nil {
+		return err
+	}
+	ob, err := json.Marshal(rot)
+	if err != nil {
+		return err
+	}
+	_, err = s.RDB.TxPipelined(ctx, func(p redis.Pipeliner) error {
+		p.Set(ctx, oauthKey("refresh", fresh), rb, refreshTTL)
+		p.Set(ctx, oauthKey(rotatingKind, spent), ob, rotatingTTL)
+		p.Del(ctx, oauthKey("refresh", spent))
+		return nil
+	})
+	return err
+}
+
 // sessionGenKind holds a counter per user, keyed by the lower-cased email.
 const sessionGenKind = "session_gen"
 
