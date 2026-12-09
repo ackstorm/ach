@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"slices"
+	"strings"
 
 	"github.com/ackstorm/ach/internal/cli/manifest"
 	"github.com/ackstorm/ach/internal/cli/state"
@@ -230,6 +231,36 @@ func HelperBaseURLFromContext(ctx context.Context) string {
 		return ""
 	}
 	if v, ok := ctx.Value(helperKey{}).(string); ok {
+		return v
+	}
+	return ""
+}
+
+// telemetryKey is the typed ctx key for the telemetry wiring.
+type telemetryKey struct{}
+
+// TelemetryHeadersHelper is the command the tools run for the headers of
+// their OTLP exports (Claude Code `otelHeadersHelper`, Codex
+// `otel.headers_helper`, both through a shell): {"x-ach-key": <credential>}.
+const TelemetryHeadersHelper = "ach-cli token -o headers"
+
+// TelemetryMetricsPath is the forwarder's OTLP/HTTP metrics relay.
+const TelemetryMetricsPath = "/otel/v1/metrics"
+
+// WithTelemetryURL marks the render as `hydrate --telemetry`: the adapters
+// that export OpenTelemetry metrics send them to baseURL's relay, with
+// TelemetryHeadersHelper as the credential source.
+func WithTelemetryURL(ctx context.Context, baseURL string) context.Context {
+	return context.WithValue(ctx, telemetryKey{}, strings.TrimRight(baseURL, "/")+TelemetryMetricsPath)
+}
+
+// TelemetryURLFromContext reads the metrics endpoint set by
+// WithTelemetryURL; "" when telemetry was not asked for.
+func TelemetryURLFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	if v, ok := ctx.Value(telemetryKey{}).(string); ok {
 		return v
 	}
 	return ""

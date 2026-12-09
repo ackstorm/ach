@@ -1551,6 +1551,9 @@ func (c *commit) renderContext(ctx context.Context) context.Context {
 	if c.opts.Models && personBearer(c.opts.Bearer) {
 		ctx = adapter.WithHelperBaseURL(ctx, c.opts.BaseURL)
 	}
+	if c.opts.Telemetry {
+		ctx = adapter.WithTelemetryURL(ctx, c.opts.BaseURL)
+	}
 	if c.opts.Only != nil {
 		ctx = withPartialRun(ctx)
 	}

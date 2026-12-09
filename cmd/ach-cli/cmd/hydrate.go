@@ -130,6 +130,11 @@ Scope:
                       model provider, Codex with --global only; needs
                       ach-cli on PATH). Off by default: the tool keeps its
                       own model login.
+  --telemetry         Also send Claude Code and Codex usage metrics (lines
+                      of code, commits, pull requests, tool decisions) to
+                      ACH, which adds who you are. --global only; needs
+                      ach-cli on PATH and an administrator who turned the
+                      metrics relay on.
 
 Behavior:
   --sync              Remove files no longer in the environment.
@@ -230,6 +235,7 @@ type hydrateFlags struct {
 	global      bool
 	conflict    string
 	models      bool
+	telemetry   bool
 }
 
 func (f *hydrateFlags) register(cmd *cobra.Command) {
@@ -256,6 +262,8 @@ func (f *hydrateFlags) register(cmd *cobra.Command) {
 		"Cross-plugin collision policy: namespace|skip|overwrite|refuse")
 	cmd.Flags().BoolVar(&f.models, "models", false,
 		"Route the tool's model traffic through ACH (apiKeyHelper / model provider wiring)")
+	cmd.Flags().BoolVar(&f.telemetry, "telemetry", false,
+		"Send Claude Code and Codex usage metrics to ACH (needs --global)")
 }
 
 // inputs is the hydrateInputs these flags fill for environment env.
@@ -279,6 +287,7 @@ func (f *hydrateFlags) inputs(env string) (hydrateInputs, error) {
 		global:      f.global,
 		conflict:    policy,
 		models:      f.models,
+		telemetry:   f.telemetry,
 	}, nil
 }
 
@@ -307,6 +316,7 @@ type hydrateInputs struct {
 	conflict      conflict.Policy
 	only          *hydrate.Item // --only
 	models        bool          // --models
+	telemetry     bool          // --telemetry
 
 	// D-04 hidden raw flag.
 	raw bool
@@ -491,6 +501,13 @@ func hydrateEnv(cmd *cobra.Command, in hydrateInputs, baseURL, bearer, effective
 	// A classify error leaves the prefix zero — nothing acts on it.
 	bearerPrefix, _ := classifyBearer(bearer)
 
+	if in.telemetry && !in.global {
+		return nil, &exit.CodedError{
+			Code: exit.General,
+			Msg: "--telemetry needs --global: Claude Code and Codex read telemetry settings only from your user config, " +
+				"never from a project's",
+		}
+	}
 	if in.models && !in.global && slices.Contains(platformIDs, codexTarget) {
 		return nil, &exit.CodedError{
 			Code: exit.General,
@@ -562,6 +579,7 @@ func hydrateEnv(cmd *cobra.Command, in hydrateInputs, baseURL, bearer, effective
 			Only:              in.only,
 			EnvVersion:        ver,
 			Models:            in.models,
+			Telemetry:         in.telemetry,
 			DryRun:            in.dryRun,
 			AllowSymlinks:     in.allowSymlinks,
 			Output:            in.output,

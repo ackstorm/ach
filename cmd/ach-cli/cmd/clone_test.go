@@ -119,3 +119,30 @@ func TestHydrate_CodexModelsNeedsGlobal(t *testing.T) {
 		t.Fatalf("--global: %v", err)
 	}
 }
+
+// Claude Code and Codex read telemetry settings only from user config, so
+// --telemetry is refused in a project and reaches the engine with --global.
+func TestHydrate_TelemetryNeedsGlobal(t *testing.T) {
+	cwd := setupClone(t, false)
+	_, _, _, err := executeCommand(t, newHydrateCmd(), "aws-rw", "--target", "claude", "--telemetry")
+	if err == nil || !strings.Contains(err.Error(), "--telemetry needs --global") {
+		t.Fatalf("err = %v, want the --global refusal", err)
+	}
+	if envs, _ := hydratedEnvs(cwd); len(envs) != 0 {
+		t.Fatalf("hydrated %+v", envs)
+	}
+	var telemetry bool
+	stub := hydrateRunFn
+	hydrateRunFn = func(ctx context.Context, opts hydrate.Opts) (hydrate.Result, error) {
+		telemetry = opts.Telemetry
+		return stub(ctx, opts)
+	}
+	t.Setenv("HOME", t.TempDir())
+	_, _, _, err = executeCommand(t, newHydrateCmd(), "aws-rw", "--target", "claude", "--telemetry", "--global")
+	if err != nil {
+		t.Fatalf("--global: %v", err)
+	}
+	if !telemetry {
+		t.Fatal("--telemetry did not reach the hydrate engine")
+	}
+}

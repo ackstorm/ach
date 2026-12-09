@@ -160,7 +160,7 @@ func bodyModelMatches(r *http.Request, body []byte, pathModel string, prefixes [
 	if len(strings.TrimSpace(string(body))) == 0 {
 		return true
 	}
-	if mt := mediaType(r.Header.Get("Content-Type")); mt != "" && mt != "application/json" {
+	if mt := mediaType(r.Header.Get("Content-Type")); mt != "" && mt != mediaJSON {
 		return false
 	}
 	var b map[string]json.RawMessage

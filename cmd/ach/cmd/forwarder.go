@@ -113,6 +113,9 @@ type forwarderConfig struct {
 	// TestTagsHeader: ACH_TEST_TAGS_HEADER — also send the budget tags as
 	// X-Achtest-Tags. Test clusters only.
 	TestTagsHeader bool
+	// OTelMetricsURL: ACH_OTEL_METRICS_URL — where /otel/v1/metrics relays
+	// OTLP metrics exports. Empty = route not mounted.
+	OTelMetricsURL string
 	// TrustedIdP: ACH_TRUSTED_IDP_{ISSUER,AUDIENCES,CLAIM} — one external
 	// issuer whose access token resolves to the user's oauth pk_. nil = off.
 	TrustedIdP       *keystore.IdPConfig
@@ -149,6 +152,12 @@ func validateForwarderConfig() (*forwarderConfig, error) {
 		return nil, fmt.Errorf("ACH_GEMINI_STRIP_MODEL_PREFIXES: %w", err)
 	}
 	cfg.TestTagsHeader = config.EnvBool("ACH_TEST_TAGS_HEADER", false)
+	if u := strings.TrimSpace(os.Getenv("ACH_OTEL_METRICS_URL")); u != "" {
+		if !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
+			return nil, errors.New("ACH_OTEL_METRICS_URL must be http(s)://")
+		}
+		cfg.OTelMetricsURL = u
+	}
 	if iss := strings.TrimSpace(os.Getenv("ACH_TRUSTED_IDP_ISSUER")); iss != "" {
 		var auds []string
 		raw := cmp.Or(os.Getenv("ACH_TRUSTED_IDP_AUDIENCES"), "[]")
@@ -455,6 +464,7 @@ func buildForwarderDeps(ctx context.Context, cfg *forwarderConfig, logger *slog.
 		},
 		GeminiStripModelPrefixes: cfg.GeminiStripModelPrefixes,
 		TestTagsHeader:           cfg.TestTagsHeader,
+		OTelMetricsURL:           cfg.OTelMetricsURL,
 		ChatGPT: &chatgptlogin.Store{Pool: pool, DEK: cfg.KeyEncryptionKey, Logger: logger,
 			Client: chatgpt.Client{HTTP: &http.Client{Timeout: 15 * time.Second}}},
 	}

@@ -4,6 +4,12 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Added
+
+- Claude Code and Codex usage metrics (lines of code, commits, pull requests, edits accepted or rejected, tool calls) can reach your metrics backend with each person's identity on them. Set the Helm value `forwarder.otel.metricsURL` to an OTLP/HTTP metrics endpoint, such as Prometheus with its OTLP receiver and `otlp-deltatocumulative`; the forwarder then serves `/otel/v1/metrics`, writes `user.email`, `user.groups` and, for an environment key, `ach.environment` over what the tool sent, and passes the export on. It stores nothing.
+- `ach-cli environment hydrate --global --telemetry` turns those metrics on in Claude Code and Codex, sent to ACH with the person's credential. Refused without `--global`: both tools read telemetry settings only from the user's config.
+- `ach-cli token -o headers` prints `{"x-ach-key": "<token>"}`, the header map an OpenTelemetry headers helper returns.
+
 ## [1.3.22] - 2026-12-09
 
 ### Changed

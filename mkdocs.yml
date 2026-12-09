@@ -19,6 +19,7 @@ nav:
           - platform/configure-sso.md
           - platform/connect-litellm.md
           - platform/collect-audit-events.md
+          - platform/collect-tool-metrics.md
           - platform/choose-a-topology.md
           - platform/upgrade.md
           - platform/enable-enterprise.md

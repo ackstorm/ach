@@ -95,6 +95,10 @@ spec:
             - name: ACH_TEST_TAGS_HEADER
               value: "true"
             {{- end }}
+            {{- with (.Values.forwarder.otel).metricsURL }}
+            - name: ACH_OTEL_METRICS_URL
+              value: {{ . | quote }}
+            {{- end }}
             {{- with .Values.forwarder.trustedIdP }}
             {{- if .issuer }}
             - name: ACH_TRUSTED_IDP_ISSUER

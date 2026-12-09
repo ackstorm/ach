@@ -34,7 +34,7 @@ func ServiceUpstreams(namespace string) Upstreams {
 
 // ServiceRoutes returns the production route table over the given
 // upstreams. The forwarder
-// owns four route families (/v1, /gemini, /mcp, /a2a) plus /.well-known
+// owns five route families (/v1, /gemini, /mcp, /a2a, /otel) plus /.well-known
 // (JWKS + the RFC 9728 protected-resource document, both anonymous; except
 // /.well-known/opencode, platform-api's OpenCode install manifest) and
 // the single owned /v2/model/info (ach-agent pricing); platform-api owns
@@ -52,6 +52,7 @@ func ServiceRoutes(u Upstreams) []Route {
 		{Prefix: "/gemini/", Upstream: forwarder},
 		{Prefix: "/mcp/", Upstream: forwarder},
 		{Prefix: "/a2a/", Upstream: forwarder},
+		{Prefix: "/otel/", Upstream: forwarder},
 		// OpenCode's well-known manifest is platform-api's (it knows the
 		// provider name); every other /.well-known document is the forwarder's.
 		{Prefix: "/.well-known/opencode", Upstream: u.PlatformAPI},

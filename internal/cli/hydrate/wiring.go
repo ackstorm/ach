@@ -528,9 +528,11 @@ func hasDirectRuntime(m *manifest.Manifest) bool {
 }
 
 // wantsHelper reports whether the render carries the model-endpoint helper
-// wiring, which a target writes whatever else the Environment holds.
+// or the telemetry wiring, which a target writes whatever else the
+// Environment holds.
 func wantsHelper(ctx context.Context, m *manifest.Manifest) bool {
-	return m != nil && m.Runtime != nil && adapter.HelperBaseURLFromContext(ctx) != ""
+	return m != nil && m.Runtime != nil &&
+		(adapter.HelperBaseURLFromContext(ctx) != "" || adapter.TelemetryURLFromContext(ctx) != "")
 }
 
 // runtimeKindForKey maps a contributed settings key to the hydrate-summary

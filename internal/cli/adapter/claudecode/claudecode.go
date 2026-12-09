@@ -15,7 +15,8 @@
 //     Claude Code actually reads for MCP servers. Both plugin projection and
 //     the governed runtime MCP (RenderRuntime) deep-merge there;
 //     .claude/settings.json is NOT an MCP load path; it is written ONLY for
-//     the model-endpoint credential helper on a person hydrate.
+//     the model-endpoint credential helper on a person hydrate and for the
+//     OTLP metrics export (--telemetry).
 //
 // ADAPT-06 scope rule: this adapter emits .claude/-prefixed paths plus the
 // project-root .mcp.json (MCP).
@@ -28,6 +29,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"sort"
 
@@ -49,9 +51,11 @@ const (
 	mcpJSONPath = ".mcp.json"
 
 	// settingsJSONPath carries the model-endpoint wiring on a person
-	// hydrate (OAuth / pk_): `apiKeyHelper` + `env.ANTHROPIC_BASE_URL`, so
-	// `claude` sends model traffic through the Hub with a credential from
-	// `ach-cli token`. Never written for an ek_ (agents / CI).
+	// hydrate (OAuth / pk_) with --models: `apiKeyHelper` +
+	// `env.ANTHROPIC_BASE_URL`, so `claude` sends model traffic through the
+	// Hub with a credential from `ach-cli token`; never for an ek_ (agents /
+	// CI). With --telemetry it also carries the OTLP metrics export
+	// (`otelHeadersHelper` + the OTEL_* env keys).
 	settingsJSONPath = ".claude/settings.json"
 
 	// canonicalID is the registry key; the aliases are "claude" and "cc".
@@ -188,22 +192,52 @@ func (a *Adapter) RenderRuntime(ctx context.Context, m *manifest.Manifest, _ *st
 			Keys:    keys,
 		},
 	}
+	settings, env := map[string]any{}, map[string]string{}
+	var settingsKeys []string
 	if hub := adapter.HelperBaseURLFromContext(ctx); hub != "" {
-		settings, err := json.MarshalIndent(map[string]any{
-			"apiKeyHelper": adapter.HelperCommand,
-			"env":          map[string]string{"ANTHROPIC_BASE_URL": hub},
-		}, "", "  ")
+		settings["apiKeyHelper"] = adapter.HelperCommand
+		env["ANTHROPIC_BASE_URL"] = hub
+		settingsKeys = append(settingsKeys, "apiKeyHelper")
+	}
+	if endpoint := adapter.TelemetryURLFromContext(ctx); endpoint != "" {
+		settings["otelHeadersHelper"] = adapter.TelemetryHeadersHelper
+		maps.Copy(env, telemetryEnv(endpoint))
+		settingsKeys = append(settingsKeys, "otelHeadersHelper")
+	}
+	if len(settings) > 0 {
+		settings["env"] = env
+		for k := range env {
+			settingsKeys = append(settingsKeys, "env."+k)
+		}
+		sort.Strings(settingsKeys)
+		b, err := json.MarshalIndent(settings, "", "  ")
 		if err != nil {
 			return nil, fmt.Errorf("claudecode: encode settings.json: %w", err)
 		}
 		writes = append(writes, adapter.FileWrite{
 			Path:    settingsJSONPath,
-			Content: append(settings, '\n'),
+			Content: append(b, '\n'),
 			Merge:   adapter.MergeDeep,
-			Keys:    []string{"apiKeyHelper", "env.ANTHROPIC_BASE_URL"},
+			Keys:    settingsKeys,
 		})
 	}
 	return writes, nil
+}
+
+// telemetryEnv turns on Claude Code's OTLP metrics export to endpoint
+// (code.claude.com/docs/en/monitoring-usage). Claude Code reads these only
+// from user or managed settings, never from a project's settings. The
+// export interval and delta temporality stay Claude Code's defaults; the
+// session id is left out of the metric labels, one series per session
+// otherwise.
+func telemetryEnv(endpoint string) map[string]string {
+	return map[string]string{
+		"CLAUDE_CODE_ENABLE_TELEMETRY":        "1",
+		"OTEL_METRICS_EXPORTER":               "otlp",
+		"OTEL_EXPORTER_OTLP_METRICS_PROTOCOL": "http/protobuf",
+		"OTEL_EXPORTER_OTLP_METRICS_ENDPOINT": endpoint,
+		"OTEL_METRICS_INCLUDE_SESSION_ID":     "false",
+	}
 }
 
 // mcpDeepKeys is the claude-code adapter's only non-nil route.Rule.Transform

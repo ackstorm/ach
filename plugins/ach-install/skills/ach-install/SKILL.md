@@ -25,7 +25,7 @@ mode with `args`. The chart (`oci://ghcr.io/ackstorm/charts/ach`) renders:
                           │
                    ach-gateway  (optional, logic-free reverse proxy)
        ┌──────────────────┼──────────────────────────┐
-  /platform, /       /content                /v1 /gemini /mcp /a2a
+  /platform, /       /content                /v1 /gemini /mcp /a2a /otel
   /.well-known/opencode  │                   /.well-known /v2/model/info
        ▼                 ▼                          ▼
   ach-platform-api   content-service           ach-forwarder ──▶ LiteLLM

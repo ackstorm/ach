@@ -15,7 +15,7 @@
 | `ach-operator` | `ach-operator-metrics:8080` (metrics only) | Reconciles CRDs, writes Postgres and LiteLLM, mints JWT keys, owns the artifact cache | 1 (Recreate) |
 | content-service (sidecar in `ach-operator` by default) | `ach-content-service:8082` | Streams cached archives to hydrate | 1 as sidecar; N standalone |
 | `ach-platform-api` | `ach-platform-api:80` | REST API, OAuth server, console, OpenCode endpoints | N |
-| `ach-forwarder` | `ach-forwarder:80` (+ `8081` health) | `/v1`, `/gemini`, `/mcp`, `/a2a`, `/.well-known`, `/v2/model/info` | N |
+| `ach-forwarder` | `ach-forwarder:80` (+ `8081` health) | `/v1`, `/gemini`, `/mcp`, `/a2a`, `/otel`, `/.well-known`, `/v2/model/info` | N |
 | `ach-gateway` (optional) | `ach-gateway:80` | Path router in front of the three above | N |
 | `ach-migrate-<revision>` Job | — | Schema migrations, Helm pre-install/pre-upgrade hook | — |
 | `ach-classifier` (Enterprise, optional) | — | Conversation classifier | 1 |
@@ -34,7 +34,7 @@ The gateway is a logic-free reverse proxy with a fixed route table:
 |------|----------|
 | `/platform/` | platform-api |
 | `/content/` | content-service |
-| `/v1/`, `/gemini/`, `/mcp/`, `/a2a/` | forwarder |
+| `/v1/`, `/gemini/`, `/mcp/`, `/a2a/`, `/otel/` | forwarder |
 | `/.well-known/opencode` | platform-api |
 | `/.well-known/` (everything else) | forwarder |
 | `/v2/model/info` (exact) | forwarder |

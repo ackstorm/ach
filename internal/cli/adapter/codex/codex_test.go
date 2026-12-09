@@ -847,3 +847,34 @@ func TestRenderRuntime_HelperWiring(t *testing.T) {
 		}
 	}
 }
+
+// --telemetry writes [otel] metrics_exporter + headers_helper, tracked.
+func TestRenderRuntime_TelemetryWiring(t *testing.T) {
+	ctx := adapter.WithTelemetryURL(adapter.WithCredential(context.Background(), ""), "https://ach.example.com")
+	writes, err := (&Adapter{}).RenderRuntime(ctx, buildManifest(), nil)
+	if err != nil || len(writes) != 1 {
+		t.Fatalf("writes=%d err=%v", len(writes), err)
+	}
+	var got struct {
+		Otel struct {
+			MetricsExporter map[string]struct {
+				Endpoint string `toml:"endpoint"`
+				Protocol string `toml:"protocol"`
+			} `toml:"metrics_exporter"`
+			HeadersHelper string `toml:"headers_helper"`
+		} `toml:"otel"`
+	}
+	if _, err := toml.Decode(string(writes[0].Content), &got); err != nil {
+		t.Fatalf("decode: %v\n%s", err, writes[0].Content)
+	}
+	e := got.Otel.MetricsExporter["otlp-http"]
+	if e.Endpoint != "https://ach.example.com/otel/v1/metrics" || e.Protocol != "binary" ||
+		got.Otel.HeadersHelper != "ach-cli token -o headers" {
+		t.Fatalf("otel: %+v\n%s", got.Otel, writes[0].Content)
+	}
+	for _, k := range []string{"otel.headers_helper", "otel.metrics_exporter"} {
+		if !slices.Contains(writes[0].Keys, k) {
+			t.Fatalf("keys %v missing %q", writes[0].Keys, k)
+		}
+	}
+}

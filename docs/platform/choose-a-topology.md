@@ -74,7 +74,7 @@ host:
 |---|---|
 | `/platform/` | `ach-platform-api:80` |
 | `/content/` | `ach-content-service:8082` |
-| `/v1/`, `/gemini/`, `/mcp/`, `/a2a/` | `ach-forwarder:80` |
+| `/v1/`, `/gemini/`, `/mcp/`, `/a2a/`, `/otel/` | `ach-forwarder:80` |
 | `/.well-known/opencode` | `ach-platform-api:80` |
 | `/.well-known/` (everything else) | `ach-forwarder:80` |
 | `/v2/model/info` (exact) | `ach-forwarder:80` |
