@@ -24,6 +24,11 @@ With it on:
 
 - The console shows the Enterprise pages: Traces, the analytics pages, and the
   extra evidence on the Overview. Each person sees their own data.
+- Platform admins (`platformApi.admins`) also get the Organization pages:
+  Overview, Adoption, Members, Teams, Environment keys, Usage and Work
+  patterns. They show everyone's activity by member and department (the
+  LiteLLM teams people join through SSO), never what anyone asked or wrote.
+  Usage reads `thanosUrl`, the others `clickhouseUrl`.
 - The chart renders the `platformApi.observability` and `classifier` values
   below.
 

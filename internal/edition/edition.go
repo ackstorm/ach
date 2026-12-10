@@ -12,6 +12,7 @@ import (
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/spf13/cobra"
 
 	"github.com/ackstorm/ach/internal/litellm"
@@ -30,6 +31,10 @@ type PlatformAPIEnv struct {
 	ClickHouse *evidence.ClickHouse // nil when ACH_OBSERVABILITY_CLICKHOUSE_URL is unset
 	Projects   []string
 	LiteLLM    *litellm.RESTClient // admin client
+	Pool       *pgxpool.Pool       // ACH Postgres: the organization views read members from it
+	// DefaultTeams are the teams every user joins at login (ACH_TEAMS_DEFAULT):
+	// they say nothing about a department, so the organization views skip them.
+	DefaultTeams []string
 }
 
 // PlatformAPIHook reads its own configuration and returns the routes to mount

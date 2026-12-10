@@ -1,5 +1,5 @@
 // ConsoleNavigation.tsx — the sidebar: Overview (standalone), then Access →
-// Runtime → Observability → Apps (standalone, only with tiles) → Help. Analytics is collapsed by default (chevron);
+// Runtime → Observability → Organization (admins only) → Apps (standalone, only with tiles) → Help. Analytics is collapsed by default (chevron);
 // visiting one of its pages opens it. In the icon-only sidebar (`collapsed`)
 // every link is named by aria-label/title and the Analytics children show
 // directly as icons (no toggle, no Coming-soon or Enterprise-only rows). Without
@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import { House, ChartNoAxesCombined, Box, Network, Workflow, KeyRound, BookOpen, Terminal, Layers, ChevronDown, FlaskConical, LayoutGrid } from 'lucide-react';
-import { eeNav } from '@ee/routes';
+import { eeAdminNav, eeNav } from '@ee/routes';
 import { useEnterprise } from '@/lib/edition';
 import { useSessionStore } from '@/stores/session';
 
@@ -19,6 +19,7 @@ export function ConsoleNavigation({ onNavigate, collapsed = false }: { onNavigat
   const location = useLocation();
   const enterprise = useEnterprise();
   const hasApps = useSessionStore((s) => (s.me?.apps?.length ?? 0) > 0);
+  const isAdmin = useSessionStore((s) => s.me?.is_admin ?? false);
   const [open, setOpen] = useState(() => {
     try { return window.sessionStorage.getItem('console.analytics.open') === 'true'; } catch { return false; }
   });
@@ -26,7 +27,7 @@ export function ConsoleNavigation({ onNavigate, collapsed = false }: { onNavigat
     try { window.sessionStorage.setItem('console.analytics.open', String(open)); } catch { /* storage blocked */ }
   }, [open]);
   useEffect(() => { if (location.pathname.startsWith('/analytics/') && location.pathname !== TRACES_ITEM?.to) setOpen(true); }, [location.pathname]);
-  const link = (to: string, label: string, Icon: typeof House, className?: string) => <NavLink key={to} to={to} end={to === '/' || to === '/howto'} className={className} onClick={onNavigate} aria-label={collapsed ? label : undefined} title={collapsed ? label : undefined}><Icon aria-hidden="true" /><span>{label}</span></NavLink>;
+  const link = (to: string, label: string, Icon: typeof House, className?: string) => <NavLink key={to} to={to} end={to === '/' || to === '/howto' || to === '/organization'} className={className} onClick={onNavigate} aria-label={collapsed ? label : undefined} title={collapsed ? label : undefined}><Icon aria-hidden="true" /><span>{label}</span></NavLink>;
   const disabled = (item: { to: string; label: string }, className: string) => <span key={item.to} className={className} aria-disabled="true">{item.label} · Enterprise only</span>;
   return <>
     <nav className="nav" aria-label="Overview">{link('/', 'Overview', House)}</nav>
@@ -43,6 +44,10 @@ export function ConsoleNavigation({ onNavigate, collapsed = false }: { onNavigat
       {!collapsed && <span className="nav-disabled nav-soon" aria-disabled="true"><FlaskConical aria-hidden="true" />Evals · Coming soon</span>}
       {TRACES_ITEM && (enterprise ? link(TRACES_ITEM.to, TRACES_ITEM.label, TRACES_ITEM.Icon) : !collapsed && disabled(TRACES_ITEM, 'nav-disabled'))}
     </nav>
+    {isAdmin && <>
+      <div className="nav-label">Organization</div>
+      <nav className="nav" aria-label="Organization">{eeAdminNav.map((item) => enterprise ? link(item.to, item.label, item.Icon) : !collapsed && disabled(item, 'nav-disabled'))}</nav>
+    </>}
     {hasApps && <nav className="nav nav-standalone" aria-label="Apps">{link('/apps', 'Apps', LayoutGrid)}</nav>}
     <div className="nav-label">Help</div>
     <nav className="nav" aria-label="Help">{link('/howto', 'How-to', BookOpen)}{link('/howto/ach-cli', 'ach-cli', Terminal)}</nav>

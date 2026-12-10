@@ -21,6 +21,7 @@ import (
 
 	"github.com/ackstorm/ach/ee/classifier"
 	eeevidence "github.com/ackstorm/ach/ee/observability/evidence"
+	"github.com/ackstorm/ach/internal/db"
 	"github.com/ackstorm/ach/internal/edition"
 	"github.com/ackstorm/ach/internal/observability/evidence"
 	"github.com/ackstorm/ach/internal/platformapi/middleware"
@@ -75,7 +76,7 @@ type deps struct{ Reader Reader }
 func Hook(env edition.PlatformAPIEnv) (func(chi.Router), error) {
 	if !env.Enterprise {
 		return func(r chi.Router) {
-			for _, p := range paths {
+			for _, p := range append(paths, organizationPaths...) {
 				r.Get(p, edition.EnterpriseOnly)
 			}
 		}, nil
@@ -89,15 +90,33 @@ func Hook(env edition.PlatformAPIEnv) (func(chi.Router), error) {
 		return nil, err
 	}
 	var rd Reader
+	var org orgDeps
 	if env.ClickHouse != nil {
-		rd = eeevidence.NewReader(evidence.NewReader(env.ClickHouse, env.Projects)).
+		ee := eeevidence.NewReader(evidence.NewReader(env.ClickHouse, env.Projects)).
 			WithPrices(eeevidence.LiteLLMPrices{Catalog: env.LiteLLM}).WithTaxonomy(tax)
+		rd = ee
+		if env.Pool != nil {
+			org.Activity = ee.OrgActivity
+		}
+		org.Patterns, org.Context, org.Workloads = ee.OrgPatterns, ee.Context, ee.Workloads
+		org.Latency, org.Classification = ee.Latency, ee.Classification
 	}
+	if env.Pool != nil {
+		org.Members = func(ctx context.Context) ([]db.Member, error) { return db.ListMembers(ctx, env.Pool) }
+		org.KeyRefs = func(ctx context.Context) ([]db.EnvironmentKeyRef, error) {
+			return db.ListEnvironmentKeyRefs(ctx, env.Pool)
+		}
+	}
+	if env.LiteLLM != nil {
+		org.Teams = env.LiteLLM.ListAllTeams
+	}
+	org.DefaultTeams = env.DefaultTeams
 	var m *eeevidence.Thanos
 	if thanos != "" {
 		m = eeevidence.NewThanos(thanos, nil)
 	}
-	return func(r chi.Router) { mount(r, rd, m) }, nil
+	org.Usage = m.OrgUsage
+	return func(r chi.Router) { mount(r, rd, m, org) }, nil
 }
 
 func init() { edition.RegisterPlatformAPI(Hook) }
@@ -116,7 +135,7 @@ func thanosURL() (string, error) {
 }
 
 // mount registers the routes on r, which must already sit behind Authn.
-func mount(r chi.Router, rd Reader, m Metrics) {
+func mount(r chi.Router, rd Reader, m Metrics, org orgDeps) {
 	d := deps{Reader: rd}
 	r.Get(pathTraces, d.list)
 	r.Get(pathTrace, d.detail)
@@ -141,6 +160,7 @@ func mount(r chi.Router, rd Reader, m Metrics) {
 	r.Get(pathPerformance, obsapi.Report(m.Performance, true))
 	r.Get(pathClassification, classification)
 	r.Get(pathCoding, obsapi.Report(m.Coding, true))
+	org.mount(r)
 }
 
 func (d deps) list(w http.ResponseWriter, r *http.Request) {

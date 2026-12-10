@@ -566,7 +566,7 @@ func buildPlatformAPIDeps(ctx context.Context, cfg *platformAPIConfig, logger *s
 		}
 		tuiPlugins = append(tuiPlugins, p)
 	}
-	extra, err := observabilityRoutes(cfg, liteLLM)
+	extra, err := observabilityRoutes(cfg, liteLLM, pool)
 	if err != nil {
 		return out, err
 	}
@@ -711,8 +711,8 @@ func runPlatformAPI(_ *cobra.Command, _ []string) error {
 // client (nil when not configured); each returns the routes the edition adds.
 // The list prices Enterprise reports use come from the admin LiteLLM client:
 // they only describe models, the caller's usage is scoped by ClickHouse.
-func observabilityRoutes(cfg *platformAPIConfig, liteLLM *litellm.RESTClient) ([]func(chi.Router), error) {
-	env := edition.PlatformAPIEnv{Enterprise: cfg.Enterprise, Projects: cfg.ObservabilityProjects, LiteLLM: liteLLM}
+func observabilityRoutes(cfg *platformAPIConfig, liteLLM *litellm.RESTClient, pool *pgxpool.Pool) ([]func(chi.Router), error) {
+	env := edition.PlatformAPIEnv{Enterprise: cfg.Enterprise, Projects: cfg.ObservabilityProjects, LiteLLM: liteLLM, Pool: pool, DefaultTeams: cfg.Teams.Default}
 	if cfg.Observability != nil {
 		env.ClickHouse = evidence.NewClickHouse(*cfg.Observability, nil)
 	}

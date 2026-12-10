@@ -101,6 +101,19 @@ describe('AppShell — sidebar nav', () => {
     expect(screen.getByRole('link', { name: 'Traces' })).toHaveAttribute('href', '/analytics/traces');
   });
 
+  it('Organization sits after Observability, for admins only', () => {
+    renderShell({ ...ME, is_admin: true });
+    expect(screen.getAllByRole('navigation').map((nav) => nav.getAttribute('aria-label'))).toEqual(['Overview', 'Access', 'Runtime', 'Observability', 'Organization', 'Help']);
+    expect(screen.getByRole('link', { name: 'Adoption' })).toHaveAttribute('href', '/organization/adoption');
+    expect(screen.getByRole('link', { name: 'Members' })).toHaveAttribute('href', '/organization/members');
+    expect(screen.getByRole('link', { name: 'Environment keys' })).toHaveAttribute('href', '/organization/environment-keys');
+    expect(screen.getByRole('link', { name: 'Usage' })).toHaveAttribute('href', '/organization/usage');
+    expect(screen.getByRole('link', { name: 'Work patterns' })).toHaveAttribute('href', '/organization/patterns');
+    cleanup();
+    renderShell();
+    expect(screen.queryByRole('navigation', { name: 'Organization' })).toBeNull();
+  });
+
   it('Apps sits standalone between Observability and Help, only when there are tiles', () => {
     renderShell({ ...ME, apps: [{ name: 'Coder', url: 'https://coder.acme.ai' }] });
     expect(screen.getAllByRole('navigation').map((nav) => nav.getAttribute('aria-label'))).toEqual(['Overview', 'Access', 'Runtime', 'Observability', 'Apps', 'Help']);

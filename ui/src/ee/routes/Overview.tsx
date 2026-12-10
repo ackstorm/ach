@@ -20,7 +20,7 @@ import { SkelKpis, SkelPanel } from '@/components/analytics/ReportParts';
 import { RangePicker } from '@/components/analytics/RangePicker';
 import { UsageByModel } from '@/components/analytics/UsageByModel';
 
-function Spark({ values, color = '' }: { values: number[]; color?: string }) {
+export function Spark({ values, color = '' }: { values: number[]; color?: string }) {
   const maximum = Math.max(1, ...values);
   return <span className={`spark ${color}`} aria-hidden="true">{values.slice(-14).map((value, i) => <i key={i} style={{ height: `${Math.max(2, value / maximum * 100)}%` }} />)}</span>;
 }

@@ -112,7 +112,7 @@ func get(t *testing.T, d Deps, path string, ctx context.Context) *httptest.Respo
 	if f, ok := d.Reader.(Metrics); ok {
 		m = f
 	}
-	mount(r, d.Reader, m)
+	mount(r, d.Reader, m, orgDeps{})
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil).WithContext(ctx))
 	return rec
@@ -339,7 +339,7 @@ func TestThroughRealAuthn(t *testing.T) {
 		r.Use(middleware.Authn(res, nil, nil, middleware.AuthnOptions{
 			Headers: []middleware.CredentialHeader{{Name: "x-ach-key", Mode: middleware.ModeResolve}},
 		}))
-		mount(r, f, f)
+		mount(r, f, f, orgDeps{})
 	})
 	call := func(hdr map[string]string) int {
 		req := httptest.NewRequest(http.MethodGet, listPath+"?email=bob@x", nil)
@@ -408,8 +408,8 @@ func TestHookDisabledAnswersEnterpriseOnlyOnEveryRoute(t *testing.T) {
 		}
 		return nil
 	})
-	if n != len(paths) {
-		t.Fatalf("walked %d routes, want %d", n, len(paths))
+	if n != len(paths)+len(organizationPaths) {
+		t.Fatalf("walked %d routes, want %d", n, len(paths)+len(organizationPaths))
 	}
 }
 

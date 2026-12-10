@@ -11,10 +11,13 @@ export function ratioStatus(ratio: number | null | undefined): TargetStatus {
   return ratio > 10 ? 'over' : 'ok';
 }
 
-/** Cache-read share (0..1): acceptable at or above 95%, red below. */
+/** The cache-read share target. */
+export const CACHE_TARGET = 0.95;
+
+/** Cache-read share (0..1): acceptable at or above CACHE_TARGET, red below. */
 export function cacheStatus(share: number | null | undefined): TargetStatus {
   if (share == null || !Number.isFinite(share)) return null;
-  return share < 0.95 ? 'over' : 'ok';
+  return share < CACHE_TARGET ? 'over' : 'ok';
 }
 
 /** Mean generation input (tokens): acceptable at or below 150K, red above. */

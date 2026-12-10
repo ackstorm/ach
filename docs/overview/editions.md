@@ -12,6 +12,7 @@ always in the image; it runs only when you enable it.
 | `ach classifier` (conversation classification) | no | yes |
 | Classification results, Traces and sessions | no | yes |
 | Coding tools, Cost, Performance, Reliability, Runtime, Skills & context, Workloads analytics | no | yes |
+| Organization pages for admins: Overview, Adoption, Members, Teams, Environment keys, Usage, Work patterns | no | yes |
 
 ## Enabling Enterprise
 
@@ -29,7 +30,7 @@ evaluation included. Running the image with Enterprise disabled needs none.
 ## With Enterprise disabled
 
 - Every `/platform/observability/*` route (traces, sessions, context, workloads, cost, latency,
-  performance, classification) answers 403 `enterprise_only`.
+  performance, classification, organization) answers 403 `enterprise_only`.
 - `ach classifier` exits with a message that it is an Enterprise feature.
 - platform-api refuses to start when `ACH_OBSERVABILITY_CLICKHOUSE_URL`,
   `ACH_OBSERVABILITY_THANOS_URL` or `ACH_CLASSIFIER_TAXONOMY_FILE` is set.

@@ -2,6 +2,7 @@
 // observability evidence under /platform/observability/* (pk-scoped, whole
 // selected window). Shapes mirror ee/observability/evidence/*.go; a
 // measurement no row carries is null, never 0.
+import { createContext, useContext } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '@/lib/api';
 import type { EvidenceProvenance, WorkloadRuntime } from '@/lib/api-types';
@@ -111,13 +112,18 @@ export function useEvidenceWindow() {
   return { range, tooLong: rangeDays(range) > EVIDENCE_MAX_DAYS };
 }
 
+/** Where the reports come from: the caller's own by default; an organization
+ * page points them at everyone's (or a team's) with a provider. */
+export const EvidenceSource = createContext<{ base: string; params: Record<string, string> }>({ base: '/platform/observability', params: {} });
+
 export function useEvidenceReport<T>(report: ReportName) {
   const { range, tooLong } = useEvidenceWindow();
+  const source = useContext(EvidenceSource);
   return useQuery({
-    queryKey: ['observability', report, range.start, range.end],
+    queryKey: ['observability', source.base, source.params, report, range.start, range.end],
     enabled: !tooLong,
     queryFn: async ({ signal }) => {
-      const response = await getJson<T>(`/platform/observability/${report}?${new URLSearchParams(range)}`, { signal });
+      const response = await getJson<T>(`${source.base}/${report}?${new URLSearchParams({ ...range, ...source.params })}`, { signal });
       if (response.status !== 200 || !response.data) throw new Error(`${report}-unavailable`);
       return response.data;
     },

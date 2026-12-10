@@ -113,7 +113,7 @@ func (t *Thanos) Performance(ctx context.Context, s core.Scope, w core.Window) (
 		return PerformanceReport{}, err
 	}
 	metrics := make([]Metric, len(performanceQueries))
-	causes := FailureCauses{State: "not_instrumented", Reason: core.Ptr("not_configured"), Causes: []FailureCause{}}
+	causes := FailureCauses{State: stateNotInstrumented, Reason: core.Ptr("not_configured"), Causes: []FailureCause{}}
 	var wg sync.WaitGroup
 	if t != nil {
 		wg.Add(1)
@@ -123,7 +123,7 @@ func (t *Thanos) Performance(ctx context.Context, s core.Scope, w core.Window) (
 		}()
 	}
 	for i, q := range performanceQueries {
-		metrics[i] = Metric{Unit: q.unit, Window: window, Source: "thanos", EvaluatedAt: at.Format(time.RFC3339), State: "not_instrumented", Reason: core.Ptr("not_configured")}
+		metrics[i] = Metric{Unit: q.unit, Window: window, Source: "thanos", EvaluatedAt: at.Format(time.RFC3339), State: stateNotInstrumented, Reason: core.Ptr("not_configured")}
 		if t == nil {
 			continue
 		}
@@ -189,14 +189,25 @@ func (t *Thanos) failureCauses(ctx context.Context, query string, at time.Time) 
 	return out
 }
 
+// promSample is one instant (Value) or range (Values) series.
 type promSample struct {
 	Metric map[string]string `json:"metric"`
 	Value  [2]any            `json:"value"`
+	Values [][2]any          `json:"values"`
 }
 
 func (t *Thanos) query(ctx context.Context, query string, at time.Time) ([]promSample, bool, error) {
-	q := url.Values{"query": {query}, "time": {at.Format(time.RFC3339)}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, t.url+"/api/v1/query?"+q.Encode(), nil)
+	return t.get(ctx, "/api/v1/query", url.Values{"query": {query}, "time": {at.Format(time.RFC3339)}})
+}
+
+// queryRange evaluates query at every step from start to end, both included.
+func (t *Thanos) queryRange(ctx context.Context, query string, start, end time.Time, step time.Duration) ([]promSample, bool, error) {
+	return t.get(ctx, "/api/v1/query_range", url.Values{"query": {query}, "start": {start.Format(time.RFC3339)},
+		"end": {end.Format(time.RFC3339)}, "step": {strconv.Itoa(int(step.Seconds()))}})
+}
+
+func (t *Thanos) get(ctx context.Context, path string, q url.Values) ([]promSample, bool, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, t.url+path+"?"+q.Encode(), nil)
 	if err != nil {
 		return nil, false, err
 	}
