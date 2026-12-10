@@ -31,6 +31,11 @@ Activation: `make e2e-run` (builds `bin/ach` + `bin/ach-cli` with
 | `device_grant_test.go`                | RFC 8628 device grant end to end: AS endpoints, the verification page, the real `ach-cli login --no-browser`            |
 | `key_exchange_test.go`                | `TestKeyExchange` — real pod-bound ServiceAccount token + real TokenReview: guards (ek_, OAuth JWT, wrong audience, unbound token → 401), not_granted, KeyGrant Ready, stable key reused across exchanges, the JWT on forwarder (x-ach-key + Authorization), hydrate and content-service, `platform.ek.exchange` audit without credentials, admin/edit cannot write keygrants, grant removal → 401 within the cache window and the key revoked |
 
+`test/e2e/lite/` is a separate suite (tag `e2e_lite`, `make e2e-lite`): it runs
+against `examples/lite` in Docker Compose, not the kind cluster: a Dex login,
+an environment key, model calls through it, a resources-folder edit, and a
+restart.
+
 ## Focused dev loop
 
 ```bash

@@ -1,0 +1,249 @@
+//go:build e2e_lite
+
+// SPDX-License-Identifier: Apache-2.0
+
+// Package lite runs against examples/lite as shipped, which make e2e-lite
+// starts in Docker Compose with this tree's image: a Dex login, an
+// environment key, model calls through it, an edit of the resources folder,
+// and a restart.
+package lite
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"html"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+const (
+	base      = "http://localhost:8080"
+	container = "ach-lite-e2e-ach-1"
+	// The copy of examples/lite/resources make e2e-lite mounts at /resources.
+	envFile  = "../../../.gocache/e2e-lite/resources/environment.yaml"
+	redirect = "http://127.0.0.1:1/cb"
+)
+
+var client = &http.Client{Timeout: 30 * time.Second,
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+func TestLite(t *testing.T) {
+	waitFor(t, "ACH healthy", 3*time.Minute, healthy)
+	token := login(t)
+	waitFor(t, "Environment starter Available", 5*time.Minute, func() bool { return env(t, token).Status == "Available" })
+
+	var key struct {
+		Plaintext string `json:"plaintext"`
+	}
+	call(t, http.MethodPost, "/platform/keys", "Authorization", "Bearer "+token,
+		map[string]string{"environment": "starter", "name": "e2e-lite"}, http.StatusOK, &key)
+	ek := key.Plaintext
+
+	var models struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	call(t, http.MethodGet, "/v1/models", "x-ach-key", ek, nil, http.StatusOK, &models)
+	ids := make([]string, 0, len(models.Data))
+	for _, m := range models.Data {
+		ids = append(ids, m.ID)
+	}
+	// gpt-4o-mini is in litellm.yaml; gpt-4.1-mini is a LiteLLMModel that
+	// alitellm-operator-lite writes into LiteLLM.
+	if !slices.Contains(ids, "gpt-4o-mini") || !slices.Contains(ids, "gpt-4.1-mini") {
+		t.Fatalf("/v1/models = %v, want gpt-4o-mini and gpt-4.1-mini", ids)
+	}
+	chat(t, ek)
+
+	t.Run("a resources edit is applied", func(t *testing.T) {
+		b, err := os.ReadFile(envFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		edited := bytes.Replace(b, []byte("Starter Environment for ach lite."), []byte("Edited by e2e-lite."), 1)
+		if err := os.WriteFile(envFile, edited, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "the edited description", time.Minute, func() bool { return env(t, token).Description == "Edited by e2e-lite." })
+	})
+
+	t.Run("a restart keeps the Environment and the key", func(t *testing.T) {
+		if out, err := exec.Command("docker", "restart", container).CombinedOutput(); err != nil {
+			t.Fatalf("docker restart: %v\n%s", err, out)
+		}
+		waitFor(t, "ACH healthy", 3*time.Minute, healthy)
+		waitFor(t, "Environment starter Available", 2*time.Minute, func() bool { return env(t, token).Status == "Available" })
+		chat(t, ek)
+	})
+}
+
+// login signs dev@example.com in the way a browser would: DCR, /authorize,
+// Dex's password form, back to the loopback redirect, then /token. Dex is
+// published on localhost:5556 but named dex:5556 in ACH's redirects.
+func login(t *testing.T) string {
+	t.Helper()
+	var reg struct {
+		ClientID string `json:"client_id"`
+	}
+	call(t, http.MethodPost, "/platform/oauth/register", "", "",
+		map[string]any{"client_name": "e2e-lite", "redirect_uris": []string{redirect}}, http.StatusCreated, &reg)
+	verifier := strings.Repeat("e2e-lite-verifier-", 3)
+	sum := sha256.Sum256([]byte(verifier))
+	next := base + "/platform/oauth/authorize?" + url.Values{
+		"response_type": {"code"}, "client_id": {reg.ClientID}, "redirect_uri": {redirect}, "state": {"s1"},
+		"code_challenge_method": {"S256"}, "code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])},
+	}.Encode()
+	formAction := regexp.MustCompile(`<form[^>]*action="([^"]*)"`)
+	cookies := map[string]string{}
+	var form url.Values
+	code := ""
+	for hop := 0; code == "" && hop < 20; hop++ {
+		method, body := http.MethodGet, io.Reader(nil)
+		if form != nil {
+			method, body = http.MethodPost, strings.NewReader(form.Encode())
+		}
+		req, _ := http.NewRequest(method, strings.Replace(next, "//dex:5556", "//localhost:5556", 1), body)
+		if form != nil {
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		}
+		form = nil
+		for k, v := range cookies {
+			req.AddCookie(&http.Cookie{Name: k, Value: v})
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatalf("login hop %d %s: %v", hop, req.URL, err)
+		}
+		for _, c := range resp.Cookies() {
+			cookies[c.Name] = c.Value
+		}
+		page, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if loc := resp.Header.Get("Location"); resp.StatusCode/100 == 3 && loc != "" {
+			if strings.HasPrefix(loc, redirect) {
+				u, _ := url.Parse(loc)
+				if code = u.Query().Get("code"); code == "" {
+					t.Fatalf("login: %s", loc)
+				}
+				break
+			}
+			u, _ := req.URL.Parse(loc)
+			next = u.String()
+			continue
+		}
+		if m := formAction.FindSubmatch(page); resp.StatusCode == 200 && m != nil && bytes.Contains(page, []byte(`name="password"`)) {
+			u, _ := req.URL.Parse(html.UnescapeString(string(m[1])))
+			next, form = u.String(), url.Values{"login": {"dev@example.com"}, "password": {"password"}}
+			continue
+		}
+		t.Fatalf("login hop %d %s: %d\n%.600s", hop, req.URL, resp.StatusCode, page)
+	}
+	resp, err := client.PostForm(base+"/platform/oauth/token", url.Values{
+		"grant_type": {"authorization_code"}, "code": {code}, "client_id": {reg.ClientID},
+		"redirect_uri": {redirect}, "code_verifier": {verifier},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var tok struct {
+		Access string `json:"access_token"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&tok); err != nil || resp.StatusCode != 200 || tok.Access == "" {
+		t.Fatalf("token: %d %v", resp.StatusCode, err)
+	}
+	return tok.Access
+}
+
+type envView struct {
+	Name, Status, Description string
+}
+
+func env(t *testing.T, token string) envView {
+	t.Helper()
+	var page struct {
+		Items []envView `json:"items"`
+	}
+	call(t, http.MethodGet, "/platform/environments?limit=50", "Authorization", "Bearer "+token, nil, http.StatusOK, &page)
+	for _, e := range page.Items {
+		if e.Name == "starter" {
+			return e
+		}
+	}
+	return envView{}
+}
+
+func chat(t *testing.T, ek string) {
+	t.Helper()
+	var out struct {
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	call(t, http.MethodPost, "/v1/chat/completions", "x-ach-key", ek, map[string]any{
+		"model": "gpt-4o-mini", "messages": []map[string]string{{"role": "user", "content": "hi"}},
+	}, http.StatusOK, &out)
+	if len(out.Choices) != 1 || out.Choices[0].Message.Content != "pong from ach lite" {
+		t.Fatalf("chat: %+v", out)
+	}
+}
+
+// call sends body as JSON with one credential header and decodes the answer
+// into out, failing the test on any other status than want.
+func call(t *testing.T, method, path, header, value string, body any, want int, out any) {
+	t.Helper()
+	var r io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		r = bytes.NewReader(b)
+	}
+	req, _ := http.NewRequest(method, base+path, r)
+	req.Header.Set("Content-Type", "application/json")
+	if header != "" {
+		req.Header.Set(header, value)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("%s %s: %v", method, path, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	b, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != want {
+		t.Fatalf("%s %s: %d, want %d\n%.600s", method, path, resp.StatusCode, want, b)
+	}
+	if err := json.Unmarshal(b, out); err != nil {
+		t.Fatalf("%s %s: %v\n%.600s", method, path, err, b)
+	}
+}
+
+func healthy() bool {
+	resp, err := client.Get(base + "/healthz")
+	if err != nil {
+		return false
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode == 200
+}
+
+func waitFor(t *testing.T, what string, limit time.Duration, ok func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(limit); time.Now().Before(deadline); time.Sleep(3 * time.Second) {
+		if ok() {
+			return
+		}
+	}
+	t.Fatalf("%s: not within %s", what, limit)
+}

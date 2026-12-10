@@ -841,3 +841,24 @@ e2e-full: ## cluster-up → e2e-run (cluster KEPT up; run `make cluster-down` to
 	# target is the only e2e path there is; nothing runs it but a human.
 	$(MAKE) cluster-up
 	$(MAKE) e2e-run
+
+# ach lite end to end: examples/lite in Docker Compose with this tree's image
+# (tagged ghcr.io/ackstorm/ach:e2e-lite, never pushed), a canned model reply
+# and a copy of resources/ under .gocache/e2e-lite that the test edits. The
+# stack stays up, pass or fail; e2e-lite-down removes it. Ports 8080 and 5556.
+E2E_LITE_COMPOSE = ACH_VERSION=e2e-lite E2E_LITE_DIR=$(CURDIR)/test/e2e/lite \
+	E2E_LITE_RESOURCES=$(CURDIR)/.gocache/e2e-lite/resources \
+	docker compose -p ach-lite-e2e -f examples/lite/compose.yaml -f test/e2e/lite/compose.e2e.yaml
+
+.PHONY: e2e-lite e2e-lite-down
+e2e-lite: e2e-lite-down ## ach lite end to end against examples/lite (stack KEPT up; `make e2e-lite-down` removes it).
+	$(MAKE) build-image IMG=ghcr.io/ackstorm/ach:e2e-lite
+	mkdir -p .gocache/e2e-lite && cp -r examples/lite/resources .gocache/e2e-lite/resources
+	$(E2E_LITE_COMPOSE) up -d
+	$(call container_target,_e2e-lite)
+_e2e-lite:
+	go test -tags=e2e_lite -v -count=1 -timeout 15m ./test/e2e/lite
+
+e2e-lite-down: ## Remove the e2e-lite stack, its volumes and its resources copy.
+	$(E2E_LITE_COMPOSE) down -v --remove-orphans
+	rm -rf .gocache/e2e-lite

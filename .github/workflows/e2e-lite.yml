@@ -1,0 +1,42 @@
+name: e2e-lite
+
+# ach lite end to end (make e2e-lite): examples/lite in Docker Compose with the
+# image built from this PR. Not a required check, like e2e.yml.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'cmd/ach/cmd/lite.go'
+      - 'internal/operator/sourcedir/**'
+      - 'internal/operator/crdschema/**'
+      - 'config/crd/**'
+      - 'examples/lite/**'
+      - 'test/e2e/lite/**'
+      - '.github/workflows/e2e-lite.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: e2e-lite-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e-lite:
+    name: E2E lite
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up devtools (pull or build)
+        uses: ./.github/actions/setup-devtools
+
+      - name: Run e2e lite
+        run: make e2e-lite
+
+      - name: Stack logs
+        if: failure()
+        run: docker compose -p ach-lite-e2e logs --no-color --tail 200

@@ -49,7 +49,7 @@ work happens when you debug it.
 | Ctx | Where it runs | Tools available | Examples |
 |-----|---------------|-----------------|----------|
 | **A** Devtools container | inside `ach-devtools:latest` via `scripts/dev.sh` (auto-wrapped by the `container_target` macro) | go, helm, kind, kubectl, golangci-lint, controller-gen, setup-envtest | `test-*`, `qa-*`, `build-server`/`build-cli`/`build-cli-host`/`build-e2e`/`build-all`, `cluster-*`, `e2e-run`/`e2e-focus`, `doctor-cluster`, `shell` |
-| **B** Host + docker | directly on the host (needs only the docker CLI/daemon) | docker | `build-image`, `build-image-mock`, `build-image-mcp-echo`, `doctor`, `e2e-full` (orchestrates context-A children) |
+| **B** Host + docker | directly on the host (needs only the docker CLI/daemon) | docker | `build-image`, `build-image-mock`, `build-image-mcp-echo`, `doctor`, `e2e-full`, `e2e-lite` (orchestrate context-A children), `e2e-lite-down` |
 | **C** Kubernetes infra | host `kubectl`/`helm` against the kind cluster (kubeconfig at `./.gocache/kube/config`) | kubectl | `wait-*`, `logs-*` |
 
 > **Why the split is explicit.** Context-A targets opt in to container
@@ -204,6 +204,8 @@ Helm (`cluster.sh`, `helm-sync`) is the only supported deploy path.
 | `e2e-full` | B | `cluster-up` → `e2e-run`; cluster **kept up** after the run (pass or fail). `make cluster-down` to reclaim. CI does NOT use this target (it tears down via its own `if: always()` step). |
 | `e2e-run` | A | Build e2e-tagged binaries, then run the e2e suite against an already-up cluster; executes `./test/e2e` first, then helper packages, so verbose output from the main suite streams sooner. |
 | `e2e-focus RUN=…` | A | Focused subtest (stdlib `-run`). |
+| `e2e-lite` | B | ach lite end to end: builds the image as `ghcr.io/ackstorm/ach:e2e-lite`, starts `examples/lite` in Docker Compose (project `ach-lite-e2e`, ports 8080 and 5556) with `test/e2e/lite/compose.e2e.yaml` (a canned model reply, a copy of `resources/` under `.gocache/e2e-lite`), then runs `test/e2e/lite` (tag `e2e_lite`) in devtools. Stack **kept up**; `e2e-lite-down` removes it. `e2e-lite.yml` runs it on PRs touching lite. |
+| `e2e-lite-down` | B | Removes the `e2e-lite` stack, its volumes and the resources copy. |
 
 ### QA (`qa-`)
 | Target | Ctx | Description |
