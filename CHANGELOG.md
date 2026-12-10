@@ -4,6 +4,11 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Fixed
+
+- Enterprise console: the "Admin only" tag beside the sidebar's Organization heading stays on one line; it broke in two in a narrow sidebar.
+- Console charts no longer leave empty bands above and below the plot: each chart is as tall as its width needs, where it sat in a box of fixed height. The organization Overview shows Departments in its own panel under the daily charts.
+
 ## [1.3.27] - 2026-12-10
 
 ### Added

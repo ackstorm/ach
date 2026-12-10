@@ -79,11 +79,12 @@ export function OrgOverview() {
     <div className="overview-grid"><div className="overview-main">
       <Panel title="Spend per day" subtitle="People, Environment keys and traffic with no ACH team · complete days" className="chart-centred"><DailyCost daily={d.daily} /></Panel>
       <Panel title="Prompt cache read per day" subtitle={`Share of input served from the provider cache; dashed line at the ${formatPercent(CACHE_TARGET, 0)} target`} className="chart-centred"><DailyCache daily={d.daily} /></Panel>
+      <Panel title="Departments" subtitle="Members active this week, highest adoption first (departments of 3 or more)" action={<Link className="go right" to="/organization/adoption" aria-label="Open Adoption"><ArrowRight size={16} aria-hidden="true" /></Link>}>
+        {departments?.length ? <Bars share={false} rows={departments.map((t) => ({ name: t.name, value: t.active, display: `${t.active} of ${t.members}` }))} /> : <p className="report-source-note">{org ? 'No department of 3 or more members.' : 'Loading…'}</p>}
+      </Panel>
     </div>
       <section className="panel insights"><div className="panel-title"><h2>Runtime</h2></div>
         <RuntimeInsights />
-        <div className="insight"><span className="symbol">◫</span><span><div className="insight-head"><b>Departments</b><Link className="go right" to="/organization/adoption" aria-label="Open Adoption"><ArrowRight size={16} aria-hidden="true" /></Link></div>
-          {departments?.length ? <Bars share={false} rows={departments.map((t) => ({ name: t.name, value: t.active, display: `${t.active} of ${t.members}` }))} /> : <p className="report-source-note">{org ? 'No department of 3 or more members.' : 'Loading…'}</p>}</span></div>
       </section>
     </div>
     <div className="lower-grid"><UsageByModel models={toModelRows(d.models, now.cost)} /><OutcomeLatency /></div>
