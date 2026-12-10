@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.3.27] - 2026-12-10
+
 ### Added
 
 - Enterprise console: an Organization section for platform admins (`platformApi.admins`), with Overview, Adoption, Members, Teams, Environment keys, Usage and Work patterns. It shows who signed in and who keeps using the platform (weekly active members over 12 weeks, each member's last activity, adoption by department), spend, tokens and prompt-cache use for people and for each Environment's keys, how people work (session length, peak context, cache misses, compactions), and the departments side by side. Every page takes the period picker and a department filter (the LiteLLM teams people join through SSO). It reads `platformApi.observability.clickhouseUrl` and, for Usage, `thanosUrl`; it never shows what anyone asked or wrote.
