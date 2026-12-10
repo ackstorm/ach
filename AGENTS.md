@@ -341,6 +341,7 @@ umbrella and deliberately avoids `docker system prune` / `image prune -a`.
 | `make test-integration` | `integration`-tagged tests against a real Postgres in containers (testcontainers), ~8m (`internal/db` is most of it) | before commit on `internal/db` or anything with a `*_integration_test.go`; `make test-integration-pkg PKG=…` for one package |
 | `make e2e-full`         | kind + Helm + e2e binary build + stdlib testing, ~6m | final gate before commit |
 | `make e2e-focus`        | `RUN='TestPhase4Promotion/SC11a'` (stdlib) | dev loop on one sub-test |
+| `make e2e-lite`         | `examples/lite` in Docker Compose with this tree's image + `test/e2e/lite` | after touching `ach lite` (`cmd/ach/cmd/lite.go`, `internal/operator/sourcedir|crdschema`, `config/crd`, `examples/lite`); `e2e-lite.yml` runs it on those PRs, non-required |
 | `make qa-security`      | govulncheck + fuzz-short, ≤6m (gosec via qa-lint) | in-container; **rarely — CI owns it, see below** |
 | `make test-ui`          | console `tsc` + vitest (`ui/`), ~1m warm | every iteration touching `ui/` |
 | `make test-scripts`     | self-check of `scripts/ci-changes.sh` + `scripts/changelog.sh` | after touching either script |

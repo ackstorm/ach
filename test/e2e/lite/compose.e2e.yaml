@@ -1,0 +1,10 @@
+# make e2e-lite layers this on examples/lite/compose.yaml: a canned model reply
+# instead of OpenAI, and a copy of resources/ the test edits. The image under
+# test comes in through ACH_VERSION.
+services:
+  litellm:
+    volumes:
+      - ${E2E_LITE_DIR}/litellm.yaml:/app/config.yaml:ro
+  ach:
+    volumes:
+      - ${E2E_LITE_RESOURCES}:/resources:ro

@@ -1,0 +1,10 @@
+# make e2e-lite's stand-in for examples/lite/litellm.yaml: the same model,
+# answering a canned reply, so the run needs no provider key.
+model_list:
+  - model_name: gpt-4o-mini
+    litellm_params:
+      model: openai/gpt-4o-mini
+      api_key: unused
+      mock_response: "pong from ach lite"
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
