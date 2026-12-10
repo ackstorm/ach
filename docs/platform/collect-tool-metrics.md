@@ -59,6 +59,10 @@ With Enterprise on and `platformApi.observability.thanosUrl` pointing at the
 Thanos or Prometheus that receives them, each person sees their own figures in
 the console under Analytics, Coding tools.
 
+For everyone's figures, with a user and an SSO-group filter, the chart ships
+the Grafana dashboard **ACH — Coding tools** (`metrics.dashboards.enabled`,
+see [Choose a topology](choose-a-topology.md)).
+
 Langfuse is not an option for these metrics: its OTLP endpoint accepts metrics
 and discards them, and ingests traces only. Any other OTLP/HTTP receiver works
 the same way, an OpenTelemetry Collector included when the destination is

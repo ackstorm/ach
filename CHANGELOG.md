@@ -4,6 +4,10 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Added
+
+- Grafana dashboard **ACH — Coding tools**, shipped with `metrics.dashboards.enabled`: the Claude Code usage `hydrate --telemetry` sends, for everyone, filtered by user and SSO group: active users, sessions, active time, cost, tokens, lines changed, commits, pull requests, edit accept rate, trends over time and top users by cost.
+
 ## [1.3.25] - 2026-12-10
 
 ### Added
