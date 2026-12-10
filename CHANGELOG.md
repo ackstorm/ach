@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.3.29] - 2026-12-10
+
 ### Fixed
 
 - Enterprise console: every chart showed twice on a wide screen since 1.3.28, the second copy stretched to the panel width with oversized labels. Each chart shows once again.
