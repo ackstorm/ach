@@ -82,6 +82,9 @@ with no Git change (MCP and agents within the operator's 5-minute LiteLLM snapsh
 models immediately). Prefer explicit names when you need the Git history to be the
 record of who can reach what.
 
+An explicit name LiteLLM does not have yet leaves `ExecutionResourcesResolved=False`
+until the operator sees it: within about 5 minutes of it appearing in LiteLLM.
+
 A LiteLLM `model_group_alias` is not a model in LiteLLM's catalog. Listing an alias in
 `models` works for inference but leaves `ExecutionResourcesResolved=False` forever, so
 the Environment never reports `Available`. List the real model name instead.

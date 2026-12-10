@@ -24,6 +24,10 @@ Reconciles ACH CRDs; `Environment.spec.budget` → the `environment:<name>` tag 
   content check, no size cap, any format, unlike an Instruction) + `AccessGroupSynced` (LiteLLM: names →
   IDs each reconcile, then `POST /v1/access_group`) — plus the per-Environment deny-all shell team (`ShellTeamFailed` when it cannot be provisioned/repaired). Composite `Available=True`
   rolls both up — that's what `ach-cli environment hydrate` / the demo gate on.
+  While anything is unresolved (a runtime name missing from the LiteLLM
+  snapshot, refreshed every 5 min, or context content not yet present) the
+  Environment requeues every 30 s instead of 5 min, since neither enqueues it
+  when it lands: a model added in LiteLLM resolves within about 5.5 min.
   `spec.runtime.{modelGroups,mcpServerGroups,agentGroups}` take LiteLLM
   access-group TAGS, all expanded by the operator from the LiteLLM snapshot
   into `runtime_*` (`status.expandedRuntime`), which hydrate and the
