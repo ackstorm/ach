@@ -48,6 +48,26 @@ func ScopeFrom(w http.ResponseWriter, r *http.Request, configured bool) (evidenc
 	return s, true
 }
 
+// OrgScopeFrom guards the organization views: a personal identity, then an
+// admin (Authn's KeyContext.IsAdmin), then configuration.
+func OrgScopeFrom(w http.ResponseWriter, r *http.Request, configured bool) (evidence.Scope, bool) {
+	reqID := middleware.RequestIDFromCtx(r.Context())
+	kc, ok := middleware.KeyContextFromCtx(r.Context())
+	if !ok || kc.KeyType != keys.PrefixPk {
+		render.Error(w, http.StatusUnauthorized, audit.OutcomeInvalidKeyType, "observability requires a personal identity", reqID)
+		return evidence.Scope{}, false
+	}
+	if !kc.IsAdmin {
+		render.Error(w, http.StatusForbidden, audit.OutcomeNotAdmin, "organization views are for admins", reqID)
+		return evidence.Scope{}, false
+	}
+	if !configured {
+		render.Error(w, http.StatusServiceUnavailable, audit.OutcomeNotReady, "observability is not configured", reqID)
+		return evidence.Scope{}, false
+	}
+	return evidence.NewOrgScope(), true
+}
+
 // ParseWindow reads start/end (YYYY-MM-DD, UTC, inclusive end; default the last 30
 // days) and returns the half-open [start, end+1d) the evidence layer expects.
 func ParseWindow(r *http.Request, now time.Time) (evidence.Window, error) {

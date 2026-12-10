@@ -77,7 +77,7 @@ func (t *Thanos) Coding(ctx context.Context, s core.Scope, w core.Window) (Codin
 	breakdowns := make([]Breakdown, len(codingBreakdowns))
 	var wg sync.WaitGroup
 	for i, q := range codingQueries {
-		metrics[i] = Metric{Unit: q.unit, Window: window, Source: "thanos", EvaluatedAt: at.Format(time.RFC3339), State: "not_instrumented", Reason: core.Ptr("not_configured")}
+		metrics[i] = Metric{Unit: q.unit, Window: window, Source: "thanos", EvaluatedAt: at.Format(time.RFC3339), State: stateNotInstrumented, Reason: core.Ptr("not_configured")}
 		if t == nil {
 			continue
 		}
@@ -87,7 +87,7 @@ func (t *Thanos) Coding(ctx context.Context, s core.Scope, w core.Window) (Codin
 		})
 	}
 	for i, q := range codingBreakdowns {
-		breakdowns[i] = Breakdown{State: "not_instrumented", Reason: core.Ptr("not_configured"), Rows: []BreakdownRow{}}
+		breakdowns[i] = Breakdown{State: stateNotInstrumented, Reason: core.Ptr("not_configured"), Rows: []BreakdownRow{}}
 		if t == nil {
 			continue
 		}

@@ -14,13 +14,14 @@ import (
 )
 
 const (
-	statusError   = "error"
-	statusSuccess = "success"
-	stateDerived  = "derived"
-	maxSearch     = 200
-	maxLimit      = 50
-	detailRowCap  = 500
-	classified    = "classified"
+	statusError          = "error"
+	statusSuccess        = "success"
+	stateDerived         = "derived"
+	stateNotInstrumented = "not_instrumented"
+	maxSearch            = 200
+	maxLimit             = 50
+	detailRowCap         = 500
+	classified           = "classified"
 )
 
 // TraceQuery selects one page of the caller's calls. End is exclusive.

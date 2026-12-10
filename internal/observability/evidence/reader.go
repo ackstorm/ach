@@ -113,6 +113,8 @@ func Ratio(num, den *float64) *float64 {
 
 // Scoped expands __SCOPE__ / __UNOWNED_SCOPE__ / __KEY_OWNER_SCOPE__ over the
 // projects, binding the project and the caller's email as typed parameters (never SQL text).
+// The organization scope reads every row of the projects; a team scope, the
+// rows whose user (or key owner) is one of its members.
 func Scoped(sql string, projects []string, s Scope, params map[string]string) string {
 	own := make([]string, len(projects))
 	unowned := make([]string, len(projects))
@@ -120,13 +122,34 @@ func Scoped(sql string, projects []string, s Scope, params map[string]string) st
 	for i, p := range projects {
 		params[fmt.Sprintf("project%d", i)] = p
 		params[fmt.Sprintf("subject%d", i)] = s.email
-		own[i] = fmt.Sprintf("(project_id={project%d:String} AND user_id={subject%d:String})", i, i)
 		unowned[i] = fmt.Sprintf("project_id={project%d:String}", i)
+		if s.team {
+			own[i] = fmt.Sprintf("(project_id={project%d:String} AND has({members:Array(String)}, user_id))", i)
+			keyOwner[i] = fmt.Sprintf("(project_id={project%d:String} AND has({members:Array(String)}, metadata_values[indexOf(metadata_names, 'attributes.litellm.metadata.user_api_key_user_id')]))", i)
+			continue
+		}
+		if s.org {
+			own[i], keyOwner[i] = unowned[i], unowned[i]
+			continue
+		}
+		own[i] = fmt.Sprintf("(project_id={project%d:String} AND user_id={subject%d:String})", i, i)
 		keyOwner[i] = fmt.Sprintf("(project_id={project%d:String} AND metadata_values[indexOf(metadata_names, 'attributes.litellm.metadata.user_api_key_user_id')]={subject%d:String})", i, i)
+	}
+	if s.team {
+		params["members"] = arrayParam(s.members)
 	}
 	sql = strings.ReplaceAll(sql, "__KEY_OWNER_SCOPE__", strings.Join(keyOwner, " OR "))
 	sql = strings.ReplaceAll(sql, "__UNOWNED_SCOPE__", strings.Join(unowned, " OR "))
 	return strings.ReplaceAll(sql, "__SCOPE__", strings.Join(own, " OR "))
+}
+
+// arrayParam writes strings as a ClickHouse Array(String) parameter value.
+func arrayParam(v []string) string {
+	q := make([]string, len(v))
+	for i, e := range v {
+		q[i] = "'" + strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(e) + "'"
+	}
+	return "[" + strings.Join(q, ",") + "]"
 }
 
 // WindowParams binds the window as typed parameters.

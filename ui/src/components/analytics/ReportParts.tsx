@@ -43,7 +43,9 @@ export function Unavailable({ children }: { children: ReactNode }) { return <p c
 export type DonutSlice = { id: string; name: string; value: number; cls: string };
 export const rankClass = (i: number) => `wc-s-${Math.min(i, 7)}`;
 export function Swatch({ cls }: { cls: string }) { return <i className={`wc-swatch ${cls}`} />; }
-export function TableDonut({ label, slices, format, noun, children }: { label: string; slices: DonutSlice[]; format: (n: number) => string; noun: string; children: (hover: string | null) => ReactNode }) {
+// `centre` replaces the summed total at rest (slices that overlap, like people
+// in several teams, do not add up); `detail` replaces a hovered slice's share line.
+export function TableDonut({ label, slices, format, noun, centre, detail, children }: { label: string; slices: DonutSlice[]; format: (n: number) => string; noun: string; centre?: { value: string; noun: string }; detail?: (slice: DonutSlice) => string; children: (hover: string | null) => ReactNode }) {
   const [hover, setHover] = useState<string | null>(null);
   const total = slices.reduce((sum, s) => sum + s.value, 0);
   const share = (v: number) => total ? formatPercent(v / total) : '—';
@@ -56,8 +58,8 @@ export function TableDonut({ label, slices, format, noun, children }: { label: s
     <div className="wc-side"><svg className={`wc-svg${on ? ' hovering' : ''}`} onMouseLeave={() => setHover(null)} viewBox="0 0 120 120" role="img" aria-label={`${label}: ${format(total)} in total. ${slices.map((s) => `${s.name} ${format(s.value)} (${share(s.value)})`).join(', ')}`}>
       {!total && <circle cx="60" cy="60" r="48" className="wc-track" />}
       <g transform="rotate(-90 60 60)">{slices.map((s) => { const len = total ? s.value / total * C : 0; const offset = at; at += len; return len > 0 && <circle key={s.id} className={`wc-slice ${s.cls}${s.id === hover ? ' on' : ''}`} cx="60" cy="60" r="48" onMouseEnter={() => setHover(s.id)} strokeDasharray={`${Math.max(0.5, len - gap)} ${C}`} strokeDashoffset={-offset}><title>{`${s.name}: ${format(s.value)} · ${share(s.value)}`}</title></circle>; })}</g>
-      {on ? <><text x="60" y="50" textAnchor="middle" className="wc-name">{on.name}</text><text x="60" y="66" textAnchor="middle" className="wc-total">{format(on.value)}</text><text x="60" y="80" textAnchor="middle" className="wc-noun">{share(on.value)} of {noun}</text></>
-        : <><text x="60" y="58" textAnchor="middle" className="wc-total">{format(total)}</text><text x="60" y="73" textAnchor="middle" className="wc-noun">{noun}</text></>}
+      {on ? <><text x="60" y="50" textAnchor="middle" className="wc-name">{on.name}</text><text x="60" y="66" textAnchor="middle" className="wc-total">{format(on.value)}</text><text x="60" y="80" textAnchor="middle" className="wc-noun">{detail ? detail(on) : `${share(on.value)} of ${noun}`}</text></>
+        : <><text x="60" y="58" textAnchor="middle" className="wc-total">{centre?.value ?? format(total)}</text><text x="60" y="73" textAnchor="middle" className="wc-noun">{centre?.noun ?? noun}</text></>}
     </svg></div>
   </div>;
 }

@@ -4,6 +4,10 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Added
+
+- Enterprise console: an Organization section for platform admins (`platformApi.admins`), with Overview, Adoption, Members, Teams, Environment keys, Usage and Work patterns. It shows who signed in and who keeps using the platform (weekly active members over 12 weeks, each member's last activity, adoption by department), spend, tokens and prompt-cache use for people and for each Environment's keys, how people work (session length, peak context, cache misses, compactions), and the departments side by side. Every page takes the period picker and a department filter (the LiteLLM teams people join through SSO). It reads `platformApi.observability.clickhouseUrl` and, for Usage, `thanosUrl`; it never shows what anyone asked or wrote.
+
 ### Changed
 
 - `ach-cli environment hydrate <environment> --only` also takes one MCP server or A2A agent (`mcp/<name>`, `a2a/<name>`), and `environment uninstall --only` removes one: take a single server into a folder without the rest of its Environment. A folder that got an Environment through `--only` now remembers the picked items: `environment hydrate` without `--only` and `launch --update-environments` update those and install nothing more, where they used to install the whole Environment. To install the whole Environment in such a folder, run `environment uninstall <environment>` and hydrate it again. In a folder that holds the whole Environment, `--only` still refreshes just that item. A folder with picked items needs this version of `ach-cli` or newer.

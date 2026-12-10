@@ -109,6 +109,7 @@ feature goes in `ee/` and registers through `internal/edition`.**
 | Conversation **classification** | `ach classifier` (`ee/classifier/`, `ee/cmd/`), `/platform/observability/classification`, and every classification result shown in the console (the Enterprise Overview's Work classification panel) |
 | **Observability** (every `/platform/observability/*` route) | `ee/observability/evidence/` (traces, sessions, context, workloads, classification, cost, latency, performance, coding readers), `/platform/observability/{context,workloads,cost,latency,performance,coding}`, console Analytics (Coding tools, Cost, Performance, Reliability, Runtime, Skills & context, Workloads) and the Enterprise Overview (`ui/src/ee/routes/Overview.tsx`: the core Overview plus generation evidence) |
 | **Traces** | `/platform/observability/{traces[/{trace_id}],sessions[/{session_id}]}` (`ee/platformapi/obsapi`), console Traces (sessions with an execution waterfall, or calls) |
+| **Organization** (admins) | `/platform/observability/organization[/{teams,usage,patterns,context,workloads,latency,classification}]` (`ee/platformapi/obsapi/organization.go`; readers `ee/observability/evidence/{organization,usage,patterns}.go`, members from `ee/platformapi/obsapi/members.go`), console Organization (`ui/src/ee/routes/{OrgOverview,Adoption,Members,Teams,EnvironmentKeys,Usage,WorkPatterns}.tsx`) |
 | **Evals** | not built; Enterprise |
 
 **Overview stays core**: console `/` without Enterprise is the core Overview

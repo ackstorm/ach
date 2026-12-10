@@ -112,6 +112,8 @@ button,input{font:inherit}button{color:inherit}a{color:inherit;text-decoration:n
 .console-ledger.side-collapsed .brand-text,.console-ledger.side-collapsed .nav a>span,.console-ledger.side-collapsed .minirow,.console-ledger.side-collapsed .profile-info,.console-ledger.side-collapsed .ledger-user-trigger>svg { display:none; }
 .console-ledger.side-collapsed .nav a,.console-ledger.side-collapsed .nav .nav-child { justify-content:center; padding:8px 0; }
 .console-ledger.side-collapsed .nav-label { font-size:0; padding:0 0 7px; }
+.console-ledger .nav-tag { margin-left:6px; padding:1px 5px; border:1px solid var(--warn); border-radius:3px; color:var(--warn); letter-spacing:.08em; }
+.console-ledger.side-collapsed .nav-tag { display:none; }
 .console-ledger.side-collapsed .budget-mini { padding:6px; }
 .console-ledger.side-collapsed .profile { padding:12px 0 3px; }
 .console-ledger.side-collapsed .ledger-user-trigger { justify-content:center; }

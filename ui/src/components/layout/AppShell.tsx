@@ -91,7 +91,7 @@ export function AppShell({ me, config }: AppShellProps) {
 
   const menuLabel = me.name || me.email;
   const title = TITLES[location.pathname] || 'Console';
-  const group = ['/', '/apps'].includes(location.pathname) ? null : location.pathname.startsWith('/howto') ? 'Help' : RUNTIME.includes(location.pathname) ? 'Runtime' : ACCESS.includes(location.pathname) ? 'Access' : 'Observability';
+  const group = ['/', '/apps'].includes(location.pathname) ? null : location.pathname.startsWith('/howto') ? 'Help' : location.pathname.startsWith('/organization') ? 'Organization' : RUNTIME.includes(location.pathname) ? 'Runtime' : ACCESS.includes(location.pathname) ? 'Access' : 'Observability';
   // The caller's own user:<email> tag, the ceiling the forwarder enforces.
   // Absent = unavailable, never a fabricated $0.
   const budget = me.budget ?? null;

@@ -218,3 +218,34 @@ func TestContextWindowAndErrors(t *testing.T) {
 		t.Errorf("source error: code=%d", rec.Code)
 	}
 }
+
+func TestOrgScopeFromAdminsOnly(t *testing.T) {
+	admin := middleware.WithKeyContext(context.Background(), &keystore.KeyInfo{KeyID: "id", KeyType: keys.PrefixPk, OwnerEmail: "a@x"}, true)
+	for _, tc := range []struct {
+		name       string
+		ctx        context.Context
+		configured bool
+		status     int
+		code       string
+	}{
+		{"no key context", context.Background(), true, 401, "invalid_key_type"},
+		{"ek credential", ctxFor(keys.PrefixEk, "a@x"), true, 401, "invalid_key_type"},
+		{"non-admin", ctxFor(keys.PrefixPk, "a@x"), true, 403, "not_admin"},
+		{"admin, unconfigured", admin, false, 503, "not_ready"},
+		{"admin", admin, true, 200, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			s, ok := OrgScopeFrom(rec, httptest.NewRequest(http.MethodGet, "/", nil).WithContext(tc.ctx), tc.configured)
+			if ok {
+				rec.WriteHeader(200)
+			}
+			if rec.Code != tc.status || code(t, rec) != tc.code || ok != (tc.status == 200) {
+				t.Fatalf("status=%d code=%q ok=%v", rec.Code, code(t, rec), ok)
+			}
+			if ok && (!s.Org() || s.Email() != "") {
+				t.Fatalf("admin must get the org scope, got org=%v email=%q", s.Org(), s.Email())
+			}
+		})
+	}
+}

@@ -4,7 +4,7 @@
 // "default" key) — CHAT and every nav item always render as a live link.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
 // AppShell mounts CreateKeyModal (which calls useCreateKey), so the mock must
@@ -99,6 +99,26 @@ describe('AppShell — sidebar nav', () => {
     expect(screen.getByRole('link', { name: 'A2A' })).toHaveAttribute('href', '/a2a');
     expect(screen.getByRole('link', { name: 'Overview' })).toHaveAttribute('href', '/');
     expect(screen.getByRole('link', { name: 'Traces' })).toHaveAttribute('href', '/analytics/traces');
+  });
+
+  it('Organization sits after Observability, for admins only', () => {
+    renderShell({ ...ME, is_admin: true });
+    expect(screen.getAllByRole('navigation').map((nav) => nav.getAttribute('aria-label'))).toEqual(['Overview', 'Access', 'Runtime', 'Observability', 'Organization', 'Help']);
+    expect(screen.getByText('Admin only')).toBeInTheDocument();
+    const org = screen.getByRole('navigation', { name: 'Organization' });
+    const toggle = within(org).getByRole('button', { name: 'Analytics' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(within(org).queryByRole('link')).toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.getByRole('link', { name: 'Adoption' })).toHaveAttribute('href', '/organization/adoption');
+    expect(screen.getByRole('link', { name: 'Teams' })).toHaveAttribute('href', '/organization/teams');
+    expect(screen.getByRole('link', { name: 'Members' })).toHaveAttribute('href', '/organization/members');
+    expect(screen.getByRole('link', { name: 'Environment keys' })).toHaveAttribute('href', '/organization/environment-keys');
+    expect(screen.getByRole('link', { name: 'Usage' })).toHaveAttribute('href', '/organization/usage');
+    expect(screen.getByRole('link', { name: 'Work patterns' })).toHaveAttribute('href', '/organization/patterns');
+    cleanup();
+    renderShell();
+    expect(screen.queryByRole('navigation', { name: 'Organization' })).toBeNull();
   });
 
   it('Apps sits standalone between Observability and Help, only when there are tiles', () => {
