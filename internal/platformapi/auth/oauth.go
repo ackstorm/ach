@@ -15,7 +15,6 @@ import (
 
 	"github.com/ackstorm/ach/internal/db"
 	"github.com/ackstorm/ach/internal/forwarder/jwt"
-	"github.com/ackstorm/ach/internal/platformapi/envkeys"
 )
 
 // OAuthDeps is what the OAuth 2.1 authorization server needs beyond
@@ -61,8 +60,6 @@ type OAuthDeps struct {
 	OAuthPKRevoke func(ctx context.Context, keyID string) error
 	IdPRefusal    func(ctx context.Context, email string, refused bool) error
 	EkOwnersInUse func(ctx context.Context) ([]string, error)
-
-	registerLimit *envkeys.ClientLimiter // built by MountOAuth
 }
 
 func (d OAuthDeps) idpRefusal(ctx context.Context, email string, refused bool) error {
@@ -93,7 +90,6 @@ func MountOAuth(d OAuthDeps) func(chi.Router) {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
-	d.registerLimit = envkeys.NewClientLimiter(registerClientRate, registerClientBurst, registerGlobalRate, registerGlobalBurst)
 	return func(r chi.Router) {
 		r.Post("/register", d.register)
 		r.Get("/authorize", d.authorize)

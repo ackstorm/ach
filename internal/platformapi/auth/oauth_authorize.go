@@ -159,27 +159,16 @@ func (d OAuthDeps) renderPage(w http.ResponseWriter, status int, p page) {
 
 func (d OAuthDeps) authorize(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	var client oauthClient
-	ok, err := d.Store.Get(r.Context(), "client", q.Get("client_id"), &client)
-	if err != nil {
-		d.htmlError(w, 500, "store unavailable")
+	clientID := q.Get("client_id")
+	if clientID == "" {
+		d.htmlError(w, 400, "client_id required")
 		return
 	}
-	if !ok {
-		d.htmlError(w, 400, "unknown client_id")
-		return
-	}
+	// No client lookup (/register stores nothing): the redirect policy is the
+	// check, so never bounce to an address it refuses.
 	redirectURI := q.Get("redirect_uri")
-	registered := false
-	for _, u := range client.RedirectURIs {
-		if redirectMatches(u, redirectURI) {
-			registered = true
-			break
-		}
-	}
-	if !registered || !d.redirectAllowed(redirectURI) {
-		// Never bounce to an address the client did not register.
-		d.htmlError(w, 400, "redirect_uri is not registered for this client")
+	if !d.redirectAllowed(redirectURI) {
+		d.htmlError(w, 400, "redirect_uri is not allowed")
 		return
 	}
 	state := q.Get("state")
@@ -203,7 +192,7 @@ func (d OAuthDeps) authorize(w http.ResponseWriter, r *http.Request) {
 		d.htmlError(w, 500, "")
 		return
 	}
-	p := oauthPending{ClientID: client.ClientID, RedirectURI: redirectURI, State: state,
+	p := oauthPending{ClientID: clientID, RedirectURI: redirectURI, State: state,
 		CodeChallenge: q.Get("code_challenge"), DexVerifier: dexVerifier, Binding: bindingHash(binding), MCPKey: mcpKey,
 		LoginHint: normalizeEmail(q.Get("login_hint"))}
 	if err := d.Store.Put(r.Context(), "pending", pendingID, p, oauthPendingTTL); err != nil {
