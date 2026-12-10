@@ -5,6 +5,7 @@ package hydrate
 import (
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -63,8 +64,8 @@ type Opts struct {
 	// `ach-cli token -o headers` as the credential. --global only.
 	Telemetry bool
 
-	// Only hydrates just this item: runtime off, no --sync, state MERGED
-	// into the prior state instead of replacing the Plugins/Skills buckets.
+	// Only hydrates just this item and nothing else of the Environment: no
+	// --sync, state MERGED into the prior state instead of replacing it.
 	Only *Item
 
 	// EnvVersion is the Environment version fetched before this run; a full
@@ -158,16 +159,23 @@ type Opts struct {
 	AdapterDispatcher AdapterDispatcher
 }
 
-// Item names one context item of an Environment: --only <kind>/<name>.
-type Item struct{ Kind, Name string } // Kind: kindPlugin | kindSkill
+// Item names one item of an Environment: --only <kind>/<name>.
+type Item struct{ Kind, Name string } // Kind: kindPlugin | kindSkill | kindMCP | kindA2A
 
-// ParseItem parses --only: "plugin/<name>" or "skill/<name>". Instructions and
-// artifacts are refused: they are delivered with the whole Environment, never
-// one by one.
+// ParseItem parses --only: "plugin/<name>", "skill/<name>", "mcp/<name>" or
+// "a2a/<name>". Instructions and artifacts are refused: they are delivered
+// with the whole Environment, never one by one.
 func ParseItem(s string) (*Item, error) {
 	kind, name, ok := strings.Cut(s, "/")
-	if !ok || (kind != kindPlugin && kind != kindSkill) || name == "" || strings.Contains(name, "/") {
-		return nil, errors.New("--only must be plugin/<name> or skill/<name>")
+	if !ok || !slices.Contains([]string{kindPlugin, kindSkill, kindMCP, kindA2A}, kind) || name == "" || strings.Contains(name, "/") {
+		return nil, errors.New("--only must be plugin/<name>, skill/<name>, mcp/<name> or a2a/<name>")
 	}
 	return &Item{Kind: kind, Name: name}, nil
 }
+
+// Key is the item as state.File.Only and the Environment version record it.
+func (it Item) Key() string { return it.Kind + "/" + it.Name }
+
+// isRuntime reports whether the item is an MCP server or an A2A agent: an
+// entry in the tool's config, not files. False for no item.
+func (it *Item) isRuntime() bool { return it != nil && isRuntimeKind(it.Kind) }

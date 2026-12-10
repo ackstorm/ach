@@ -122,15 +122,24 @@ removes the plugin; files the plugin wrote elsewhere (pi's `mcp.json`) stay. If 
 command is missing (Codex), hydrate installs nothing for it and warns `plugin <name> not installed
 for codex: codex: not found on PATH`.
 
-## One plugin or skill only
+## One item only
 
 ```bash
-ach-cli environment hydrate <environment> --only plugin/<name>      # or skill/<name>
-ach-cli environment uninstall <environment> --only plugin/<name>
+ach-cli environment hydrate <environment> --only mcp/<name>      # or a2a/<name>, plugin/<name>, skill/<name>
+ach-cli environment uninstall <environment> --only mcp/<name>
 ```
 
-`--only` installs that one item from the Environment and merges it into what is already
-there; it writes no MCP config.
+`--only` installs or refreshes that one item and touches nothing else of the Environment. Use
+it when the user wants a single MCP server or agent in a folder without the rest of its
+Environment (`ach-cli environment describe <environment>` lists the names).
+
+A folder that got an Environment through `--only` remembers the picked items: a hydrate
+without `--only` (and `launch --update-environments`) updates those and installs nothing
+more; each further `--only` adds its item; removing the last picked item removes the
+Environment from the folder. To get the whole Environment there: `environment uninstall`,
+then `environment hydrate` without `--only`. In a folder that holds the whole Environment,
+`--only` refreshes the item and the Environment stays whole. Instructions and artifacts come
+with the whole Environment only.
 
 ## See what is installed
 

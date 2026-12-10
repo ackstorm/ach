@@ -121,10 +121,14 @@ Scope:
                       skills) AND runtime (MCP servers / A2A agents).
   --only-runtime      Project ONLY runtime entries (excludes context).
   --only <kind>/<name>
-                      Install just one plugin or skill (plugin/<name> or
-                      skill/<name>) and merge it into the existing state.
-                      No runtime is written; needs an environment and
-                      cannot be combined with --sync, --only-runtime.
+                      Install or refresh just one item (plugin/<name>,
+                      skill/<name>, mcp/<name> or a2a/<name>) and nothing
+                      else of the environment. In a folder that does not
+                      hold the whole environment the item is remembered:
+                      later hydrates without --only install the picked
+                      items only. To get the whole environment, uninstall
+                      it and hydrate again. Needs an environment; cannot
+                      be combined with --sync, --only-runtime.
   --models            Also route the tool's model traffic through ACH
                       (Claude Code apiKeyHelper + ANTHROPIC_BASE_URL, Codex
                       model provider, Codex with --global only; needs
@@ -167,8 +171,9 @@ key is already scoped to one environment). Without <name>, every environment
 already hydrated in this folder (.ach/, or ~/.ach/ with -g) is updated with
 its recorded targets.
 
-Example:
+Examples:
   ach-cli environment hydrate frontend-dev --only plugin/code-review -g --target claude-code
+  ach-cli environment hydrate extras-google-rw --only mcp/mcp-google-drive
 
 Exit codes:
   0 success   1 usage/credential error   2 local edits would be lost
@@ -204,7 +209,7 @@ Exit codes:
 			"comma-separated or repeated for several targets, e.g. codex,opencode "+
 			"(antigravity / claude-code / codex / opencode / pi + case-folded aliases)")
 	cmd.Flags().StringVar(&flagOnly, "only", "",
-		"Install just one item, plugin/<name> or skill/<name>, merging it into the existing state")
+		"Install or refresh just one item: plugin/<name>, skill/<name>, mcp/<name> or a2a/<name>")
 
 	// D-04 hidden: --raw preserves the Phase 6 POST+stream byte-for-byte
 	// contract. Hidden so --help advertises only the engine surface.

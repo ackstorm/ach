@@ -239,6 +239,10 @@ func checkVersions(cmd *cobra.Command, cred credFlags, files []*state.File) erro
 				break
 			}
 			for _, ch := range versionChanges(f.EnvVersion, current) {
+				// A folder holding picked items (hydrate --only) follows those alone.
+				if len(f.Only) > 0 && !slices.Contains(f.Only, ch.Kind+"/"+ch.Name) {
+					continue
+				}
 				if !seen[ch] {
 					seen[ch] = true
 					changes = append(changes, ch)

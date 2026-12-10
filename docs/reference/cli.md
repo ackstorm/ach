@@ -575,10 +575,14 @@ Scope:
                       skills) AND runtime (MCP servers / A2A agents).
   --only-runtime      Project ONLY runtime entries (excludes context).
   --only <kind>/<name>
-                      Install just one plugin or skill (plugin/<name> or
-                      skill/<name>) and merge it into the existing state.
-                      No runtime is written; needs an environment and
-                      cannot be combined with --sync, --only-runtime.
+                      Install or refresh just one item (plugin/<name>,
+                      skill/<name>, mcp/<name> or a2a/<name>) and nothing
+                      else of the environment. In a folder that does not
+                      hold the whole environment the item is remembered:
+                      later hydrates without --only install the picked
+                      items only. To get the whole environment, uninstall
+                      it and hydrate again. Needs an environment; cannot
+                      be combined with --sync, --only-runtime.
   --models            Also route the tool's model traffic through ACH
                       (Claude Code apiKeyHelper + ANTHROPIC_BASE_URL, Codex
                       model provider, Codex with --global only; needs
@@ -621,8 +625,9 @@ key is already scoped to one environment). Without <name>, every environment
 already hydrated in this folder (.ach/, or ~/.ach/ with -g) is updated with
 its recorded targets.
 
-Example:
+Examples:
   ach-cli environment hydrate frontend-dev --only plugin/code-review -g --target claude-code
+  ach-cli environment hydrate extras-google-rw --only mcp/mcp-google-drive
 
 Exit codes:
   0 success   1 usage/credential error   2 local edits would be lost
@@ -646,7 +651,7 @@ Flags:
       --lock-timeout duration   Wait up to <d> for workspace lock (mutually exclusive with --wait)
       --models                  Route the tool's model traffic through ACH (apiKeyHelper / model provider wiring)
       --no-warnings             Suppress the tip to use an environment key (ek-) instead of your sign-in
-      --only string             Install just one item, plugin/<name> or skill/<name>, merging it into the existing state
+      --only string             Install or refresh just one item: plugin/<name>, skill/<name>, mcp/<name> or a2a/<name>
       --only-runtime            Reconcile ONLY runtime entries (skip context)
       --profile string          Use this profile instead of the active one
       --sync                    Delete state entries no longer in the environment (deepest-first)
@@ -742,7 +747,7 @@ Flags:
 Tear down the projected resources ach-cli environment hydrate installed for the
 active workspace+environment, reusing the same inverse-merge engine that
 hydrate --sync uses. uninstall removes the WHOLE projection in scope, or
-one plugin/skill with --only; preview with --dry-run.
+one item with --only; preview with --dry-run.
 
 The positional <name> is the target Environment — REQUIRED, it namespaces
 the <ach-dir> in project and --global scope.
@@ -752,8 +757,11 @@ Scope (mirrors hydrate):
                       plugins / artifacts / skills) AND runtime config.
   --only-runtime      Strip ONLY runtime config (MCP servers / A2A agents).
   --only <kind>/<name>
-                      Remove just one plugin or skill (plugin/<name> or
-                      skill/<name>) installed from this environment.
+                      Remove just one item (plugin/<name>, skill/<name>,
+                      mcp/<name> or a2a/<name>) installed from this
+                      environment. Removing the last item picked with
+                      hydrate --only removes the environment from the
+                      folder.
 
 Co-owned files (.mcp.json, .codex/config.toml, .opencode/opencode.json)
 are inverse-merged: only the engine's keys are removed; other
@@ -773,7 +781,7 @@ Flags:
   -g, --global                  Use $HOME/.ach/<env> scope instead of cwd/.ach
   -h, --help                    help for uninstall
       --lock-timeout duration   Wait up to <d> for the workspace lock instead of failing fast
-      --only string             Remove just one item, plugin/<name> or skill/<name>
+      --only string             Remove just one item: plugin/<name>, skill/<name>, mcp/<name> or a2a/<name>
       --only-runtime            Strip ONLY runtime config, leaving context in place
 ```
 

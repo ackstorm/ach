@@ -366,6 +366,26 @@ func TestStatus_UpToDate(t *testing.T) {
 	}
 }
 
+// A folder holding picked items (hydrate --only) follows those alone: an item
+// of the Environment it never picked is not a pending change.
+func TestStatus_PickedItemsOnly(t *testing.T) {
+	dir := writeListState(t, `{"schemaVersion":"3","environment":"prod","adapter":{"id":"claude-code"},
+  "plugins":[{"target":"a.md","hash":"h","sourceHash":"h","source":"keep"}],
+  "only":["plugin/keep","mcp/drive"],
+  "envVersion":{"version":"old","items":{"plugin/keep":"1"}}}`)
+	var calls int
+	versionServer(t, map[string][]map[string]string{"prod": {
+		{"kind": "plugin", "name": "keep", "rev": "2"},
+		{"kind": "plugin", "name": "other", "rev": "1"},
+		{"kind": "mcp", "name": "gmail"},
+	}}, &calls)
+	out, err := runStatus(t, dir)
+	if err != nil || !strings.Contains(out, "~ plugin") ||
+		strings.Contains(out, "other") || strings.Contains(out, "gmail") {
+		t.Fatalf("want only the picked plugin listed, err=%v:\n%s", err, out)
+	}
+}
+
 func TestStatus_NoRecordedVersion(t *testing.T) {
 	dir := writeListState(t, `{"schemaVersion":"3","environment":"prod","adapter":{"id":"claude-code"},
   "plugins":[{"target":"a.md","hash":"h","sourceHash":"h","source":"keep"}]}`)

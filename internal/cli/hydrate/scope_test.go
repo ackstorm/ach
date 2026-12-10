@@ -133,6 +133,8 @@ func TestParseItem(t *testing.T) {
 	for in, want := range map[string]Item{
 		"plugin/x": {Kind: kindPlugin, Name: "x"},
 		"skill/x":  {Kind: kindSkill, Name: "x"},
+		"mcp/x":    {Kind: kindMCP, Name: "x"},
+		"a2a/x":    {Kind: kindA2A, Name: "x"},
 	} {
 		got, err := ParseItem(in)
 		if err != nil || got == nil || *got != want {
@@ -140,7 +142,7 @@ func TestParseItem(t *testing.T) {
 		}
 	}
 	for _, in := range []string{"instruction/x", "plugin/", "/x", "x", "plugin/a/b", ""} {
-		if got, err := ParseItem(in); err == nil || err.Error() != "--only must be plugin/<name> or skill/<name>" {
+		if got, err := ParseItem(in); err == nil || err.Error() != "--only must be plugin/<name>, skill/<name>, mcp/<name> or a2a/<name>" {
 			t.Errorf("ParseItem(%q) = %v, %v; want the usage error", in, got, err)
 		}
 	}
@@ -177,6 +179,49 @@ func TestBuildItemRemoved(t *testing.T) {
 
 	if _, ok := BuildItemRemoved(prev, Item{Kind: kindSkill, Name: "zzz"}); ok {
 		t.Error("absent item: ok = true; want false")
+	}
+	if after := fmt.Sprintf("%+v", *prev); after != before {
+		t.Errorf("prev mutated:\n%s\n%s", before, after)
+	}
+}
+
+// An MCP server or A2A agent is one key in each tool config row; a picked
+// list loses the item, and its last item takes the whole install with it.
+func TestBuildItemRemoved_ServersAndPickedList(t *testing.T) {
+	prev := &state.File{SchemaVersion: "3", Environment: "demo",
+		Skills: []state.FileEntry{{Target: "s1", Source: "s"}},
+		Adapter: state.AdapterSection{ID: "codex", Files: []state.FileEntry{
+			{Target: ".codex/config.toml", Merge: "deep", Keys: []string{"mcp_servers.a2a-g1", "mcp_servers.m1", "mcp_servers.m2"}},
+			{Target: ".mcp.json", Merge: "deep", Keys: []string{"mcpServers.m1"}},
+		}},
+		Only: []string{"mcp/m1", "skill/s"},
+	}
+	before := fmt.Sprintf("%+v", *prev)
+
+	out, ok := BuildItemRemoved(prev, Item{Kind: kindMCP, Name: "m1"})
+	if !ok || len(out.Adapter.Files) != 1 ||
+		!reflect.DeepEqual(out.Adapter.Files[0].Keys, []string{"mcp_servers.a2a-g1", "mcp_servers.m2"}) {
+		t.Errorf("mcp/m1: ok=%v rows=%+v; want m1 gone from the first row and the second row gone", ok, out.Adapter.Files)
+	}
+	if !reflect.DeepEqual(out.Only, []string{"skill/s"}) || len(out.Skills) != 1 {
+		t.Errorf("mcp/m1: Only=%v Skills=%+v; want [skill/s] and the skill kept", out.Only, out.Skills)
+	}
+
+	out, ok = BuildItemRemoved(prev, Item{Kind: kindA2A, Name: "g1"})
+	if !ok || !reflect.DeepEqual(out.Adapter.Files[0].Keys, []string{"mcp_servers.m1", "mcp_servers.m2"}) {
+		t.Errorf("a2a/g1: ok=%v rows=%+v; want the a2a-g1 key gone", ok, out.Adapter.Files)
+	}
+	if _, ok := BuildItemRemoved(prev, Item{Kind: kindMCP, Name: "zzz"}); ok {
+		t.Error("absent server: ok = true; want false")
+	}
+
+	last := &state.File{SchemaVersion: "3", Environment: "demo", Only: []string{"mcp/m1"},
+		RuntimeFiles: []state.FileEntry{{Target: "r1"}},
+		Adapter:      state.AdapterSection{ID: "codex", Files: []state.FileEntry{{Target: ".mcp.json", Merge: "deep", Keys: []string{"mcpServers.m1", "env.X"}}}},
+	}
+	out, ok = BuildItemRemoved(last, Item{Kind: kindMCP, Name: "m1"})
+	if !ok || len(state.WalkEntries(out)) != 0 || len(out.Only) != 0 {
+		t.Errorf("last picked item: ok=%v out=%+v; want everything removed", ok, out)
 	}
 	if after := fmt.Sprintf("%+v", *prev); after != before {
 		t.Errorf("prev mutated:\n%s\n%s", before, after)

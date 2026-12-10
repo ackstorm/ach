@@ -321,16 +321,16 @@ func (c *commit) run(ctx context.Context) (Result, error) {
 	if err != nil {
 		return result, err
 	}
+	if m, err = c.pick(m, existingState); err != nil {
+		return result, err
+	}
 	result.RuntimeSummary, result.Models = c.runtimeSummary(m)
 	result.ContextSummary = c.contextSummary(m)
 	result.Notice = m.Notice
 	c.maybeKill(5)
 
 	// Step 6: scope-aware diff.
-	diffTargets, err := c.step6Diff(m)
-	if err != nil {
-		return result, err
-	}
+	diffTargets := c.step6Diff(m)
 	c.maybeKill(6)
 
 	// Steps 7-9: fetch / extract / hash+classify. The W3-05 concrete
@@ -416,7 +416,7 @@ func (c *commit) run(ctx context.Context) (Result, error) {
 		// precedence per spec §6.3 and skips it). The gate lives here in
 		// the orchestrator where c.opts is in scope (per D-11/PATTERNS),
 		// NOT inside Render.
-		projectPlugins := !c.opts.OnlyRuntime
+		projectPlugins := c.includeContext()
 		// projectPlugins reads <base>/plugin; plugins were extracted to the
 		// ephemeral pluginStageRoot above, so the projection source is
 		// <achDir>/tmp/plugin (this run's diffTargets only). RenderRuntime
@@ -513,16 +513,56 @@ func (c *commit) run(ctx context.Context) (Result, error) {
 }
 
 // includeRuntime reports whether this run writes the direct runtime block:
-// on by default, off under NoRuntime and under --only (which (re)installs
-// one item and nothing else).
+// on by default, off under NoRuntime and under --only for a plugin or Skill
+// (which (re)installs that one item and nothing else).
 func (c *commit) includeRuntime() bool {
-	return !c.opts.NoRuntime && c.opts.Only == nil
+	return !c.opts.NoRuntime && (c.opts.Only == nil || c.opts.Only.isRuntime())
+}
+
+// includeContext reports whether this run projects context: off under
+// OnlyRuntime and under --only for an MCP server or an A2A agent.
+func (c *commit) includeContext() bool {
+	return !c.opts.OnlyRuntime && !c.opts.Only.isRuntime()
+}
+
+// pick cuts the manifest down to what this run installs: the --only item, or
+// the items the folder holds when the Environment was installed with --only
+// (state.File.Only). Any other run takes the whole manifest.
+func (c *commit) pick(m *manifest.Manifest, existing *state.File) (*manifest.Manifest, error) {
+	if it := c.opts.Only; it != nil {
+		m = pickItems(m, []string{it.Key()})
+		if len(itemRefs(m, it.Kind)) == 0 {
+			return nil, &exit.CodedError{
+				Code: exit.General,
+				Msg:  fmt.Sprintf("%s %q is not in environment %q", it.Kind, it.Name, c.opts.Environment),
+			}
+		}
+		return m, nil
+	}
+	if existing != nil && len(existing.Only) > 0 {
+		return pickItems(m, existing.Only), nil
+	}
+	return m, nil
+}
+
+// itemRefs returns the manifest's refs of one --only kind.
+func itemRefs(m *manifest.Manifest, kind string) []manifest.ContentRef {
+	switch {
+	case isRuntimeKind(kind) && m.Runtime == nil, !isRuntimeKind(kind) && m.Context == nil:
+		return nil
+	case kind == kindMCP:
+		return m.Runtime.MCPServers
+	case kind == kindA2A:
+		return m.Runtime.A2AAgents
+	case kind == kindSkill:
+		return m.Context.Skills
+	}
+	return m.Context.Plugins
 }
 
 // runtimeSummary tallies the runtime block and lists its model ids.
 func (c *commit) runtimeSummary(m *manifest.Manifest) (RuntimeSummary, []string) {
-	includeRuntime := c.includeRuntime()
-	if !includeRuntime || m == nil || m.Runtime == nil {
+	if c.opts.Only != nil || !c.includeRuntime() || m == nil || m.Runtime == nil {
 		return RuntimeSummary{}, nil
 	}
 	models := make([]string, 0, len(m.Runtime.Models))
@@ -538,8 +578,7 @@ func (c *commit) runtimeSummary(m *manifest.Manifest) (RuntimeSummary, []string)
 }
 
 func (c *commit) contextSummary(m *manifest.Manifest) ContextSummary {
-	includeContext := !c.opts.OnlyRuntime
-	if !includeContext || m == nil || m.Context == nil {
+	if !c.includeContext() || m == nil || m.Context == nil {
 		return ContextSummary{}
 	}
 	return ContextSummary{
@@ -899,15 +938,14 @@ func (dt diffTarget) isExtractableContent() bool {
 //   - opts.OnlyRuntime  → runtime only (skip context entirely)
 //   - opts.NoRuntime    → context only (skip runtime entirely)
 //   - default           → runtime + context (runtime-on-by-default)
-//   - opts.Only         → that one plugin/skill (matched by name or id);
-//     an error when the manifest does not carry it
-func (c *commit) step6Diff(m *manifest.Manifest) ([]diffTarget, error) {
+//   - opts.Only         → that one item: pick already cut the manifest to it
+func (c *commit) step6Diff(m *manifest.Manifest) []diffTarget {
 	var targets []diffTarget
 	if m == nil {
-		return targets, nil
+		return targets
 	}
 
-	includeContext := !c.opts.OnlyRuntime
+	includeContext := c.includeContext()
 	includeRuntime := c.includeRuntime()
 
 	if includeContext && m.Context != nil {
@@ -935,18 +973,7 @@ func (c *commit) step6Diff(m *manifest.Manifest) ([]diffTarget, error) {
 			targets = append(targets, diffTarget{Kind: "a2aAgent", Ref: r})
 		}
 	}
-	if it := c.opts.Only; it != nil {
-		targets = slices.DeleteFunc(targets, func(dt diffTarget) bool {
-			return dt.Kind != it.Kind || (dt.Ref.Name != it.Name && dt.Ref.ID != it.Name)
-		})
-		if len(targets) == 0 {
-			return nil, &exit.CodedError{
-				Code: exit.General,
-				Msg:  fmt.Sprintf("%s %q is not in environment %q", it.Kind, it.Name, c.opts.Environment),
-			}
-		}
-	}
-	return targets, nil
+	return targets
 }
 
 // warnDropped emits up to two end-of-hydration stderr warnings; exit code is
@@ -1129,20 +1156,31 @@ func (c *commit) composeNextState(existing *state.File, m *manifest.Manifest, re
 		next.RuntimeFiles = existing.RuntimeFiles
 		next.Adapter = existing.Adapter
 		next.EnvVersion = existing.EnvVersion
+		next.Only = existing.Only
 	}
 	if m != nil && m.Environment != "" && next.Environment == "" {
 		next.Environment = m.Environment
 	}
 
-	// --only MERGES: everything is carried forward (RuntimeFiles and Adapter
-	// included — runtime was not written) and only the item's rows in its
-	// bucket are swapped for the fresh render's. The render holds just this
-	// item (the per-run stage root only has it), so every fresh row of that
-	// bucket is the item's; a prior row is the item's when owns() says so or
-	// it shares a fresh row's Source (an item picked by id, or a skill staged
-	// under its <env>-<name> de-collision prefix).
+	// --only MERGES: everything is carried forward and only the item is
+	// swapped for the fresh render's. A folder that does not hold the whole
+	// Environment (no state yet, or a picked list) records the item as picked.
+	//
+	// An MCP server or A2A agent adds its key to the adapter rows. A plugin or
+	// Skill swaps its rows in its bucket: the render holds just this item (the
+	// per-run stage root only has it), so every fresh row of that bucket is
+	// the item's; a prior row is the item's when owns() says so or it shares a
+	// fresh row's Source (an item picked by id, or a skill staged under its
+	// <env>-<name> de-collision prefix).
 	if it := c.opts.Only; it != nil {
+		if (existing == nil || len(existing.Only) > 0) && !slices.Contains(next.Only, it.Key()) {
+			next.Only = append(slices.Clone(next.Only), it.Key())
+		}
 		if !adapterRan {
+			return next
+		}
+		if it.isRuntime() {
+			next.Adapter = withServers(next.Adapter, adapterSectionFromRender(platformID, render))
 			return next
 		}
 		fresh := *it.bucket(&state.File{Plugins: pluginsSectionFromRender(render), Skills: skillsSectionFromRender(render)})
@@ -1319,7 +1357,8 @@ func addPublishedCounts(result *Result, rr RenderResult) {
 // canonical secret-free cache + the state rows that let --sync/uninstall and
 // drift see runtime entries (incl. models, which have no adapter destination).
 func (c *commit) step10bRuntimeMirror(m *manifest.Manifest, includeRuntime bool, result *Result) ([]state.FileEntry, error) {
-	if c.opts.DryRun || !includeRuntime {
+	// An --only run writes one server: the mirror keeps the last whole run's.
+	if c.opts.DryRun || !includeRuntime || c.opts.Only != nil {
 		return nil, nil
 	}
 	rf, err := c.writeRuntimeMirror(m)
