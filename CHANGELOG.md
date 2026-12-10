@@ -4,6 +4,10 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Fixed
+
+- Enterprise console: the "Admin only" tag beside the sidebar's Organization heading stays on one line; it broke in two in a narrow sidebar.
+
 ## [1.3.27] - 2026-12-10
 
 ### Added
