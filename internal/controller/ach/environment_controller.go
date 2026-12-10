@@ -380,15 +380,14 @@ func (r *EnvironmentReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 	if snap.Stale {
 		return ctrl.Result{RequeueAfter: staleRequeueAfter}, nil
 	}
-	if unresolvedContent.total() > 0 {
-		// Plugin / skill / prompt / instruction / marketplace content writes NOTIFY
-		// their own controllers, not Environment, so no event re-enqueues this
-		// Environment when a referenced plugin's / skill's / prompt's /
-		// instruction's content lands.
-		// Without a shorter requeue the Environment would sit
-		// ExecutionResourcesResolved=False until the 5-min steady-state tick.
-		// Converge on a content-wait cadence.
-		return ctrl.Result{RequeueAfter: pluginUnresolvedRequeueAfter}, nil
+	if totalUnresolved > 0 {
+		// Nothing re-enqueues this Environment when what it waits for lands:
+		// content writes (plugin, skill, prompt, instruction, marketplace)
+		// NOTIFY their own controllers, and a model, MCP server, agent or
+		// guardrail added in LiteLLM shows only in a later snapshot. Without a
+		// shorter requeue it would sit ExecutionResourcesResolved=False until
+		// the 5-min steady-state tick, after the snapshot's own 5-min refresh.
+		return ctrl.Result{RequeueAfter: unresolvedRequeueAfter}, nil
 	}
 	return ctrl.Result{RequeueAfter: 5 * time.Minute}, nil
 }
@@ -425,12 +424,11 @@ func runtimeUnresolved(rt achv1alpha1.RuntimeBlock, snap snapshot.LiteLLMSnapsho
 // adaptive-backoff recovery (issue #30) without hammering the apiserver.
 const staleRequeueAfter = 15 * time.Second
 
-// pluginUnresolvedRequeueAfter is the requeue cadence when one or more
-// context plugins, skills, prompts or instructions are referenced but not yet
-// content-present. Plugin, skill, prompt, instruction and marketplace projection
-// writes do not enqueue Environments, so this poll is how the Environment
-// converges to Available once content lands.
-const pluginUnresolvedRequeueAfter = 30 * time.Second
+// unresolvedRequeueAfter is the requeue cadence while a referenced runtime
+// resource is missing from the LiteLLM snapshot or a context plugin, skill,
+// prompt or instruction is not yet content-present. Neither enqueues the
+// Environment when it lands, so this poll is how it converges to Available.
+const unresolvedRequeueAfter = 30 * time.Second
 
 // contextRefsUnresolved returns the refs in refs that are not content-present:
 // a ref must resolve by name AND have last_successful_refresh set (resolve

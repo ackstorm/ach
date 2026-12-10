@@ -11,6 +11,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ### Fixed
 
+- An Environment that names a model, MCP server, agent or guardrail LiteLLM does not have yet becomes Available within about 5 minutes of it appearing in LiteLLM. It re-checked only every 5 minutes, on a clock separate from ACH's 5-minute LiteLLM refresh, so it could take 10.
 - `examples/lite`: ACH and alitellm-operator-lite start once LiteLLM is ready, not when its container starts. A login right after `docker compose up` answered 503 while LiteLLM still ran its migrations.
 
 ## [1.3.26] - 2026-12-10
