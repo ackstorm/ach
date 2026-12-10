@@ -80,7 +80,8 @@ or remove exactly that later without touching the user's own settings.
 - Global first: the organization's baseline and the user's team Environment usually go in
   once with `ach-cli environment hydrate <env> -g --target <tool>`; tool Environments go into
   the project folders that use them. Where the organization names Environments by prefix,
-  the name says which (`team-*` and `extras-*` globally, `tools-*` in folders).
+  the name says which (`team-*` and `extras-*` globally, `tools-*` in the folders that use
+  them, or globally for a system used in every project, such as search or mail).
 - `--target` is needed the first time an Environment goes somewhere (`environment clone`, a
   first `environment hydrate`, with or without `-g`). After that leave it out: a hydrate updates
   the tools the Environment is already hydrated for, and adding a tool takes `--target` once.
