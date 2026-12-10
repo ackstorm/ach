@@ -35,4 +35,11 @@ for metric in "${required[@]}"; do
   }
 done
 
+# The coding-tool series are stored as raw deltas (otlp-native-delta-ingestion):
+# rate() and increase() read them wrong, only sum_over_time() adds them up.
+if grep -n '"expr"' "$repo"/deploy/helm/ach/dashboards/ach-coding-tools.json | grep -E '(^|[^_a-z])(i?rate|increase)\('; then
+  echo "ach-coding-tools.json: delta series need sum_over_time, not rate/increase" >&2
+  exit 1
+fi
+
 echo "grafana metric-name check OK (${#dashboards[@]} dashboards)"

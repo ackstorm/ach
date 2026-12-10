@@ -1,7 +1,7 @@
 # Grafana dashboards for ACH
 
-Two importable dashboards for the ACH observability surface. Both share a
-`datasource` + `namespace` template variable.
+Three importable dashboards for the ACH observability surface. All take a
+`datasource` template variable; the two control-plane ones also take `namespace`.
 
 > **The JSON lives in [`deploy/helm/ach/dashboards/`](../../deploy/helm/ach/dashboards/)**,
 > inside the chart — Helm cannot read files outside its own directory, and a
@@ -12,6 +12,7 @@ Two importable dashboards for the ACH observability surface. Both share a
 |------|-----|--------|
 | `ach-routing.json` | `ach-routing` | Forwarder + content-service + keys: request rate by route/outcome/key_type, `pk`-on-runtime security signal, latencies, bytes by kind, external-ref refresh, key-cache hit ratio, LiteLLM reachability |
 | `ach-control-plane.json` | `ach-control-plane` | Control-plane health: environments available, forwarder/content-service rates & latency, LiteLLM, external-ref, key cache, operator internals (reconcile rate/latency/errors, workqueue depth), orphan cleanup |
+| `ach-coding-tools.json` | `ach-coding-tools` | Claude Code usage the forwarder relays (`hydrate --telemetry`), filtered by user and SSO group: active users, sessions, active time, cost, tokens, lines, commits, pull requests, edit accept rate, trends and top users. The series are deltas, so every query uses `sum_over_time`; `make qa-dashboards` refuses `rate`/`increase` in it |
 
 ## Import
 
