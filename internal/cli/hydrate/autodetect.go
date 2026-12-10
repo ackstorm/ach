@@ -78,7 +78,7 @@ func Autodetect(root string, stderr io.Writer) (string, error) {
 		return "", &exit.CodedError{
 			Code: exit.General,
 			Msg: fmt.Sprintf(
-				"no agent target detected at %s; pass --target <id> (one of: %s)",
+				"no agent target detected at %s; pass --target <id> or set ACH_TARGET (one of: %s)",
 				root, registeredIDs(),
 			),
 		}
@@ -91,7 +91,7 @@ func Autodetect(root string, stderr io.Writer) (string, error) {
 		return "", &exit.CodedError{
 			Code: exit.General,
 			Msg: fmt.Sprintf(
-				"multiple agent targets detected at %s: %s; pass --target <id> to disambiguate",
+				"multiple agent targets detected at %s: %s; pass --target <id> or set ACH_TARGET to disambiguate",
 				root, strings.Join(matched, ", "),
 			),
 		}

@@ -4,6 +4,10 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Changed
+
+- `ach-cli environment hydrate`: the "no agent target detected" and "multiple agent targets detected" errors now name `ACH_TARGET` beside `--target`. The variable already worked (`export ACH_TARGET="opencode,codex"`); only `environment clone` mentioned it.
+
 ## [1.3.26] - 2026-12-10
 
 ### Added
