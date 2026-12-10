@@ -104,7 +104,7 @@ describe('AppShell — sidebar nav', () => {
   it('Organization sits after Observability, for admins only', () => {
     renderShell({ ...ME, is_admin: true });
     expect(screen.getAllByRole('navigation').map((nav) => nav.getAttribute('aria-label'))).toEqual(['Overview', 'Access', 'Runtime', 'Observability', 'Organization', 'Help']);
-    expect(screen.getByText('Admin only')).toBeInTheDocument();
+    expect(screen.getByText('Admin')).toBeInTheDocument();
     const org = screen.getByRole('navigation', { name: 'Organization' });
     const toggle = within(org).getByRole('button', { name: 'Analytics' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');

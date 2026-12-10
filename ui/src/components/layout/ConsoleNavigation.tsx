@@ -53,7 +53,7 @@ export function ConsoleNavigation({ onNavigate, collapsed = false }: { onNavigat
       {TRACES_ITEM && (enterprise ? link(TRACES_ITEM.to, TRACES_ITEM.label, TRACES_ITEM.Icon) : !collapsed && disabled(TRACES_ITEM, 'nav-disabled'))}
     </nav>
     {isAdmin && <>
-      <div className="nav-label">Organization <span className="nav-tag">Admin only</span></div>
+      <div className="nav-label">Organization <span className="nav-tag">Admin</span></div>
       <nav className="nav" aria-label="Organization">
         {!collapsed && <button type="button" className="nav-toggle" aria-expanded={orgOpen} aria-controls="organization-analytics-navigation" onClick={() => setOrgOpen(!orgOpen)}><ChartNoAxesCombined aria-hidden="true" />Analytics<ChevronDown className="chevron" aria-hidden="true" /></button>}
         {(orgOpen || collapsed) && <div id="organization-analytics-navigation">
