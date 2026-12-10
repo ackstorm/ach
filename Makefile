@@ -854,7 +854,7 @@ E2E_LITE_COMPOSE = ACH_VERSION=e2e-lite E2E_LITE_DIR=$(CURDIR)/test/e2e/lite \
 e2e-lite: e2e-lite-down ## ach lite end to end against examples/lite (stack KEPT up; `make e2e-lite-down` removes it).
 	$(MAKE) build-image IMG=ghcr.io/ackstorm/ach:e2e-lite
 	mkdir -p .gocache/e2e-lite && cp -r examples/lite/resources .gocache/e2e-lite/resources
-	$(E2E_LITE_COMPOSE) up -d
+	$(E2E_LITE_COMPOSE) up -d --wait
 	$(call container_target,_e2e-lite)
 _e2e-lite:
 	go test -tags=e2e_lite -v -count=1 -timeout 15m ./test/e2e/lite

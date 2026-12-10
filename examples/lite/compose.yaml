@@ -40,6 +40,11 @@ services:
       - ./litellm.yaml:/app/config.yaml:ro
     depends_on:
       postgres: {condition: service_healthy}
+    # Ready once its migrations ran: ACH creates each user in LiteLLM at login.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4000/health/readiness')"]
+      interval: 5s
+      retries: 60
 
   # The LiteLLM resources (models, teams, MCP servers) from litellm-resources/,
   # read at start: restart it after an edit.
@@ -52,7 +57,7 @@ services:
       - ./litellm-resources:/config:ro
       - alitellm:/data
     depends_on:
-      litellm: {condition: service_started}
+      litellm: {condition: service_healthy}
     restart: unless-stopped
 
   dex:
@@ -94,7 +99,7 @@ services:
       - cache:/var/cache/ach
     depends_on:
       postgres: {condition: service_healthy}
-      litellm: {condition: service_started}
+      litellm: {condition: service_healthy}
       valkey: {condition: service_started}
       dex: {condition: service_started}
 

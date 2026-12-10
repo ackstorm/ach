@@ -114,7 +114,9 @@ ACH_VERSION=v1.3.24 docker compose up
 The Environment offers two models: `gpt-4o-mini` from LiteLLM's own
 `litellm.yaml`, and `gpt-4.1-mini`, a `LiteLLMModel` in `litellm-resources/`.
 alitellm-operator-lite reads its folder only at start: restart it after an
-edit. Keep at least one model in `litellm.yaml`, because a LiteLLM with no
+edit. ACH reads LiteLLM's models every 5 minutes, so a model the operator adds
+reaches the Environment within 5 minutes: on a first start the Environment
+shows `gpt-4.1-mini` unresolved until then. Keep at least one model in `litellm.yaml`, because a LiteLLM with no
 model answers 500 on `/model/info` and the operator cannot add the first one.
 
 ## Run it on Amazon ECS
