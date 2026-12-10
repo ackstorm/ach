@@ -9,6 +9,10 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 - `ach-cli environment hydrate <environment> --only` also takes one MCP server or A2A agent (`mcp/<name>`, `a2a/<name>`), and `environment uninstall --only` removes one: take a single server into a folder without the rest of its Environment. A folder that got an Environment through `--only` now remembers the picked items: `environment hydrate` without `--only` and `launch --update-environments` update those and install nothing more, where they used to install the whole Environment. To install the whole Environment in such a folder, run `environment uninstall <environment>` and hydrate it again. In a folder that holds the whole Environment, `--only` still refreshes just that item. A folder with picked items needs this version of `ach-cli` or newer.
 - `ach-cli environment hydrate`: the "no agent target detected" and "multiple agent targets detected" errors now name `ACH_TARGET` beside `--target`. The variable already worked (`export ACH_TARGET="opencode,codex"`); only `environment clone` mentioned it.
 
+### Fixed
+
+- `examples/lite`: ACH and alitellm-operator-lite start once LiteLLM is ready, not when its container starts. A login right after `docker compose up` answered 503 while LiteLLM still ran its migrations.
+
 ## [1.3.26] - 2026-12-10
 
 ### Added
