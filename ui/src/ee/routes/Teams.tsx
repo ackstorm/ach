@@ -102,10 +102,9 @@ export function Teams() {
   const bars = rows.flatMap((t) => { const v = m.value(t); return v == null ? [] : [{ name: t.name, value: v, display: m.show(v) }]; }).sort((a, b) => b.value - a.value);
   return <>{head(d.generated_at)}
     <p className="report-source-note">{periodLabel(d.usage_window)} · {formatInt(rows.length)} teams</p>
-    <Panel title="Compare teams" subtitle="Pick a measure; teams without data for it are left out" className="report-gap">
-      <select className="team-picker" aria-label="Measure" value={m.label} onChange={(e) => setMeasure(e.target.value)}>
+    <Panel title="Compare teams" subtitle="Pick a measure; teams without data for it are left out" className="report-gap" action={<select className="team-picker" aria-label="Measure" value={m.label} onChange={(e) => setMeasure(e.target.value)}>
         {MEASURES.map((x) => <option key={x.label} value={x.label}>{x.label}</option>)}
-      </select>
+      </select>}>
       <Bars rows={bars} share={false} />
     </Panel>
     <Panel title="Teams" subtitle="Red is outside the console targets" className="report-gap">
