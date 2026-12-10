@@ -627,7 +627,7 @@ its recorded targets.
 
 Examples:
   ach-cli environment hydrate frontend-dev --only plugin/code-review -g --target claude-code
-  ach-cli environment hydrate extras-google-rw --only mcp/mcp-google-drive
+  ach-cli environment hydrate tools-google-rw --only mcp/mcp-google-drive
 
 Exit codes:
   0 success   1 usage/credential error   2 local edits would be lost

@@ -191,14 +191,18 @@ What each condition blocks:
   - a baseline everyone gets (`authorizedTeams: [default]`), hydrated globally;
   - `team-<dept>`, hydrated globally by that team: its instructions and generic skills.
     Keep MCP servers out of it, or they load in every member's session;
-  - `extras-<what>`, opt-in and hydrated globally: capabilities used the same way in any
-    project (search, browser, mail, voice);
-  - `tools-<what>`, hydrated in the project folders that need it: one tool or capability
-    with its MCP servers, skills and A2A agents together;
+  - `tools-<what>`: one system or data source (a cloud, mail, chat, search, the web) with
+    its MCP servers, skills and A2A agents together, hydrated where it is used: the
+    project folders that need it, or globally for one used in every project. An add-on
+    to a system is a suffix on the same name (`-ro`, `-rw`, `-admin`), not a new prefix;
+  - `extras-<what>`, opt-in and hydrated globally: ways of working that reach no system
+    (commands, voice);
   - `grants-<what>`: access only, never hydrated;
   - `agents-<name>`: one per service agent (below).
 
-  Grants are a union, so a layer lists only what it adds to the baseline.
+  Grants are a union, so a layer lists only what it adds to the baseline: models the
+  baseline grants are not repeated in `tools-*`. An Environment that a key is scoped to
+  (`agents-<name>`, automations) lists every model its key needs.
 - **Read-only vs read-write.** Keep `-ro` and `-rw` MCP servers in separate
   Environments and authorize the write one to fewer teams.
 - **One Environment per service agent.** An automated agent gets its own Environment,
