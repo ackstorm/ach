@@ -67,7 +67,8 @@ and a global install (`-g`) is exempt. `environment uninstall` and
 ## `no agent target detected`
 
 The folder has no tool configuration yet, or has several. Pass
-`--target <tool>`.
+`--target <tool>`, or set `ACH_TARGET` (for example
+`export ACH_TARGET="opencode,codex"`) to use the same tools in every folder.
 
 ## `nothing hydrated in this folder yet`
 
