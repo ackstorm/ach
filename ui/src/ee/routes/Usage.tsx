@@ -30,7 +30,7 @@ export function DailyCost({ daily }: { daily: OrgUsageReport['daily'] }) {
   </div>;
 }
 
-function DailyCache({ daily }: { daily: OrgUsageReport['daily'] }) {
+export function DailyCache({ daily }: { daily: OrgUsageReport['daily'] }) {
   const n = daily.length;
   const line = (key: 'people' | 'agents') => daily.map((d, i) => ({ i, v: readShare(d[key]) })).filter((p) => p.v != null);
   return <div className="runway-chart" role="img" aria-label={`Prompt cache-read share per day for people and Environment keys, against the ${formatPercent(CACHE_TARGET, 0)} target`}>

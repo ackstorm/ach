@@ -12,12 +12,13 @@ import { UsageByModel } from '@/components/analytics/UsageByModel';
 import { Delta, previousRange } from '@/components/observability/KpiDelta';
 import { EvidenceSource, useEvidenceReport, useEvidenceWindow, type GenerationLatency } from '@/hooks/use-evidence-reports';
 import { abbreviate, formatCurrency, formatInt, formatPercent, formatSeconds } from '@/lib/format';
+import { CACHE_TARGET } from '@/lib/observability-targets';
 import type { StatsModelRow } from '@/lib/api-types';
 import { useConsoleDateRange } from '@/stores/console-range';
 import { EvidenceHero, RuntimeInsights, WorkClassification } from '../overview';
 import { OrgHead, OrgTooLong, OrgUnavailable } from '@ee/components/OrgParts';
 import { isActiveWeek, sumUsage, useOrgTeam, useOrgUsage, useOrganization, type UsageTotals } from '@ee/hooks/use-organization';
-import { DailyCost } from './Usage';
+import { DailyCache, DailyCost } from './Usage';
 import { Spark } from './Overview';
 
 // Thanos keeps about 35 days: an earlier comparison period reads as empty, not as zero.
@@ -77,6 +78,7 @@ export function OrgOverview() {
     <EvidenceHero range={range} />
     <div className="overview-grid"><div className="overview-main">
       <Panel title="Spend per day" subtitle="People, Environment keys and traffic with no ACH team · complete days"><DailyCost daily={d.daily} /></Panel>
+      <Panel title="Prompt cache read per day" subtitle={`Share of input served from the provider cache; dashed line at the ${formatPercent(CACHE_TARGET, 0)} target`}><DailyCache daily={d.daily} /></Panel>
     </div>
       <section className="panel insights"><div className="panel-title"><h2>Runtime</h2></div>
         <RuntimeInsights />
