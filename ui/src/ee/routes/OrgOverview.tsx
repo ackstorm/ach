@@ -77,8 +77,8 @@ export function OrgOverview() {
     </div>
     <EvidenceHero range={range} />
     <div className="overview-grid"><div className="overview-main">
-      <Panel title="Spend per day" subtitle="People, Environment keys and traffic with no ACH team · complete days"><DailyCost daily={d.daily} /></Panel>
-      <Panel title="Prompt cache read per day" subtitle={`Share of input served from the provider cache; dashed line at the ${formatPercent(CACHE_TARGET, 0)} target`}><DailyCache daily={d.daily} /></Panel>
+      <Panel title="Spend per day" subtitle="People, Environment keys and traffic with no ACH team · complete days" className="chart-centred"><DailyCost daily={d.daily} /></Panel>
+      <Panel title="Prompt cache read per day" subtitle={`Share of input served from the provider cache; dashed line at the ${formatPercent(CACHE_TARGET, 0)} target`} className="chart-centred"><DailyCache daily={d.daily} /></Panel>
     </div>
       <section className="panel insights"><div className="panel-title"><h2>Runtime</h2></div>
         <RuntimeInsights />

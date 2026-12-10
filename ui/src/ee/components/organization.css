@@ -6,3 +6,7 @@
 .console-ledger .days-cell b{font:500 11px var(--mono);color:var(--muted);min-width:2ch;text-align:right}
 .console-ledger .days-strip{display:block;flex:none}
 .console-ledger .team-picker{background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 10px;font:12px var(--sans);max-width:220px}
+/* A chart in a panel stretched to its row (the Overview's left column): centred in the space below the title. */
+.console-ledger .chart-centred { display:flex; flex-direction:column; }
+.console-ledger .chart-centred > .runway-chart { margin-block:auto; }
+.console-ledger .chart-centred > .panel-title { margin-bottom:16px; }
