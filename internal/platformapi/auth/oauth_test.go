@@ -49,7 +49,7 @@ func TestOAuthStore_PutGetTakeAndKinds(t *testing.T) {
 	if err != nil || !ok || got.Sub != "u@x" {
 		t.Fatalf("get: ok=%v err=%v got=%+v", ok, err, got)
 	}
-	if ok, _ := s.Get(ctx, "client", "abc", &got); ok {
+	if ok, _ := s.Get(ctx, "pending", "abc", &got); ok {
 		t.Fatal("kinds must not share a namespace")
 	}
 	if ok, _ = s.Take(ctx, "code", "abc", &got); !ok {
@@ -218,15 +218,22 @@ func TestRedirectAllowed_WildcardDomain(t *testing.T) {
 	}
 }
 
-func TestAuthorize_RejectsStoredClientWithDisallowedHost(t *testing.T) {
+// /register stores nothing, so /authorize takes any client_id (one it never
+// issued, or one issued before the store was lost) and the redirect policy is
+// the check.
+func TestAuthorize_UnregisteredClientAndTheRedirectPolicy(t *testing.T) {
 	f := withFakeDex(newAS(t), "u@x.com")
-	c := oauthClient{ClientID: "legacy", RedirectURIs: []string{"https://evil.example/cb"}}
-	if err := f.store.Put(context.Background(), "client", "legacy", c, time.Hour); err != nil {
-		t.Fatal(err)
+	w := f.do(t, "GET", authorizeURL("never-registered", nil), nil, nil)
+	if w.Code != 302 || !strings.HasPrefix(w.Header().Get("Location"), "http://dex.test/auth?state=") {
+		t.Fatalf("unregistered client: %d %s %s", w.Code, w.Header().Get("Location"), w.Body)
 	}
-	w := f.do(t, "GET", authorizeURL("legacy", map[string]string{"redirect_uri": "https://evil.example/cb"}), nil, nil)
+	w = f.do(t, "GET", authorizeURL("never-registered", map[string]string{"redirect_uri": "https://evil.example/cb"}), nil, nil)
 	if w.Code != 400 || w.Header().Get("Location") != "" {
-		t.Fatalf("stored client with disallowed host: %d %s", w.Code, w.Header().Get("Location"))
+		t.Fatalf("redirect outside the policy: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	w = f.do(t, "GET", authorizeURL("", nil), nil, nil)
+	if w.Code != 400 || w.Header().Get("Location") != "" || !strings.Contains(w.Body.String(), "client_id required") {
+		t.Fatalf("empty client_id: %d %s", w.Code, w.Header().Get("Location"))
 	}
 }
 
@@ -353,6 +360,20 @@ func TestASCallback(t *testing.T) {
 	// pending is single-use
 	if w := f.do(t, "GET", "/platform/oauth/as-callback?code=dexcode&state="+state, nil, cookie); w.Code != 400 {
 		t.Fatalf("pending replay: %d", w.Code)
+	}
+}
+
+// TestLogin_ClientIDOutlivesTheStore: a client_id registered before Valkey
+// lost its data still signs in, from /authorize through /token.
+func TestLogin_ClientIDOutlivesTheStore(t *testing.T) {
+	cid := registerClient(t, newAS(t))
+	f := withFakeDex(newAS(t), "u@x.com") // a fresh, empty store
+	installFakePKs(f)
+	state, cookie := startAuthorize(t, f, cid)
+	w := f.do(t, "GET", "/platform/oauth/as-callback?code=dexcode&state="+state, nil, cookie)
+	code := mustQuery(t, w.Header().Get("Location"), "code")
+	if w := f.do(t, "POST", "/platform/oauth/token", tokenForm(cid, map[string]string{"code": code}), formHdr); w.Code != 200 {
+		t.Fatalf("token: %d %s", w.Code, w.Body)
 	}
 }
 

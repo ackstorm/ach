@@ -56,7 +56,7 @@ CSRF / code injection; v0.9.0 security review, fixed in v0.9.1).
 ### ❌ `invalid_redirect_uri` registering an MCP web client (e.g. claude.ai)
 ```bash
 # POST /platform/oauth/register -> 400 invalid_redirect_uri
-# GET /platform/oauth/authorize  -> 400 "redirect_uri is not registered for this client"
+# GET /platform/oauth/authorize  -> 400 "redirect_uri is not allowed"
 ```
 ✅ Only loopback `http` redirects (ach-cli, OpenCode) are accepted by default.
 An `https` redirect needs its host in `platformApi.oauth.redirectHosts`

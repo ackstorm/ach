@@ -12,6 +12,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 - Enterprise console: Coding tools and Performance work with `platformApi.observability.thanosUrl` set and `clickhouseUrl` empty. They read only Thanos, but answered 503 `not_ready` without ClickHouse.
 - Enterprise console, Coding tools: "Lines changed" shows a dash when either side could not be read, instead of `+—`; "Edits accepted" says the edit decisions could not be read when their source failed, instead of reporting none.
+- Signing in no longer fails with a `client_id` ACH has forgotten. ACH dropped a registered OAuth client 90 days after registration, or when its Valkey lost its data; then the browser showed "unknown client_id" and `ach-cli login` waited until its 5-minute sign-in timeout, while `ach-cli login --no-browser` failed at once with `invalid_client`. The OpenCode plugin and MCP clients (Claude Code, Codex) were hit the same way. ACH now stores no registered client, so a `client_id` never expires; every `/authorize` still checks the redirect against `platformApi.oauth.redirectHosts` (loopback by default).
 
 ## [1.3.25] - 2026-12-10
 

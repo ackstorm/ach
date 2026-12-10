@@ -148,8 +148,13 @@ func TestDeviceGrant_Rejects(t *testing.T) {
 	installFakePKs(f)
 	a, b := registerClient(t, f), registerClient(t, f)
 
-	if w := f.do(t, "POST", "/platform/oauth/device_authorization", "client_id=nope", formHdr); w.Code != 400 || !strings.Contains(w.Body.String(), "invalid_client") {
-		t.Fatalf("unknown client: %d %s", w.Code, w.Body)
+	if w := f.do(t, "POST", "/platform/oauth/device_authorization", "client_id=", formHdr); w.Code != 400 || !strings.Contains(w.Body.String(), "invalid_request") {
+		t.Fatalf("empty client_id: %d %s", w.Code, w.Body)
+	}
+	// /register stores nothing: a client_id it never issued, or one issued
+	// before the store was lost, starts a device grant all the same.
+	if w := f.do(t, "POST", "/platform/oauth/device_authorization", "client_id=never-registered", formHdr); w.Code != 200 || !strings.Contains(w.Body.String(), "device_code") {
+		t.Fatalf("unregistered client: %d %s", w.Code, w.Body)
 	}
 	if w := f.do(t, "POST", "/platform/oauth/device", "user_code=ZZZZ-ZZZZ", sameOriginForm); w.Code != 200 || !strings.Contains(w.Body.String(), "not found") {
 		t.Fatalf("unknown code: %d %s", w.Code, w.Body)

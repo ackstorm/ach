@@ -79,14 +79,9 @@ func (d OAuthDeps) deviceAuthorization(w http.ResponseWriter, r *http.Request) {
 		oauthError(w, 400, "invalid_request", "form body required")
 		return
 	}
-	var client oauthClient
-	ok, err := d.Store.Get(r.Context(), "client", r.PostForm.Get("client_id"), &client)
-	if err != nil {
-		oauthError(w, 500, "server_error", "")
-		return
-	}
-	if !ok {
-		oauthError(w, 400, "invalid_client", "unknown client_id")
+	clientID := r.PostForm.Get("client_id")
+	if clientID == "" {
+		oauthError(w, 400, "invalid_request", "client_id required")
 		return
 	}
 	deviceCode, err := NewSessionID()
@@ -99,7 +94,7 @@ func (d OAuthDeps) deviceAuthorization(w http.ResponseWriter, r *http.Request) {
 		oauthError(w, 500, "server_error", "")
 		return
 	}
-	rec := oauthDevice{ClientID: client.ClientID, UserCode: userCode, Status: deviceStatusPending,
+	rec := oauthDevice{ClientID: clientID, UserCode: userCode, Status: deviceStatusPending,
 		MCPKey: mcpKeyFromResource(r.PostForm["resource"], d.Issuer), LoginHint: normalizeEmail(r.PostForm.Get("login_hint"))}
 	if err := d.Store.Put(r.Context(), "device", deviceCode, rec, deviceTTL); err != nil {
 		oauthError(w, 500, "server_error", "")
