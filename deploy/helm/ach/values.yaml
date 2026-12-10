@@ -158,11 +158,13 @@ platformApi:
       mode: resolve
   # observability (Enterprise; rendered only with enterprise.enabled=true): serves
   # each person's own traces under /platform/observability.
-  # Off while clickhouseUrl is empty (the routes answer 503 not_ready). secretName
+  # Off while clickhouseUrl is empty (the routes answer 503 not_ready), except
+  # Performance and Coding tools, which read thanosUrl alone. secretName
   # is a Secret holding ACH_OBSERVABILITY_CLICKHOUSE_USER and _PASSWORD for a
   # read-only ClickHouse user; projectIds is the Langfuse project allow-list.
   # thanosUrl (optional) is the Prometheus query API for the Performance
-  # gateway metrics; empty = those report not_instrumented.
+  # gateway metrics and the Coding tools metrics; empty = those report
+  # not_instrumented.
   # Without Enterprise every /platform/observability route answers 403
   # enterprise_only and none of these values is rendered.
   observability:

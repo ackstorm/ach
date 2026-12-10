@@ -37,6 +37,21 @@ it('shows a missing metric as a dash, never zero', () => {
   expect(within(card as HTMLElement).getByText('—')).toBeInTheDocument();
 });
 
+it('shows lines changed only when both sides were read', () => {
+  state.query = { data: report({ lines_added: metric(null, 'partial', 'no_series') }) };
+  render(<Coding />);
+  const card = screen.getByText('Lines changed').closest('.metric')!;
+  expect(within(card as HTMLElement).getByText('—')).toBeInTheDocument();
+  expect(screen.queryByText(/\+— \//)).not.toBeInTheDocument();
+});
+
+it('says edit decisions could not be read when their source failed', () => {
+  state.query = { data: report({ edits: { state: 'partial', reason: 'source_unavailable', rows: [] } }) };
+  render(<Coding />);
+  expect(screen.getByText('Edit decisions could not be read.')).toBeInTheDocument();
+  expect(screen.queryByText('No edit decisions in this period.')).not.toBeInTheDocument();
+});
+
 it('says a breakdown had no activity rather than drawing empty bars', () => {
   state.query = { data: report() };
   render(<Coding />);

@@ -46,9 +46,9 @@ platformApi:
 
 | Value | Notes |
 |---|---|
-| `clickhouseUrl` | Empty leaves the pages without data. When set, `secretName` and at least one entry in `projectIds` are required |
+| `clickhouseUrl` | Empty leaves the pages without data, except Performance and Coding tools. When set, `secretName` and at least one entry in `projectIds` are required |
 | `secretName` | A Secret in the ACH namespace with the keys `ACH_OBSERVABILITY_CLICKHOUSE_USER` and `ACH_OBSERVABILITY_CLICKHOUSE_PASSWORD` |
-| `thanosUrl` | Empty leaves the Performance page without gateway metrics. It reads LiteLLM series labelled `user=<email>` |
+| `thanosUrl` | Empty leaves the Performance and Coding tools pages without metrics. They read only Thanos, so they work without `clickhouseUrl`. Performance reads LiteLLM series labelled `user=<email>` |
 
 Create a ClickHouse user for this, read-only, with access to the metadata
 columns and not to the text of conversations. On a replicated ClickHouse,
