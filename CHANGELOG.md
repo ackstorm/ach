@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.3.25] - 2026-12-10
+
 ### Added
 
 - Enterprise console: Analytics, Coding tools shows each person their own Claude Code activity for the selected period: sessions, active time, lines changed, commits, pull requests, accepted and rejected edits by tool and language, and Claude Code's own cost and token estimates by model. It reads the metrics `hydrate --telemetry` sends, from the Thanos set in `platformApi.observability.thanosUrl`.
