@@ -104,7 +104,9 @@ describe('AppShell — sidebar nav', () => {
   it('Organization sits after Observability, for admins only', () => {
     renderShell({ ...ME, is_admin: true });
     expect(screen.getAllByRole('navigation').map((nav) => nav.getAttribute('aria-label'))).toEqual(['Overview', 'Access', 'Runtime', 'Observability', 'Organization', 'Help']);
+    expect(screen.getByText('Admin only')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Adoption' })).toHaveAttribute('href', '/organization/adoption');
+    expect(screen.getByRole('link', { name: 'Teams' })).toHaveAttribute('href', '/organization/teams');
     expect(screen.getByRole('link', { name: 'Members' })).toHaveAttribute('href', '/organization/members');
     expect(screen.getByRole('link', { name: 'Environment keys' })).toHaveAttribute('href', '/organization/environment-keys');
     expect(screen.getByRole('link', { name: 'Usage' })).toHaveAttribute('href', '/organization/usage');

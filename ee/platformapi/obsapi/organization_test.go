@@ -16,7 +16,6 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	eeevidence "github.com/ackstorm/ach/ee/observability/evidence"
-	"github.com/ackstorm/ach/internal/db"
 	"github.com/ackstorm/ach/internal/keys"
 	"github.com/ackstorm/ach/internal/keystore"
 	"github.com/ackstorm/ach/internal/litellm"
@@ -33,11 +32,11 @@ func fakeOrg(reads *atomic.Int32, teamErr, memberErr error) orgDeps {
 			}
 			return eeevidence.OrgActivity{Usage: []eeevidence.OrgUsageRow{{UserID: "ana@x", Requests: 4}}}, nil
 		},
-		Members: func(context.Context) ([]db.Member, error) {
+		Members: func(context.Context) ([]Member, error) {
 			reads.Add(1)
-			return []db.Member{{Email: "ana@x", Joined: time.Now().Add(-48 * time.Hour)}}, memberErr
+			return []Member{{Email: "ana@x", Joined: time.Now().Add(-48 * time.Hour)}}, memberErr
 		},
-		KeyRefs:      func(context.Context) ([]db.EnvironmentKeyRef, error) { reads.Add(1); return nil, nil },
+		KeyRefs:      func(context.Context) ([]EnvironmentKeyRef, error) { reads.Add(1); return nil, nil },
 		DefaultTeams: []string{"default"},
 		Teams: func(context.Context) ([]litellm.TeamListEntry, error) {
 			reads.Add(1)
@@ -149,8 +148,8 @@ func TestOrganizationRoutesTakeTheWindowAndTheTeam(t *testing.T) {
 func TestOrganizationListsOnlyTheTeamsMembers(t *testing.T) {
 	var reads atomic.Int32
 	d := fakeOrg(&reads, nil, nil)
-	d.Members = func(context.Context) ([]db.Member, error) {
-		return []db.Member{{Email: "ana@x", Joined: time.Now()}, {Email: "bo@x", Joined: time.Now()}}, nil
+	d.Members = func(context.Context) ([]Member, error) {
+		return []Member{{Email: "ana@x", Joined: time.Now()}, {Email: "bo@x", Joined: time.Now()}}, nil
 	}
 	var rep eeevidence.OrganizationReport
 	rec := serveRoute(t, d, pathOrganization+"?team=data", true)

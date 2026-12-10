@@ -1,6 +1,6 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: LicenseRef-ACKstorm-EE
 
-package db
+package obsapi
 
 import (
 	"context"
@@ -9,6 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// The organization view reads ACH's own key tables for who has signed in.
 
 // Member is one person who has signed in to ACH: every owner of a personal key,
 // joined at their first one, with the Environment keys they hold now.

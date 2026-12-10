@@ -45,7 +45,7 @@ export function ConsoleNavigation({ onNavigate, collapsed = false }: { onNavigat
       {TRACES_ITEM && (enterprise ? link(TRACES_ITEM.to, TRACES_ITEM.label, TRACES_ITEM.Icon) : !collapsed && disabled(TRACES_ITEM, 'nav-disabled'))}
     </nav>
     {isAdmin && <>
-      <div className="nav-label">Organization</div>
+      <div className="nav-label">Organization <span className="nav-tag">Admin only</span></div>
       <nav className="nav" aria-label="Organization">{eeAdminNav.map((item) => enterprise ? link(item.to, item.label, item.Icon) : !collapsed && disabled(item, 'nav-disabled'))}</nav>
     </>}
     {hasApps && <nav className="nav nav-standalone" aria-label="Apps">{link('/apps', 'Apps', LayoutGrid)}</nav>}

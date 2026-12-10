@@ -21,7 +21,6 @@ import (
 
 	"github.com/ackstorm/ach/ee/classifier"
 	eeevidence "github.com/ackstorm/ach/ee/observability/evidence"
-	"github.com/ackstorm/ach/internal/db"
 	"github.com/ackstorm/ach/internal/edition"
 	"github.com/ackstorm/ach/internal/observability/evidence"
 	"github.com/ackstorm/ach/internal/platformapi/middleware"
@@ -102,9 +101,9 @@ func Hook(env edition.PlatformAPIEnv) (func(chi.Router), error) {
 		org.Latency, org.Classification = ee.Latency, ee.Classification
 	}
 	if env.Pool != nil {
-		org.Members = func(ctx context.Context) ([]db.Member, error) { return db.ListMembers(ctx, env.Pool) }
-		org.KeyRefs = func(ctx context.Context) ([]db.EnvironmentKeyRef, error) {
-			return db.ListEnvironmentKeyRefs(ctx, env.Pool)
+		org.Members = func(ctx context.Context) ([]Member, error) { return ListMembers(ctx, env.Pool) }
+		org.KeyRefs = func(ctx context.Context) ([]EnvironmentKeyRef, error) {
+			return ListEnvironmentKeyRefs(ctx, env.Pool)
 		}
 	}
 	if env.LiteLLM != nil {

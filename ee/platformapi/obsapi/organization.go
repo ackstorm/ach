@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/ackstorm/ach/internal/audit"
-	"github.com/ackstorm/ach/internal/db"
 	"github.com/ackstorm/ach/internal/litellm"
 	"github.com/ackstorm/ach/internal/observability/evidence"
 	"github.com/ackstorm/ach/internal/platformapi/middleware"
@@ -45,8 +44,8 @@ var organizationPaths = []string{pathOrganization, pathOrganizationTeams, pathOr
 // its funcs nil (not configured).
 type orgDeps struct {
 	Activity func(context.Context, evidence.Scope, time.Time, evidence.Window) (eeevidence.OrgActivity, error)
-	Members  func(context.Context) ([]db.Member, error)
-	KeyRefs  func(context.Context) ([]db.EnvironmentKeyRef, error)
+	Members  func(context.Context) ([]Member, error)
+	KeyRefs  func(context.Context) ([]EnvironmentKeyRef, error)
 	Teams    func(context.Context) ([]litellm.TeamListEntry, error) // nil: teams unavailable
 	// DefaultTeams every user joins at login; they are not departments.
 	DefaultTeams []string
@@ -188,8 +187,8 @@ func (d orgDeps) organization(w http.ResponseWriter, r *http.Request) {
 	weeksEnd := eeevidence.Earlier(win.End, now)
 	var (
 		act                             eeevidence.OrgActivity
-		members                         []db.Member
-		refs                            []db.EnvironmentKeyRef
+		members                         []Member
+		refs                            []EnvironmentKeyRef
 		teams                           []litellm.TeamListEntry
 		actErr, memErr, refErr, teamErr error
 		wg                              sync.WaitGroup
