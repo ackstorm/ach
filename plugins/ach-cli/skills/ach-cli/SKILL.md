@@ -87,6 +87,9 @@ or remove exactly that later without touching the user's own settings.
   Without a name, `environment hydrate` updates every Environment of the folder and
   `environment hydrate -g` every global one. In a folder with one tool's config and no
   Environment yet the tool is autodetected (none or several is an error). `ACH_TARGET` is the same.
+- One item, not the whole Environment: `environment hydrate <env> --only mcp/<name>` (or
+  `a2a/`, `plugin/`, `skill/`) puts just that item in the folder, and later hydrates keep
+  the folder to the picked items ([hydrate](references/hydrate.md)).
 - Models: by default a tool keeps its own model login. `--models` also sends that tool's
   model traffic through ACH (Claude Code and Codex; needs `ach-cli` on the `PATH`). For Codex
   it needs `-g`: Codex reads its model provider only from the user config. It never sets

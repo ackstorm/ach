@@ -5,6 +5,7 @@ package hydrate
 import (
 	"slices"
 
+	"github.com/ackstorm/ach/internal/cli/manifest"
 	"github.com/ackstorm/ach/internal/cli/state"
 )
 
@@ -72,22 +73,114 @@ func BuildScopedEmpty(prev *state.File, includeRuntime, onlyRuntime bool) *state
 			Files: slices.Clone(prev.Adapter.Files),
 		}
 	}
+	// A scoped removal keeps the picked list: without it the next hydrate
+	// would install the whole Environment.
+	if includeContext || !removeRuntime {
+		out.Only = slices.Clone(prev.Only)
+	}
 
 	return out
 }
 
-// BuildItemRemoved returns prev minus the item's rows (plugin: Plugins where
-// Source==name; skill: Skills where Source==name) — the survivor set
-// `environment uninstall --only` feeds to Sync. ok=false when no row matched. prev
-// is never mutated.
+// BuildItemRemoved returns prev minus the item — the survivor set
+// `environment uninstall --only` feeds to Sync: its rows (plugin: Plugins
+// where Source==name; skill: Skills where Source==name) or its entry in every
+// adapter config (mcp, a2a), and its place in the picked list. Removing the
+// last picked item removes everything: nothing of the Environment is left to
+// hold. ok=false when prev did not hold the item. prev is never mutated.
 func BuildItemRemoved(prev *state.File, it Item) (out *state.File, ok bool) {
 	cp := *prev
 	cp.SchemaVersion = "3"
-	b := it.bucket(&cp)
-	kept := slices.DeleteFunc(slices.Clone(*b), func(e state.FileEntry) bool { return it.owns(e, prev.Environment) })
-	ok = len(kept) != len(*b)
-	*b = kept
+	if it.isRuntime() {
+		cp.Adapter.Files, ok = withoutServer(prev.Adapter.Files, it)
+	} else {
+		b := it.bucket(&cp)
+		kept := slices.DeleteFunc(slices.Clone(*b), func(e state.FileEntry) bool { return it.owns(e, prev.Environment) })
+		ok = len(kept) != len(*b)
+		*b = kept
+	}
+	if i := slices.Index(prev.Only, it.Key()); i >= 0 {
+		if len(prev.Only) == 1 {
+			return BuildScopedEmpty(prev, true, false), true
+		}
+		cp.Only, ok = slices.Delete(slices.Clone(prev.Only), i, i+1), true
+	}
 	return &cp, ok
+}
+
+// serverName is the name the item's entry carries in a tool's MCP config: an
+// A2A agent is listed by its MCP face, "a2a-<agent>".
+func (it Item) serverName() string {
+	if it.Kind == kindA2A {
+		return "a2a-" + it.Name
+	}
+	return it.Name
+}
+
+// withoutServer returns the adapter rows minus the item's key; a row left
+// with no key goes too. found reports whether any row held it.
+func withoutServer(rows []state.FileEntry, it Item) (out []state.FileEntry, found bool) {
+	for _, e := range rows {
+		keys := slices.DeleteFunc(slices.Clone(e.Keys), func(k string) bool {
+			name, ok := mcpServerNameFromKey(k)
+			return ok && name == it.serverName()
+		})
+		if len(keys) == len(e.Keys) {
+			out = append(out, e)
+			continue
+		}
+		found = true
+		if len(keys) > 0 {
+			e.Keys = keys
+			out = append(out, e)
+		}
+	}
+	return out, found
+}
+
+// withServers returns the prior adapter section with the fresh render's keys
+// added: an --only run writes one server and keeps the others' entries.
+func withServers(prev, fresh state.AdapterSection) state.AdapterSection {
+	out := state.AdapterSection{ID: fresh.ID, Files: slices.Clone(prev.Files)}
+	for _, f := range fresh.Files {
+		i := slices.IndexFunc(out.Files, func(e state.FileEntry) bool { return e.Target == f.Target })
+		if i < 0 {
+			out.Files = append(out.Files, f)
+			continue
+		}
+		for _, k := range out.Files[i].Keys {
+			if !slices.Contains(f.Keys, k) {
+				f.Keys = append(f.Keys, k)
+			}
+		}
+		slices.Sort(f.Keys)
+		out.Files[i] = f
+	}
+	return out
+}
+
+// pickItems returns the manifest cut down to the items in only ("kind/name",
+// matched on a ref's name or id). Instructions and artifacts are never picked;
+// models are not items and stay.
+func pickItems(m *manifest.Manifest, only []string) *manifest.Manifest {
+	pick := func(kind string, refs []manifest.ContentRef) []manifest.ContentRef {
+		return slices.DeleteFunc(slices.Clone(refs), func(r manifest.ContentRef) bool {
+			return !slices.Contains(only, kind+"/"+r.Name) && !slices.Contains(only, kind+"/"+r.ID)
+		})
+	}
+	out := *m
+	if m.Context != nil {
+		c := *m.Context
+		c.Instructions, c.Artifacts = nil, nil
+		c.Plugins, c.Skills = pick(kindPlugin, c.Plugins), pick(kindSkill, c.Skills)
+		out.Context = &c
+	}
+	if m.Runtime != nil {
+		r := *m.Runtime
+		r.MCPServers, r.A2AAgents = pick(kindMCP, r.MCPServers), pick(kindA2A, r.A2AAgents)
+		out.Runtime = &r
+	}
+	return &out
 }
 
 // owns reports whether state row e belongs to the item: its Source is the

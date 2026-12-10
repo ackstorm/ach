@@ -83,7 +83,7 @@ func newUninstallCmd() *cobra.Command {
 		Long: `Tear down the projected resources ach-cli environment hydrate installed for the
 active workspace+environment, reusing the same inverse-merge engine that
 hydrate --sync uses. uninstall removes the WHOLE projection in scope, or
-one plugin/skill with --only; preview with --dry-run.
+one item with --only; preview with --dry-run.
 
 The positional <name> is the target Environment — REQUIRED, it namespaces
 the <ach-dir> in project and --global scope.
@@ -93,8 +93,11 @@ Scope (mirrors hydrate):
                       plugins / artifacts / skills) AND runtime config.
   --only-runtime      Strip ONLY runtime config (MCP servers / A2A agents).
   --only <kind>/<name>
-                      Remove just one plugin or skill (plugin/<name> or
-                      skill/<name>) installed from this environment.
+                      Remove just one item (plugin/<name>, skill/<name>,
+                      mcp/<name> or a2a/<name>) installed from this
+                      environment. Removing the last item picked with
+                      hydrate --only removes the environment from the
+                      folder.
 
 Co-owned files (.mcp.json, .codex/config.toml, .opencode/opencode.json)
 are inverse-merged: only the engine's keys are removed; other
@@ -139,7 +142,7 @@ Example:
 	cmd.Flags().BoolVar(&flagOnlyRuntime, "only-runtime", false,
 		"Strip ONLY runtime config, leaving context in place")
 	cmd.Flags().StringVar(&flagOnly, "only", "",
-		"Remove just one item, plugin/<name> or skill/<name>")
+		"Remove just one item: plugin/<name>, skill/<name>, mcp/<name> or a2a/<name>")
 	cmd.Flags().StringVar(&flagDir, "dir", "",
 		"Workspace root override (default: cwd)")
 
@@ -409,12 +412,14 @@ func acquireUninstallLock(cmd *cobra.Command, achDir string, lockTimeout time.Du
 }
 
 // cleanupState applies D-28: a full teardown (scopedEmpty has zero
-// entries across every bucket) removes state.json so a subsequent `list`
-// shows nothing; a scoped uninstall rewrites state retaining the
-// survivor rows via the atomic state.Save. os.Remove tolerates an
-// already-absent file.
+// entries across every bucket and no picked item) removes state.json so a
+// subsequent `list` shows nothing; a scoped uninstall rewrites state
+// retaining the survivor rows via the atomic state.Save. A picked list with
+// no row left (its other items wrote nothing for this tool) keeps the file:
+// without the list the next hydrate would install the whole Environment.
+// os.Remove tolerates an already-absent file.
 func cleanupState(statePath string, scopedEmpty *state.File) error {
-	if len(state.WalkEntries(scopedEmpty)) == 0 {
+	if len(state.WalkEntries(scopedEmpty)) == 0 && len(scopedEmpty.Only) == 0 {
 		if err := os.Remove(statePath); err != nil && !os.IsNotExist(err) {
 			return &exit.CodedError{
 				Code:    exit.ConfigFile,

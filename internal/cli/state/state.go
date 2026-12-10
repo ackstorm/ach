@@ -30,6 +30,10 @@ type File struct {
 	// EnvVersion is the Environment version this target was last fully
 	// hydrated at; environment status compares it with the server's.
 	EnvVersion *EnvVersion `json:"envVersion,omitempty"`
+	// Only lists the items ("kind/name") this target holds when the
+	// Environment was first installed with --only; a hydrate without --only
+	// then installs just these. Empty means the whole Environment.
+	Only []string `json:"only,omitempty"`
 }
 
 // EnvVersion is an Environment's fingerprint and the revision of each item it

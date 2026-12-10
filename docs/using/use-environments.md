@@ -176,14 +176,27 @@ pass `--force` to replace it.
 Do not edit the tool's configuration while hydrate runs: hydrate reads the
 file, merges its entries and writes it back, so a save in between is lost.
 
-## Install one plugin or skill
+## Install one item only
 
 ```bash
-ach-cli environment hydrate <environment> --only plugin/<name>   # or skill/<name>
+ach-cli environment hydrate <environment> --only mcp/<name>   # or a2a/<name>, plugin/<name>, skill/<name>
+ach-cli environment uninstall <environment> --only mcp/<name>
 ```
 
-It adds that item to what is already installed and writes no MCP
-configuration.
+`--only` installs or refreshes that one item and touches nothing else of the
+Environment. Use it to take a single MCP server into a folder without the
+rest, or to refresh one skill.
+
+A folder that got an Environment through `--only` remembers the items you
+picked: `ach-cli environment hydrate` without `--only`, and `ach-cli launch
+--update-environments`, update those items and install nothing more. Each
+further `--only` adds its item. Removing the last picked item removes the
+Environment from the folder. To install the whole Environment there,
+uninstall it and hydrate it again without `--only`.
+
+In a folder that holds the whole Environment, `--only` refreshes the item and
+the Environment stays whole. Instructions and artifacts come with the whole
+Environment only.
 
 ## See what is installed
 

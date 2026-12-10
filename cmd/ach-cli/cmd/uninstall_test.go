@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -280,6 +281,64 @@ func TestUninstall_Only_RemovesJustThatItem(t *testing.T) {
 	}
 	if len(got.Plugins) != 1 || got.Plugins[0].Source != "b" || len(got.Skills) != 1 || got.Skills[0].Source != "s" {
 		t.Fatalf("saved state = plugins %+v skills %+v; want b + s", got.Plugins, got.Skills)
+	}
+}
+
+// An MCP server is one key of the tool config row; the last item picked with
+// hydrate --only takes the Environment's state with it.
+func TestUninstall_Only_Server(t *testing.T) {
+	ws := t.TempDir()
+	prev := onlyPrev()
+	prev.Adapter = state.AdapterSection{ID: "claude-code", Files: []state.FileEntry{
+		{Target: ".mcp.json", Hash: "hm", Merge: "deep", Keys: []string{"mcpServers.m1", "mcpServers.m2"}}}}
+	statePath := writeState(t, ws, prev)
+	var rec recordedSync
+	swapUninstallSyncFn(t, &rec, hydrate.SyncStats{Pruned: 1}, nil)
+
+	_, _, code, err := executeUninstall(t, "--dir", ws, "demo", "--only", "mcp/m1")
+	if err != nil || code != exit.OK {
+		t.Fatalf("uninstall --only mcp/m1: code=%d err=%v", code, err)
+	}
+	got, err := state.Load(statePath)
+	if err != nil || got == nil || len(got.Adapter.Files) != 1 ||
+		len(got.Adapter.Files[0].Keys) != 1 || got.Adapter.Files[0].Keys[0] != "mcpServers.m2" || len(got.Plugins) != 2 {
+		t.Fatalf("saved state = %+v (%v); want m2 and both plugins kept", got, err)
+	}
+
+	ws = t.TempDir()
+	statePath = writeState(t, ws, &state.File{SchemaVersion: "3", Environment: "demo", Only: []string{"mcp/m1"},
+		RuntimeFiles: []state.FileEntry{{Target: "runtime/mcp.json", Hash: "hr"}},
+		Adapter: state.AdapterSection{ID: "claude-code", Files: []state.FileEntry{
+			{Target: ".mcp.json", Hash: "hm", Merge: "deep", Keys: []string{"mcpServers.m1"}}}}})
+	if _, _, code, err = executeUninstall(t, "--dir", ws, "demo", "--only", "mcp/m1"); err != nil || code != exit.OK {
+		t.Fatalf("uninstall the last picked item: code=%d err=%v", code, err)
+	}
+	if _, err := os.Stat(statePath); !os.IsNotExist(err) {
+		t.Fatalf("state file still there (%v); the last picked item removes the Environment", err)
+	}
+}
+
+// A picked list outlives its rows: another picked item that wrote nothing for
+// this tool, or a removal scoped to the runtime, must not turn the folder
+// into a whole Environment.
+func TestUninstall_KeepsThePickedList(t *testing.T) {
+	for name, args := range map[string][]string{
+		"one of two picked items": {"--only", "mcp/m1"},
+		"runtime only":            {"--only-runtime"},
+	} {
+		ws := t.TempDir()
+		statePath := writeState(t, ws, &state.File{SchemaVersion: "3", Environment: "demo",
+			Only: []string{"mcp/m1", "plugin/p"},
+			Adapter: state.AdapterSection{ID: "claude-code", Files: []state.FileEntry{
+				{Target: ".mcp.json", Hash: "hm", Merge: "deep", Keys: []string{"mcpServers.m1"}}}}})
+		_, _, code, err := executeUninstall(t, append([]string{"--dir", ws, "demo"}, args...)...)
+		if err != nil || code != exit.OK {
+			t.Fatalf("%s: code=%d err=%v", name, code, err)
+		}
+		got, err := state.Load(statePath)
+		if err != nil || got == nil || len(got.Only) == 0 || !slices.Contains(got.Only, "plugin/p") {
+			t.Fatalf("%s: saved state = %+v (%v); want the picked list kept", name, got, err)
+		}
 	}
 }
 

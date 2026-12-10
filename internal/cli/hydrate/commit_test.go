@@ -119,11 +119,15 @@ type fakeAdapterDispatcher struct {
 	err               error
 	gotProjectPlugins *bool
 	gotIncludeRuntime *bool
+	gotManifest       **manifest.Manifest
 }
 
-func (f fakeAdapterDispatcher) Render(_ context.Context, _ *manifest.Manifest, _ *state.File, _, _ string, projectPlugins, includeRuntime bool) (RenderResult, error) {
+func (f fakeAdapterDispatcher) Render(_ context.Context, m *manifest.Manifest, _ *state.File, _, _ string, projectPlugins, includeRuntime bool) (RenderResult, error) {
 	if f.calls != nil {
 		*f.calls++
+	}
+	if f.gotManifest != nil {
+		*f.gotManifest = m
 	}
 	if f.gotProjectPlugins != nil {
 		*f.gotProjectPlugins = projectPlugins
@@ -893,7 +897,7 @@ func TestRun_ExtractSkipsRuntimeKinds(t *testing.T) {
 
 	// Precondition: by default (runtime-on) step6Diff emits 4 targets
 	// (1 context instruction + 3 runtime) — the scope contract is unchanged.
-	if targets, _ := c.step6Diff(manifestFn()); len(targets) != 4 {
+	if targets := c.step6Diff(manifestFn()); len(targets) != 4 {
 		got := len(targets)
 		t.Fatalf("precondition: step6Diff = %d targets, want 4 (1 context + 3 runtime)", got)
 	}
@@ -1315,7 +1319,7 @@ func TestCommit_Step6Diff_OnlyRuntime_SkipsContext(t *testing.T) {
 			Artifacts:    []manifest.ContentRef{{ID: "ar1"}},
 		},
 	}
-	targets, _ := c.step6Diff(m)
+	targets := c.step6Diff(m)
 	if len(targets) != 3 {
 		t.Fatalf("OnlyRuntime: got %d targets, want 3 (runtime only): %+v", len(targets), targets)
 	}
@@ -1340,7 +1344,7 @@ func TestCommit_Step6Diff_DefaultScope_ContextAndRuntime(t *testing.T) {
 			Instructions: []manifest.ContentRef{{ID: "p1"}},
 		},
 	}
-	targets, _ := c.step6Diff(m)
+	targets := c.step6Diff(m)
 	if len(targets) != 3 {
 		t.Fatalf("default scope: got %d targets, want 3 (1 instruction + 1 model + 1 mcp)", len(targets))
 	}
@@ -1356,7 +1360,7 @@ func TestCommit_Step6Diff_NoRuntime_ContextOnly(t *testing.T) {
 		Runtime:       &manifest.RuntimeBlock{Models: []manifest.ContentRef{{ID: "m1"}}},
 		Context:       &manifest.ContextBlock{Instructions: []manifest.ContentRef{{ID: "p1"}}},
 	}
-	targets, _ := c.step6Diff(m)
+	targets := c.step6Diff(m)
 	if len(targets) != 1 || targets[0].Kind != "instruction" {
 		t.Fatalf("--no-runtime scope: got %+v, want 1 instruction only", targets)
 	}
@@ -1372,7 +1376,7 @@ func TestCommit_Step6Diff_OnlyRuntime_RuntimeOnly(t *testing.T) {
 		Runtime:       &manifest.RuntimeBlock{MCPServers: []manifest.ContentRef{{ID: "s1"}}},
 		Context:       &manifest.ContextBlock{Instructions: []manifest.ContentRef{{ID: "p1"}}},
 	}
-	targets, _ := c.step6Diff(m)
+	targets := c.step6Diff(m)
 	if len(targets) != 1 || targets[0].Kind != "mcpServer" {
 		t.Fatalf("--only-runtime scope: got %+v, want 1 mcpServer only", targets)
 	}
@@ -1757,7 +1761,7 @@ func TestPersonBearer(t *testing.T) {
 // ---- --only <kind>/<name> ----
 
 // newOnlyCommit wires a commit for an `--only` run: the manifest carries
-// plugins a,b, skill s and one runtime MCP server; every prior state row is
+// plugins a,b, skill s, runtime MCP servers m1,m2 and A2A agent g1; every prior state row is
 // staged on disk (toolRoot == wsRoot, as in project scope; RuntimeFiles are
 // achDir-relative) so step 4 keeps it.
 func newOnlyCommit(t *testing.T, it Item, existing *state.File) (*commit, *fakeStateStore, *[]string) {
@@ -1790,7 +1794,10 @@ func newOnlyCommit(t *testing.T, it Item, existing *state.File) (*commit, *fakeS
 		return &manifest.Manifest{
 			SchemaVersion: "v1alpha1",
 			Environment:   "demo",
-			Runtime:       &manifest.RuntimeBlock{MCPServers: []manifest.ContentRef{{ID: "m1", Endpoint: "/mcp/m1"}}},
+			Runtime: &manifest.RuntimeBlock{
+				MCPServers: []manifest.ContentRef{{ID: "m1", Endpoint: "/mcp/m1"}, {ID: "m2", Endpoint: "/mcp/m2"}},
+				A2AAgents:  []manifest.ContentRef{{ID: "g1", Endpoint: "/a2a/g1"}},
+			},
 			Context: &manifest.ContextBlock{
 				Plugins: []manifest.ContentRef{{ID: "p-a", Name: "a"}, {ID: "p-b", Name: "b"}},
 				Skills:  []manifest.ContentRef{{ID: "s-s", Name: "s"}},
@@ -1935,6 +1942,130 @@ func TestCommit_Only_ByIDReplacesTheItemRows(t *testing.T) {
 	}
 	if !reflect.DeepEqual(targets, []string{".claude/rules/b.md", ".claude/rules/a.md"}) {
 		t.Errorf("Plugins targets = %v; want b kept, old a replaced by the fresh a", targets)
+	}
+}
+
+// refIDs lists the ids of manifest refs.
+func refIDs(refs []manifest.ContentRef) []string {
+	out := []string{}
+	for _, r := range refs {
+		out = append(out, r.ID)
+	}
+	return out
+}
+
+// TestCommit_Only_Server writes one MCP server (or A2A agent) into an
+// Environment installed whole: its key joins the config row, every other
+// entry, plugin and Skill is carried, and the folder stays whole.
+func TestCommit_Only_Server(t *testing.T) {
+	for _, tc := range []struct {
+		it      Item
+		key     string
+		servers []string
+		agents  []string
+	}{
+		{Item{Kind: kindMCP, Name: "m1"}, "mcpServers.m1", []string{"m1"}, []string{}},
+		{Item{Kind: kindA2A, Name: "g1"}, "mcpServers.a2a-g1", []string{}, []string{"g1"}},
+	} {
+		prior := &state.File{SchemaVersion: "3", Environment: "demo",
+			Plugins:      []state.FileEntry{row(".claude/rules/b.md", "xxh3:b", "b")},
+			RuntimeFiles: []state.FileEntry{row("runtime-claude-code/mcp.json", "xxh3:rt", "")},
+			Adapter: state.AdapterSection{ID: "claude-code", Files: []state.FileEntry{
+				{Target: ".mcp.json", Hash: "xxh3:old", Merge: "deep", Keys: []string{"mcpServers.m2"}}}},
+		}
+		c, store, names := newOnlyCommit(t, tc.it, prior)
+		var includeRuntime, projectPlugins bool
+		var got *manifest.Manifest
+		c.adapter = fakeAdapterDispatcher{
+			gotIncludeRuntime: &includeRuntime, gotProjectPlugins: &projectPlugins, gotManifest: &got,
+			result: RenderResult{WrittenFiles: []FileWrite{
+				{Target: ".mcp.json", Hash: "xxh3:new", Merge: "deep", Keys: []string{tc.key}}}},
+		}
+
+		if _, err := c.run(context.Background()); err != nil {
+			t.Fatalf("%s: c.run = %v", tc.it.Key(), err)
+		}
+		if !includeRuntime || projectPlugins || len(*names) != 0 {
+			t.Errorf("%s: includeRuntime=%v projectPlugins=%v extracted=%v; want runtime only",
+				tc.it.Key(), includeRuntime, projectPlugins, *names)
+		}
+		if !reflect.DeepEqual(refIDs(got.Runtime.MCPServers), tc.servers) || !reflect.DeepEqual(refIDs(got.Runtime.A2AAgents), tc.agents) {
+			t.Errorf("%s: rendered servers=%v agents=%v; want %v %v", tc.it.Key(),
+				refIDs(got.Runtime.MCPServers), refIDs(got.Runtime.A2AAgents), tc.servers, tc.agents)
+		}
+		saved := store.savedFile
+		wantKeys := []string{tc.key, "mcpServers.m2"}
+		slices.Sort(wantKeys)
+		if len(saved.Adapter.Files) != 1 || !reflect.DeepEqual(saved.Adapter.Files[0].Keys, wantKeys) {
+			t.Errorf("%s: adapter rows = %+v; want one row with keys %v", tc.it.Key(), saved.Adapter.Files, wantKeys)
+		}
+		if len(saved.Plugins) != 1 || len(saved.RuntimeFiles) != 1 || saved.RuntimeFiles[0].Hash != "xxh3:rt" {
+			t.Errorf("%s: plugins=%+v runtimeFiles=%+v; want both carried", tc.it.Key(), saved.Plugins, saved.RuntimeFiles)
+		}
+		if len(saved.Only) != 0 {
+			t.Errorf("%s: Only = %v; an Environment installed whole stays whole", tc.it.Key(), saved.Only)
+		}
+	}
+}
+
+// TestCommit_Only_RecordsPickedItems: in a folder that does not hold the
+// whole Environment, each --only item joins the picked list.
+func TestCommit_Only_RecordsPickedItems(t *testing.T) {
+	c, store, _ := newOnlyCommit(t, Item{Kind: kindMCP, Name: "m1"}, nil)
+	c.adapter = fakeAdapterDispatcher{result: RenderResult{WrittenFiles: []FileWrite{
+		{Target: ".mcp.json", Hash: "xxh3:new", Merge: "deep", Keys: []string{"mcpServers.m1"}}}}}
+	if _, err := c.run(context.Background()); err != nil {
+		t.Fatalf("first --only: %v", err)
+	}
+	if !reflect.DeepEqual(store.savedFile.Only, []string{"mcp/m1"}) {
+		t.Fatalf("Only = %v; want [mcp/m1]", store.savedFile.Only)
+	}
+
+	prior := &state.File{SchemaVersion: "3", Environment: "demo", Only: []string{"mcp/m1"}}
+	c, store, _ = newOnlyCommit(t, Item{Kind: kindSkill, Name: "s"}, prior)
+	c.adapter = fakeAdapterDispatcher{result: RenderResult{
+		ProjectedSkillFiles: []FileWrite{{Target: ".claude/skills/s/SKILL.md", Hash: "xxh3:s", Source: "s"}}}}
+	if _, err := c.run(context.Background()); err != nil {
+		t.Fatalf("second --only: %v", err)
+	}
+	if !reflect.DeepEqual(store.savedFile.Only, []string{"mcp/m1", "skill/s"}) {
+		t.Errorf("Only = %v; want [mcp/m1 skill/s]", store.savedFile.Only)
+	}
+}
+
+// TestCommit_PickedFolderHydratesOnlyItsItems: a hydrate without --only in a
+// folder holding picked items installs just those and keeps the list.
+func TestCommit_PickedFolderHydratesOnlyItsItems(t *testing.T) {
+	prior := &state.File{SchemaVersion: "3", Environment: "demo", Only: []string{"mcp/m1", "plugin/a"}}
+	c, store, names := newOnlyCommit(t, Item{}, prior)
+	c.opts.Only = nil
+	var got *manifest.Manifest
+	c.adapter = fakeAdapterDispatcher{gotManifest: &got}
+
+	if _, err := c.run(context.Background()); err != nil {
+		t.Fatalf("c.run = %v", err)
+	}
+	if !reflect.DeepEqual(*names, []string{"a"}) {
+		t.Errorf("extracted %v; want [a]", *names)
+	}
+	if !reflect.DeepEqual(refIDs(got.Runtime.MCPServers), []string{"m1"}) || len(got.Runtime.A2AAgents) != 0 ||
+		!reflect.DeepEqual(refIDs(got.Context.Plugins), []string{"p-a"}) || len(got.Context.Skills) != 0 {
+		t.Errorf("rendered manifest = runtime %+v context %+v; want m1 and plugin a only", got.Runtime, got.Context)
+	}
+	if !reflect.DeepEqual(store.savedFile.Only, prior.Only) {
+		t.Errorf("Only = %v; want %v kept", store.savedFile.Only, prior.Only)
+	}
+}
+
+func TestCommit_Only_ServerNotInManifest(t *testing.T) {
+	c, store, _ := newOnlyCommit(t, Item{Kind: kindA2A, Name: "zzz"}, nil)
+	c.adapter = fakeAdapterDispatcher{}
+	_, err := c.run(context.Background())
+	if err == nil || !strings.Contains(err.Error(), `a2a "zzz" is not in environment "demo"`) {
+		t.Fatalf("err = %v; want not-in-environment error", err)
+	}
+	if store.saveCount != 0 {
+		t.Errorf("Save called %d times; want 0", store.saveCount)
 	}
 }
 

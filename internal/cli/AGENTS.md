@@ -60,7 +60,7 @@ ach-cli a2a list | search <words...> | call <agent> <message> [--context-id <id>
 
 # governed remote object (CR-defined, server-mediated)
 ach-cli environment list [-o] | search <text> [--admin] [-o] | describe <env> | fetch <env> <kind> <name> [--file f]
-ach-cli environment hydrate [env] [--only plugin|skill/<name>] [--dir d] [-g] [--target a,b] [--only-runtime] [--sync] [--dry-run] [--models] [--telemetry]
+ach-cli environment hydrate [env] [--only plugin|skill|mcp|a2a/<name>] [--dir d] [-g] [--target a,b] [--only-runtime] [--sync] [--dry-run] [--models] [--telemetry]
 ach-cli environment clone <env> [dir] --target a,b [--only-runtime] [--models]   # git-clone shape: mkdir ./<env>, refuse non-empty, hydrate; rm the dir it created on failure. Bare `environment hydrate` updates every env recorded under .ach/
 ach-cli environment status [env] [-g] [--dir d] [--files] [--offline] [-o] | uninstall <env> [--only kind/name] [--dir d] [-g] [--only-runtime]
 ach-cli launch <agy|claude|codex|opencode|pi> [--environment <env> | --update-environments] [hydrate flags] [-- tool args]   # runHydrate for that one target only when --environment/ACH_ENVIRONMENT (that env) or --update-environments/--update-envs (hidden alias, same var) (every env recorded under the folder's .ach/, or ~/.ach/ with -g, like bare environment hydrate); then exec.Command the tool in --dir with this terminal; exits with the tool's code, 128+signal when a signal killed it (silent: empty CodedError Msg). On Linux and macOS, when stdin is a terminal ach-cli holds in the foreground, the tool runs as a job (`runJob`, launch_unix.go): its own process group, made the terminal's foreground group, so the tool and not ach-cli leads it (pane UIs such as Ovis find the agent session from that process); Ctrl-C reaches the tool's group only; when the tool stops (Ctrl-Z) ach-cli stops its own group and waits for the terminal before continuing the tool. Otherwise, and on Windows, the tool shares ach-cli's group. Tool looked up on PATH BEFORE hydrating (`agy` starts Antigravity). Shares flags with environment hydrate via hydrateFlags (hydrate.go); no --dry-run/--only/--allow-symlinks/--target. Neither = no hydrate, the tool starts as the folder is (an alias claude='ach-cli launch claude --' must not rewrite the folder on every start). claude, and codex without --models: a loopback reverse proxy (launch_proxy.go) to the profile URL for the tool's lifetime, ANTHROPIC_BASE_URL → it; it sets x-ach-key from resolveCred (refresh under token.lock, JWT cached until 6 min before exp) and drops any other ek-/pk- header, Authorization (the Claude subscription) passes untouched; shell ANTHROPIC_BASE_URL/ANTHROPIC_CUSTOM_HEADERS warned + removed; a Claude settings env.ANTHROPIC_BASE_URL refuses (Claude Code applies it over the process env); --models refused for claude; codex gets `-c openai_base_url="<proxy>/v1" -c model_provider="openai" -c features.enable_request_compression=false` (ACH refuses compressed /v1 bodies) before its own args (its auth.json ChatGPT login passes untouched, OpenAI-shaped proxy errors), codex --models skips the proxy; warns (`claudeTrustWarning`, claude only) when the folder holds native Claude Code plugins and Claude Code does not trust it
@@ -336,22 +336,47 @@ projected (self-heals on `<b>`'s next hydrate).
   tried and refused hydrates nobody had edited: the recorded hash covered the
   old key set, so a render that dropped and added keys together (one MCP
   server replaced by another, `mcp.<id>` → `mcp.servers.<id>`) never matched.
-- **`environment hydrate <env> --only plugin|skill/<name>`** (`Opts.Only`): runtime
-  off, extracts just that item, and `composeNextState` MERGES — carries every
-  bucket forward and swaps only the item's rows (`Item.owns`: `Source==name`,
-  or `<env>-<name>` for a de-collided skill; plus any Source the fresh render
-  carries — the per-run stage holds only that item). Instructions/artifacts are refused:
-  they are delivered with the whole Environment, never one by one.
-  `environment uninstall <env> --only …` feeds `BuildItemRemoved` (prev minus the
-  item's rows) to the same `Sync`, skipping per-platform states without it.
-  Under `--only`, other items' installed replace-files are collision claims
-  (`installedClaims`: raw or namespaced Target) — namespace/refuse act as in a
-  full hydrate, skip/overwrite keep the incumbent; a plugin only takes its OWN
-  row as publish prior; the runtime-wins MCP drop uses the prior state's
-  `Adapter.Files` keys since runtime is not written. An `--only` reinstall
-  whose new version drops/renames a file leaves the old file on disk
-  untracked (same as a non-sync hydrate); run a full `environment hydrate --sync` to
-  clean it.
+- **`environment hydrate <env> --only plugin|skill|mcp|a2a/<name>`** (`Opts.Only`):
+  installs or refreshes that ONE item and nothing else. `commit.pick` cuts the
+  manifest to it (`pickItems`, a ref's name or id; not in the Environment is an
+  error), and `composeNextState` MERGES: every bucket is carried forward and
+  only the item is swapped.
+  - **plugin / skill**: runtime off, extracts just that item, swaps its rows
+    (`Item.owns`: `Source==name`, or `<env>-<name>` for a de-collided skill;
+    plus any Source the fresh render carries — the per-run stage holds only
+    that item). Other items' installed replace-files are collision claims
+    (`installedClaims`: raw or namespaced Target) — namespace/refuse act as in
+    a full hydrate, skip/overwrite keep the incumbent; a plugin only takes its
+    OWN row as publish prior; the runtime-wins MCP drop uses the prior state's
+    `Adapter.Files` keys since runtime is not written. A reinstall whose new
+    version drops/renames a file leaves the old file on disk untracked (same
+    as a non-sync hydrate); a full `environment hydrate --sync` cleans it.
+  - **mcp / a2a**: context off (`includeContext`), `RenderRuntime` gets the
+    one server, and its key is ADDED to the prior adapter rows (`withServers`)
+    so the every-hydrate adapter prune keeps the other servers. An agent is
+    the server `a2a-<agent>` (`Item.serverName`). The runtime mirror is not
+    rewritten.
+  - Instructions/artifacts are refused: they are delivered with the whole
+    Environment, never one by one.
+- **Picked items (`state.File.Only`).** A target that got the Environment
+  through `--only` (no state yet, or a list already) records each item as
+  `kind/name`; a target holding the whole Environment has no list and `--only`
+  leaves it whole. A hydrate WITHOUT `--only` (named, bare, `launch
+  --update-environments`) cuts the manifest to the list (`commit.pick`) and
+  then runs as any hydrate, so a folder that picked one server never fills up.
+  There is no flag back to the whole Environment: uninstall, then hydrate.
+  `environment status` compares only the listed items with the server. The
+  list is per target (one state file each). State is decoded strictly, so an
+  ach-cli older than this field refuses a state file that carries a list.
+- **`environment uninstall <env> --only …`** feeds `BuildItemRemoved` to the
+  same `Sync`, skipping per-platform states without the item: prev minus the
+  item's rows, or minus its key in every adapter row (`withoutServer`; a row
+  left with no key goes), and minus its entry in the picked list. Removing the
+  LAST picked item returns the all-empty state, so the Environment leaves the
+  folder (an empty list would read as "whole" on the next hydrate). Any other
+  scoped removal keeps the list (`BuildScopedEmpty` for `--only-runtime`), and
+  `cleanupState` keeps a state file that holds a list and no row. On a whole
+  Environment the item comes back with the next hydrate.
 - `environment uninstall` default removes EVERYTHING hydrate wrote
   (`BuildScopedEmpty(prev, !onlyRuntime, onlyRuntime)`); `--only-runtime` keeps
   context. Once no `state*.json` is left in `.ach/<env>/`, it also removes the
