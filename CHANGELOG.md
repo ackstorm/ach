@@ -8,6 +8,11 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 - Grafana dashboard **ACH — Coding tools**, shipped with `metrics.dashboards.enabled`: the Claude Code usage `hydrate --telemetry` sends, for everyone, filtered by user and SSO group: active users, sessions, active time, cost, tokens, lines changed, commits, pull requests, edit accept rate, trends over time and top users by cost.
 
+### Fixed
+
+- Enterprise console: Coding tools and Performance work with `platformApi.observability.thanosUrl` set and `clickhouseUrl` empty. They read only Thanos, but answered 503 `not_ready` without ClickHouse.
+- Enterprise console, Coding tools: "Lines changed" shows a dash when either side could not be read, instead of `+—`; "Edits accepted" says the edit decisions could not be read when their source failed, instead of reporting none.
+
 ## [1.3.25] - 2026-12-10
 
 ### Added

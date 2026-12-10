@@ -67,11 +67,6 @@ var codingBreakdowns = []string{
 	`sum by (model, type) (sum_over_time(claude_code_token_usage_tokens_total{user_email=%[1]s}[%[2]s]))`,
 }
 
-// Coding reads the caller's coding-tool metrics (see Thanos.Coding).
-func (r *Reader) Coding(ctx context.Context, s core.Scope, w core.Window) (CodingReport, error) {
-	return r.metrics.Coding(ctx, s, w)
-}
-
 func (t *Thanos) Coding(ctx context.Context, s core.Scope, w core.Window) (CodingReport, error) {
 	at, window, err := metricsWindow(s, w)
 	if err != nil {

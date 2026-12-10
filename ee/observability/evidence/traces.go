@@ -116,9 +116,8 @@ type TraceClassification struct {
 // Reader adds the Enterprise reports to the core reader.
 type Reader struct {
 	*core.Reader
-	prices  Prices  // list prices for the cache comparison; nil = unavailable
-	metrics *Thanos // gateway metrics for Performance; nil = not_instrumented
-	tax     classifier.Taxonomy
+	prices Prices // list prices for the cache comparison; nil = unavailable
+	tax    classifier.Taxonomy
 }
 
 func NewReader(c *core.Reader) *Reader {

@@ -48,10 +48,12 @@ platformApi:
 - The Secret must hold the keys `ACH_OBSERVABILITY_CLICKHOUSE_USER` and
   `ACH_OBSERVABILITY_CLICKHOUSE_PASSWORD`. Use a dedicated read-only ClickHouse
   user with access to metadata columns only, never input/output text.
-- `clickhouseUrl` empty: the routes answer 503 `not_ready`. Set: `secretName`
+- `clickhouseUrl` empty: the routes answer 503 `not_ready`, except Performance
+  and Coding tools, which read only Thanos. Set: `secretName`
   and a non-empty `projectIds` are required (the render fails otherwise).
-- `thanosUrl` empty: the Performance view reports `not_instrumented`. It
-  queries LiteLLM series labelled `user=<email>`.
+- `thanosUrl` empty: the Performance and Coding tools views report
+  `not_instrumented`. Performance queries LiteLLM series labelled
+  `user=<email>`.
 - In a replicated ClickHouse, create the user on every replica (or with
   `ON CLUSTER`); a user that exists on one replica gives intermittent
   authentication failures.

@@ -57,8 +57,13 @@ type Reader interface {
 	Workloads(ctx context.Context, s evidence.Scope, w evidence.Window) (eeevidence.WorkloadReport, error)
 	Cost(ctx context.Context, s evidence.Scope, w evidence.Window) (eeevidence.CostReport, error)
 	Latency(ctx context.Context, s evidence.Scope, w evidence.Window) (eeevidence.LatencyReport, error)
-	Performance(ctx context.Context, s evidence.Scope, w evidence.Window) (eeevidence.PerformanceReport, error)
 	Classification(ctx context.Context, s evidence.Scope, w evidence.Window) (eeevidence.ClassificationReport, error)
+}
+
+// Metrics serves the reports read from Thanos alone, so they need no
+// ClickHouse (*eeevidence.Thanos; a nil one answers not_instrumented).
+type Metrics interface {
+	Performance(ctx context.Context, s evidence.Scope, w evidence.Window) (eeevidence.PerformanceReport, error)
 	Coding(ctx context.Context, s evidence.Scope, w evidence.Window) (eeevidence.CodingReport, error)
 }
 
@@ -85,19 +90,19 @@ func Hook(env edition.PlatformAPIEnv) (func(chi.Router), error) {
 	}
 	var rd Reader
 	if env.ClickHouse != nil {
-		r := eeevidence.NewReader(evidence.NewReader(env.ClickHouse, env.Projects)).
+		rd = eeevidence.NewReader(evidence.NewReader(env.ClickHouse, env.Projects)).
 			WithPrices(eeevidence.LiteLLMPrices{Catalog: env.LiteLLM}).WithTaxonomy(tax)
-		if thanos != "" {
-			r.WithMetrics(eeevidence.NewThanos(thanos, nil))
-		}
-		rd = r
 	}
-	return func(r chi.Router) { mount(r, rd) }, nil
+	var m *eeevidence.Thanos
+	if thanos != "" {
+		m = eeevidence.NewThanos(thanos, nil)
+	}
+	return func(r chi.Router) { mount(r, rd, m) }, nil
 }
 
 func init() { edition.RegisterPlatformAPI(Hook) }
 
-// thanosURL reads ACH_OBSERVABILITY_THANOS_URL: empty (Performance metrics
+// thanosURL reads ACH_OBSERVABILITY_THANOS_URL: empty (Performance and Coding
 // answer not_instrumented) or an absolute http(s) URL.
 func thanosURL() (string, error) {
 	raw := os.Getenv("ACH_OBSERVABILITY_THANOS_URL")
@@ -111,34 +116,31 @@ func thanosURL() (string, error) {
 }
 
 // mount registers the routes on r, which must already sit behind Authn.
-func mount(r chi.Router, rd Reader) {
+func mount(r chi.Router, rd Reader, m Metrics) {
 	d := deps{Reader: rd}
 	r.Get(pathTraces, d.list)
 	r.Get(pathTrace, d.detail)
 	r.Get(pathSessions, d.sessions)
 	r.Get(pathSession, d.session)
-	var ctxReport, workloads, cost, latency, performance, classification, coding http.HandlerFunc
+	var ctxReport, workloads, cost, latency, classification http.HandlerFunc
 	if rd != nil {
 		ctxReport, workloads = obsapi.Report(rd.Context, true), obsapi.Report(rd.Workloads, true)
 		cost, latency = obsapi.Report(rd.Cost, true), obsapi.Report(rd.Latency, true)
-		performance, classification = obsapi.Report(rd.Performance, true), obsapi.Report(rd.Classification, true)
-		coding = obsapi.Report(rd.Coding, true)
+		classification = obsapi.Report(rd.Classification, true)
 	} else {
 		ctxReport = obsapi.Report[eeevidence.ContextReport](nil, false)
 		workloads = obsapi.Report[eeevidence.WorkloadReport](nil, false)
 		cost = obsapi.Report[eeevidence.CostReport](nil, false)
 		latency = obsapi.Report[eeevidence.LatencyReport](nil, false)
-		performance = obsapi.Report[eeevidence.PerformanceReport](nil, false)
 		classification = obsapi.Report[eeevidence.ClassificationReport](nil, false)
-		coding = obsapi.Report[eeevidence.CodingReport](nil, false)
 	}
 	r.Get(pathContext, ctxReport)
 	r.Get(pathWorkloads, workloads)
 	r.Get(pathCost, cost)
 	r.Get(pathLatency, latency)
-	r.Get(pathPerformance, performance)
+	r.Get(pathPerformance, obsapi.Report(m.Performance, true))
 	r.Get(pathClassification, classification)
-	r.Get(pathCoding, coding)
+	r.Get(pathCoding, obsapi.Report(m.Coding, true))
 }
 
 func (d deps) list(w http.ResponseWriter, r *http.Request) {

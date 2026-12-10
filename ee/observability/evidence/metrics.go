@@ -43,18 +43,6 @@ func NewThanos(baseURL string, hc *http.Client) *Thanos {
 	return &Thanos{url: strings.TrimRight(baseURL, "/"), hc: hc}
 }
 
-// WithMetrics sets the Thanos source for Performance; nil leaves it
-// not_instrumented.
-func (r *Reader) WithMetrics(t *Thanos) *Reader {
-	r.metrics = t
-	return r
-}
-
-// Performance reads the caller's gateway metrics (see Thanos.Performance).
-func (r *Reader) Performance(ctx context.Context, s core.Scope, w core.Window) (PerformanceReport, error) {
-	return r.metrics.Performance(ctx, s, w)
-}
-
 type PerformanceReport struct {
 	LatencyP95    Metric        `json:"latency_p95"`
 	Failures      Metric        `json:"failures"`

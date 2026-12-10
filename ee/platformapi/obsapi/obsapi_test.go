@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -22,7 +23,9 @@ import (
 	"github.com/ackstorm/ach/internal/platformapi/middleware"
 )
 
-// Deps is what a test hands the routes: nil Reader is ClickHouse not configured.
+// Deps is what a test hands the routes: nil Reader is ClickHouse not
+// configured. A Reader that also serves Metrics (fakeReader) answers those
+// routes too; otherwise they get an unset Thanos.
 type Deps struct{ Reader Reader }
 
 type scopeCall struct {
@@ -105,7 +108,11 @@ func ctxFor(t keys.BearerPrefix, email string) context.Context {
 func get(t *testing.T, d Deps, path string, ctx context.Context) *httptest.ResponseRecorder {
 	t.Helper()
 	r := chi.NewRouter()
-	mount(r, d.Reader)
+	var m Metrics = (*eeevidence.Thanos)(nil)
+	if f, ok := d.Reader.(Metrics); ok {
+		m = f
+	}
+	mount(r, d.Reader, m)
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil).WithContext(ctx))
 	return rec
@@ -185,11 +192,47 @@ func TestUserOnlySeesOwnTraces(t *testing.T) {
 }
 
 func TestUnconfiguredIsNotReady(t *testing.T) {
-	for _, path := range []string{listPath, sessionsPath, contextPath, workPath, costPath, latencyPath, perfPath, classPath, codingPath} {
+	for _, path := range []string{listPath, sessionsPath, contextPath, workPath, costPath, latencyPath, classPath} {
 		rec := get(t, Deps{}, path, ctxFor(keys.PrefixPk, "a@x"))
 		if rec.Code != 503 || code(t, rec) != "not_ready" {
 			t.Fatalf("%s: code=%d %s", path, rec.Code, rec.Body)
 		}
+	}
+	// Performance and Coding read Thanos alone: unset, they still answer,
+	// every metric not_instrumented.
+	for _, path := range []string{perfPath, codingPath} {
+		rec := get(t, Deps{}, path, ctxFor(keys.PrefixPk, "a@x"))
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"not_instrumented"`) {
+			t.Fatalf("%s: code=%d %s", path, rec.Code, rec.Body)
+		}
+	}
+}
+
+// TestThanosWithoutClickHouseServesMetrics: an install with a Thanos URL and
+// no ClickHouse answers Performance and Coding from Thanos.
+func TestThanosWithoutClickHouseServesMetrics(t *testing.T) {
+	var queries atomic.Int32
+	thanos := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		queries.Add(1)
+		_, _ = w.Write([]byte(`{"status":"success","data":{"resultType":"vector","result":[]}}`))
+	}))
+	defer thanos.Close()
+	t.Setenv("ACH_OBSERVABILITY_THANOS_URL", thanos.URL)
+	mountOn, err := Hook(edition.PlatformAPIEnv{Enterprise: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := chi.NewRouter()
+	mountOn(r)
+	for _, path := range []string{perfPath, codingPath} {
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil).WithContext(ctxFor(keys.PrefixPk, "a@x")))
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"no_series"`) {
+			t.Fatalf("%s: code=%d %s", path, rec.Code, rec.Body)
+		}
+	}
+	if queries.Load() == 0 {
+		t.Fatal("Thanos was never queried")
 	}
 }
 
@@ -296,7 +339,7 @@ func TestThroughRealAuthn(t *testing.T) {
 		r.Use(middleware.Authn(res, nil, nil, middleware.AuthnOptions{
 			Headers: []middleware.CredentialHeader{{Name: "x-ach-key", Mode: middleware.ModeResolve}},
 		}))
-		mount(r, f)
+		mount(r, f, f)
 	})
 	call := func(hdr map[string]string) int {
 		req := httptest.NewRequest(http.MethodGet, listPath+"?email=bob@x", nil)

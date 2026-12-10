@@ -81,10 +81,10 @@ The REST API, the OAuth server and the console.
 | `platformApi.console.chatUrl` | `""` | URL the console's Chat button opens; empty hides the button. |
 | `platformApi.console.theme` | `""` | Default console skin: `dark`, `light`, `pastel` or `red`; empty follows the browser. |
 | `platformApi.console.apps` | `[]` | Tiles of the console's Apps page: `name` and `url` required; `group`, `subtitle`, `icon`, `teams`, `admin` optional. Empty hides the page. |
-| `platformApi.observability.clickhouseUrl` | `""` | Enterprise. ClickHouse the observability routes read; empty leaves them answering 503. |
+| `platformApi.observability.clickhouseUrl` | `""` | Enterprise. ClickHouse the observability routes read; empty leaves them answering 503, except Performance and Coding tools, which read `thanosUrl`. |
 | `platformApi.observability.secretName` | `""` | Enterprise. Secret with `ACH_OBSERVABILITY_CLICKHOUSE_USER` and `ACH_OBSERVABILITY_CLICKHOUSE_PASSWORD` of a read-only user. Required with `clickhouseUrl`. |
 | `platformApi.observability.projectIds` | `[]` | Enterprise. Langfuse projects the routes may read. Required with `clickhouseUrl`. |
-| `platformApi.observability.thanosUrl` | `""` | Enterprise. Prometheus query API for the gateway metrics. |
+| `platformApi.observability.thanosUrl` | `""` | Enterprise. Prometheus query API for the gateway metrics (Performance) and the coding-tool metrics (Coding tools). Works without `clickhouseUrl`. |
 
 ## `forwarder`
 
