@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -493,7 +492,7 @@ func (cr *createReq) provisionUser() (userID string, handled bool) {
 }
 
 // mint runs §8.2 steps 7+8: server-side plaintext + key_id generation (D-13),
-// the LiteLLM KeyGenerate with the Enterprise-tags drop-and-retry fallback,
+// the LiteLLM KeyGenerate,
 // the INSERT with the WARN-03 ekid_-collision single retry + compensation
 // RevokeKey under a fresh context, and the optional key:<id> budget. On any
 // failure it writes the response + audit itself and returns ok=false; on
@@ -549,8 +548,7 @@ func (cr *createReq) mint(env *db.EnvironmentRow, userID string) (string, string
 	// req.Key — LiteLLM owns its virtual-key plaintext format
 	// (sk-…) and ACH never persists or forwards it. ACH stores
 	// only the opaque keyResp.Token used for revoke + forwarder
-	// attribution. Tags=[<environment>] per §6.3 ek_ Environment tag;
-	// MaxBudget=nil per KEY-10.
+	// attribution. MaxBudget=nil per KEY-10.
 	//
 	// No TeamMemberAdd needed: LiteLLM only enforces team membership on
 	// /key/generate for non-admin callers, and ACH authenticates with the
@@ -571,7 +569,6 @@ func (cr *createReq) mint(env *db.EnvironmentRow, userID string) (string, string
 		TeamID:    shellTeamID,
 		KeyAlias:  keyID, // ekid_… — debug attribution only (not used for lookup)
 		MaxBudget: nil,
-		Tags:      []string{env.Name},
 		Metadata: map[string]string{
 			"ach_key_id":      keyID,
 			"ach_key_type":    "ek",
@@ -585,19 +582,6 @@ func (cr *createReq) mint(env *db.EnvironmentRow, userID string) (string, string
 		keyReq.Metadata["ach_requester"] = cr.requester
 	}
 	keyResp, err := deps.LiteLLM.KeyGenerate(ctx, keyReq)
-	if err != nil && isEnterpriseTagsRejection(err) {
-		// §6.3's `tags` is a LiteLLM Enterprise-only feature; an OSS
-		// LiteLLM rejects it with 403 "only available for LiteLLM
-		// Enterprise users: tags". Tags are best-effort attribution —
-		// the environment is also carried by
-		// metadata.ach_environment — so degrade gracefully: drop tags
-		// and retry once. On Enterprise the first call succeeds and this
-		// retry never fires.
-		deps.Logger.Warn("envkeys.create: LiteLLM rejected Enterprise-only tags; retrying without tags",
-			"env", cr.req.Environment)
-		keyReq.Tags = nil
-		keyResp, err = deps.LiteLLM.KeyGenerate(ctx, keyReq)
-	}
 	if err != nil {
 		cr.emitLitellmError(err, "envkeys.create: KeyGenerate failed")
 		return "", "", false
@@ -1111,20 +1095,6 @@ func normalizeKeyStatus(v string) string {
 // litellm_rejected, NOT the 503 litellm_unreachable that a connectivity
 // or 5xx failure warrants. Distinguishing the two stops the operator from
 // chasing a phantom outage when the real cause is a config/auth rejection.
-// isEnterpriseTagsRejection reports whether err is the LiteLLM OSS 403 that
-// rejects the Enterprise-only `tags` field on POST /key/generate. The
-// upstream body reads "This feature is only available for LiteLLM Enterprise
-// users: tags". Detection drives the drop-tags-and-retry degradation in the
-// env-keys create path — tags are best-effort attribution, so a missing
-// Enterprise license must not block key minting on an OSS deployment.
-func isEnterpriseTagsRejection(err error) bool {
-	var apiErr *litellm.APIError
-	if !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusForbidden {
-		return false
-	}
-	return strings.Contains(string(apiErr.Body), "LiteLLM Enterprise")
-}
-
 func ClassifyLitellmErr(err error) (status int, outcome, message string) {
 	var apiErr *litellm.APIError
 	if errors.As(err, &apiErr) && apiErr.StatusCode >= 400 && apiErr.StatusCode < 500 {

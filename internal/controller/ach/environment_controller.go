@@ -622,23 +622,16 @@ func (r *EnvironmentReconciler) reconcileDeletion(ctx context.Context, env *achv
 	if err := r.deleteShellTeam(ctx, env, logger); err != nil {
 		return ctrl.Result{}, fmt.Errorf("§6.5 step 2b deleteShellTeam: %w", err)
 	}
-	// Two DIFFERENT tags die here — do not conflate them. The legacy one is
-	// the bare "<env>" name (pre-budget attribution); the other is the
-	// "environment:<env>" tag the forwarder stamps, which also owns a budget
-	// object under the same id. Both deletions are unconditional: the
-	// budget tag is reaped even when spec.budget was never set, because
-	// LiteLLM auto-creates a budgetless tag row the first time the
-	// forwarder stamps it. Every call is idempotent (absent = success).
-	// Step 3 is tidiness, not a barrier — the runtime gate is step 2's
-	// DeleteAccessGroup, already done. All three calls log and continue,
-	// matching the ek_ revoke path: most of them are deletes-of-absent (the
-	// legacy tag is never created on an OSS LiteLLM, which refuses key tags,
-	// and there is no budget object unless spec.budget was set), so making
+	// The "environment:<env>" tag the forwarder stamps dies here, with the
+	// budget object under the same id. The deletion is unconditional: the
+	// tag is reaped even when spec.budget was never set, because LiteLLM
+	// auto-creates a budgetless tag row the first time the forwarder stamps
+	// it. Every call is idempotent (absent = success). Step 3 is tidiness,
+	// not a barrier — the runtime gate is step 2's DeleteAccessGroup,
+	// already done. Both calls log and continue, matching the ek_ revoke
+	// path: there is no budget object unless spec.budget was set, so making
 	// the drain hinge on LiteLLM answering exactly 404 would strand the
 	// Environment in Terminating for nothing.
-	if err := r.LiteLLM.DeleteTagByName(ctx, env.Name); err != nil {
-		logger.Error(err, "§6.5 step 3 DeleteTagByName(legacy)", "tag", env.Name)
-	}
 	budgetTag := litellm.EnvironmentBudgetTag(env.Name)
 	if err := r.LiteLLM.DeleteTagByName(ctx, budgetTag); err != nil {
 		logger.Error(err, "§6.5 step 3 DeleteTagByName", "tag", budgetTag)
