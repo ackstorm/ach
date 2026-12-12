@@ -432,6 +432,13 @@ Enterprise-gated is the **key object's** `tags` field at `/key/generate`
 from the `x-litellm-tags` request header and the `/tag/*` + `/budget/*` APIs
 this section describes.
 
+Measured on ach lite (compose), 2026-12-12, v1.108.1: unlicensed, a `key:`
+ceiling of 0 served one call (priced 1.35e-05 by the `mock_response` model)
+and refused the next, 3 s later, with 422 naming the tag, while the same
+owner's uncapped `ek_` kept answering 200; an `environment:` ceiling of 0
+added in the resources folder refused that key too within 10 s
+(`test/e2e/lite`).
+
 ### Why tags and not teams or users
 
 | Fact | Evidence |
@@ -540,8 +547,11 @@ case, not an edge case. Because `/tag/update` cannot bind a budget, such a
 tag must be **deleted and recreated** to receive one — which
 `UpsertTagBudget` does. The rebind recreates the tag row, so
 `LiteLLM_TagTable.spend` restarts at 0; `LiteLLM_DailyTagSpend` (keyed by
-tag name in its own table) keeps the history. Whether the warm cache counter
-`spend:tag:<name>` survives the rebind is **not measured**. The console counts
+tag name in its own table) keeps the history. The warm cache counter
+`spend:tag:<name>` survives the rebind: a ceiling of 0 bound to a tag that
+already had spend refused with a `Current cost` of every call since the tag
+first appeared (7 calls, 9.45e-05; ach lite, v1.108.1, 2026-12-12). The
+console counts
 a tag's spend from its `created_at` at the earliest, so right after a rebind
 it shows spend since the rebind only.
 

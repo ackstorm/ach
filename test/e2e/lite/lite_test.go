@@ -4,8 +4,8 @@
 
 // Package lite runs against examples/lite as shipped, which make e2e-lite
 // starts in Docker Compose with this tree's image: a Dex login, an
-// environment key, model calls through it, an edit of the resources folder,
-// and a restart.
+// environment key, model calls through it, a key budget, an edit of the
+// resources folder, a restart, and an Environment budget.
 package lite
 
 import (
@@ -21,6 +21,7 @@ import (
 	"os/exec"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -68,6 +69,19 @@ func TestLite(t *testing.T) {
 	}
 	chat(t, ek)
 
+	t.Run("a key budget is enforced without a LiteLLM license", func(t *testing.T) {
+		var capped struct {
+			KeyID     string `json:"key_id"`
+			Plaintext string `json:"plaintext"`
+		}
+		call(t, http.MethodPost, "/platform/keys", "Authorization", "Bearer "+token, map[string]any{
+			"environment": "starter", "name": "e2e-lite-budget", "budget": map[string]any{"max_budget": 0},
+		}, http.StatusOK, &capped)
+		refused(t, capped.Plaintext, "key:"+capped.KeyID)
+		// The owner's other key carries no key: budget and still answers.
+		chat(t, ek)
+	})
+
 	t.Run("a resources edit is applied", func(t *testing.T) {
 		b, err := os.ReadFile(envFile)
 		if err != nil {
@@ -88,6 +102,54 @@ func TestLite(t *testing.T) {
 		waitFor(t, "Environment starter Available", 2*time.Minute, func() bool { return env(t, token).Status == "Available" })
 		chat(t, ek)
 	})
+
+	// Last: it refuses every key of the Environment.
+	t.Run("an Environment budget is enforced without a LiteLLM license", func(t *testing.T) {
+		b, err := os.ReadFile(envFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		edited := bytes.Replace(b, []byte("  authorizedTeams: [default]"), []byte("  authorizedTeams: [default]\n  budget: {maxBudget: 0}"), 1)
+		if err := os.WriteFile(envFile, edited, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		refused(t, ek, "environment:starter")
+	})
+}
+
+// refused calls the model with ek until LiteLLM answers 422, which must name
+// tag as the budget that was exceeded. LiteLLM compares a budget with the
+// spend already booked, so the calls before the refusal are served.
+func refused(t *testing.T, ek, tag string) {
+	t.Helper()
+	spent := 0.0
+	for i := 0; i < 20; i++ {
+		req, _ := http.NewRequest(http.MethodPost, base+"/v1/chat/completions",
+			strings.NewReader(`{"model":"gpt-4o-mini","messages":[{"role":"user","content":"hi"}]}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("x-ach-key", ek)
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		switch resp.StatusCode {
+		case http.StatusUnprocessableEntity:
+			if !strings.Contains(string(body), "Budget has been exceeded") || !strings.Contains(string(body), tag) {
+				t.Fatalf("422 after %d calls: %s, want a budget refusal naming %s", i, body, tag)
+			}
+			t.Logf("422 after %d served calls costing %g: %s", i, spent, body)
+			return
+		case http.StatusOK:
+			cost, _ := strconv.ParseFloat(resp.Header.Get("x-litellm-response-cost"), 64)
+			spent += cost
+		default:
+			t.Fatalf("call %d: %d, want 200 or 422\n%.600s", i, resp.StatusCode, body)
+		}
+		time.Sleep(3 * time.Second)
+	}
+	t.Fatalf("%s never refused: 20 calls served, %g spent by LiteLLM's x-litellm-response-cost", tag, spent)
 }
 
 // login signs dev@example.com in the way a browser would: DCR, /authorize,

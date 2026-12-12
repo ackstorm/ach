@@ -33,8 +33,8 @@ Activation: `make e2e-run` (builds `bin/ach` + `bin/ach-cli` with
 
 `test/e2e/lite/` is a separate suite (tag `e2e_lite`, `make e2e-lite`): it runs
 against `examples/lite` in Docker Compose, not the kind cluster: a Dex login,
-an environment key, model calls through it, a resources-folder edit, and a
-restart.
+an environment key, model calls through it, a key budget, a resources-folder
+edit, a restart, and an Environment budget. Its LiteLLM carries no license.
 
 ## Focused dev loop
 
