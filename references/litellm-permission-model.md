@@ -428,9 +428,9 @@ if a LiteLLM upgrade lands.
 Everything here was measured on an **unlicensed** LiteLLM (the e2e values
 carry no `LITELLM_LICENSE`): tag budgets are NOT Enterprise-gated. What is
 Enterprise-gated is the **key object's** `tags` field at `/key/generate`
-(hence `isEnterpriseTagsRejection` in the keys handler) — a different surface
-from the `x-litellm-tags` request header and the `/tag/*` + `/budget/*` APIs
-this section describes.
+(403 "only available for LiteLLM Enterprise users: tags"), which ACH never
+sends — a different surface from the `x-litellm-tags` request header and the
+`/tag/*` + `/budget/*` APIs this section describes.
 
 ### Why tags and not teams or users
 
@@ -558,8 +558,7 @@ paid a `/budget/new` 400 + `/budget/update` per budgeted Environment per tick
 
 - **Environment delete** reaps `environment:<name>` AND its budget object,
   unconditionally — not gated on `spec.budget`, because the budgetless row
-  LiteLLM auto-created from traffic must go too. It also deletes the legacy
-  bare `<env>` tag; the two names are different tags, do not conflate them.
+  LiteLLM auto-created from traffic must go too.
 - **`ek_` revoke** reaps `key:<id>` and its budget object, best-effort: the
   credential is already dead, so a failed tag delete never fails the revoke.
   Both the owner-scoped (`DELETE /platform/keys/{id}`) and the admin routes go

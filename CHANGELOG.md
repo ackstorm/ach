@@ -4,6 +4,10 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Fixed
+
+- Creating an environment key no longer asks LiteLLM for a `tags` field on the key, which a LiteLLM without an Enterprise licence refuses: every key creation logged a warning in platform-api ("LiteLLM rejected Enterprise-only tags; retrying without tags") and a 403 error with a traceback in LiteLLM before succeeding on a second call. Budgets and spend attribution are unchanged: they use the tags the forwarder sets on each request, which need no licence.
+
 ## [1.3.29] - 2026-12-10
 
 ### Fixed

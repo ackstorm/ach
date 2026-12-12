@@ -456,7 +456,6 @@ type KeyGenerateRequest struct {
 	// personal_keys row (which carries pkExpiryWindow). Empty = omitted.
 	Duration  string            `json:"duration,omitempty"`
 	MaxBudget *float64          `json:"max_budget,omitempty"`
-	Tags      []string          `json:"tags,omitempty"`
 	TeamID    string            `json:"team_id,omitempty"`
 	Metadata  map[string]string `json:"metadata,omitempty"`
 }
