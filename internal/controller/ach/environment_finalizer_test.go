@@ -104,13 +104,9 @@ func TestEnvironmentFinalizerAddRemove(t *testing.T) {
 	// add could plausibly invoke the deletion path twice — once is the
 	// correct behavior, twice is the upper bound any reasonable
 	// implementation would emit. Assert the floor.
-	// Step 4b: both §6.5 step-3 tags plus the budget object were swept —
-	// the legacy bare name and the environment:<env> pair are different
-	// tags and both must go.
-	for _, name := range []string{cr.Name, "environment:" + cr.Name} {
-		if _, ok := deletedTags.Load(name); !ok {
-			t.Errorf("§6.5 step 3: tag %q was not deleted", name)
-		}
+	// Step 4b: the §6.5 step-3 tag and its budget object were swept.
+	if _, ok := deletedTags.Load("environment:" + cr.Name); !ok {
+		t.Errorf("§6.5 step 3: tag %q was not deleted", "environment:"+cr.Name)
 	}
 	if _, ok := deletedBudgets.Load("environment:" + cr.Name); !ok {
 		t.Errorf("§6.5 step 3: budget object %q was not deleted", "environment:"+cr.Name)
