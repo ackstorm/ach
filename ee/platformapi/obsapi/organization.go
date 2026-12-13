@@ -64,16 +64,18 @@ type orgDeps struct {
 func (d orgDeps) mount(r interface {
 	Get(string, http.HandlerFunc)
 }) {
-	r.Get(pathOrganization, d.organization)
-	r.Get(pathOrganizationTeams, d.teams)
-	r.Get(pathOrganizationUsage, orgReport(d, d.Usage != nil, func(ctx context.Context, s evidence.Scope, w evidence.Window) (eeevidence.OrgUsageReport, error) {
+	cached := (&reportCache{}).cached
+	r.Get(pathOrganization, cached(d.organization))
+	r.Get(pathOrganizationTeams, cached(d.teams))
+	r.Get(pathOrganizationUsage, cached(orgReport(d, d.Usage != nil, func(ctx context.Context, s evidence.Scope, w evidence.Window) (eeevidence.OrgUsageReport, error) {
 		return d.Usage(ctx, s, w, time.Now())
-	}))
-	r.Get(pathOrganizationPatterns, orgReport(d, d.Patterns != nil, d.Patterns))
-	r.Get(pathOrganizationContext, orgReport(d, d.Context != nil, d.Context))
-	r.Get(pathOrganizationWorkloads, orgReport(d, d.Workloads != nil, d.Workloads))
-	r.Get(pathOrganizationLatency, orgReport(d, d.Latency != nil, d.Latency))
-	r.Get(pathOrganizationClassification, orgReport(d, d.Classification != nil, d.Classification))
+	})))
+	r.Get(pathOrganizationPatterns, cached(orgReport(d, d.Patterns != nil, d.Patterns)))
+	r.Get(pathOrganizationContext, cached(orgReport(d, d.Context != nil, d.Context)))
+	r.Get(pathOrganizationWorkloads, cached(orgReport(d, d.Workloads != nil, d.Workloads)))
+	r.Get(pathOrganizationLatency, cached(orgReport(d, d.Latency != nil, d.Latency)))
+	r.Get(pathOrganizationClassification, cached(orgReport(d, d.Classification != nil, d.Classification)))
+	// Budgets keeps its own cache: only its spend read may be old.
 	r.Get(pathOrganizationBudgets, d.budgets)
 }
 
@@ -231,6 +233,7 @@ func (d orgDeps) organization(w http.ResponseWriter, r *http.Request) {
 		reason = "not_configured"
 	case teamErr != nil:
 		reason = "unavailable"
+		w.Header().Set("Cache-Control", "no-store")
 	default:
 		orgTeams = d.departments(teams)
 	}
