@@ -235,8 +235,9 @@ func (r *EnvironmentReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		return ctrl.Result{RequeueAfter: staleRequeueAfter}, nil
 	}
 	unresolved := runtimeUnresolved(env.Spec.Runtime, snap)
-	totalUnresolved := len(unresolved.Models) + len(unresolved.MCPServers) +
+	runtimeMissing := len(unresolved.Models) + len(unresolved.MCPServers) +
 		len(unresolved.A2AAgents) + len(unresolved.Guardrails)
+	totalUnresolved := runtimeMissing
 
 	// Context content closed-set (handoff item 4 / Task B9): a listed plugin or
 	// skill or instruction must resolve AND have content synced — see
@@ -387,6 +388,13 @@ func (r *EnvironmentReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		// guardrail added in LiteLLM shows only in a later snapshot. Without a
 		// shorter requeue it would sit ExecutionResourcesResolved=False until
 		// the 5-min steady-state tick, after the snapshot's own 5-min refresh.
+		// A missing runtime name also asks for that refresh now, for the next
+		// reconcile to read, while the Environment turned unresolved less
+		// than demandRefreshWindow ago.
+		resolved := apimeta.FindStatusCondition(env.Status.Conditions, "ExecutionResourcesResolved")
+		if runtimeMissing > 0 && time.Since(resolved.LastTransitionTime.Time) < demandRefreshWindow {
+			r.Snapshotter.RequestRefresh()
+		}
 		return ctrl.Result{RequeueAfter: unresolvedRequeueAfter}, nil
 	}
 	return ctrl.Result{RequeueAfter: 5 * time.Minute}, nil
@@ -429,6 +437,12 @@ const staleRequeueAfter = 15 * time.Second
 // prompt or instruction is not yet content-present. Neither enqueues the
 // Environment when it lands, so this poll is how it converges to Available.
 const unresolvedRequeueAfter = 30 * time.Second
+
+// demandRefreshWindow is how long after an Environment turned unresolved a
+// missing runtime name keeps asking the Snapshotter for a refresh ahead of
+// its interval. A name that never appears in LiteLLM (a typo) then costs
+// LiteLLM no more than the steady refresh.
+const demandRefreshWindow = 10 * time.Minute
 
 // contextRefsUnresolved returns the refs in refs that are not content-present:
 // a ref must resolve by name AND have last_successful_refresh set (resolve
