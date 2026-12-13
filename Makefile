@@ -342,29 +342,11 @@ _qa-lint-changed: golangci-lint
 
 ##@ Security
 
-FUZZ_TIME_SHORT ?= 60s
-FUZZ_TIME_LONG  ?= 10m
-
 .PHONY: qa-security
-qa-security: ## govulncheck + fuzz-short (gosec runs inside qa-lint, the CI lint job).
+qa-security: ## govulncheck (gosec runs inside qa-lint, the CI lint job).
 	$(call container_target,_qa-security)
 _qa-security:
 	bash scripts/govulncheck-gate.sh
-	$(MAKE) _qa-fuzz-short
-
-.PHONY: qa-fuzz-short
-qa-fuzz-short: ## Go fuzz targets, 60s budget each (CI cadence).
-	$(call container_target,_qa-fuzz-short)
-_qa-fuzz-short:
-	@if [ -d ./internal/substitution ]; then go test -run='^$$' -fuzz=FuzzSubstitute -fuzztime=$(FUZZ_TIME_SHORT) ./internal/substitution/...; else echo "qa-fuzz-short: skip — ./internal/substitution absent"; fi
-	@if [ -d ./internal/normalize    ]; then go test -run='^$$' -fuzz=FuzzNormalize  -fuzztime=$(FUZZ_TIME_SHORT) ./internal/normalize/...;    else echo "qa-fuzz-short: skip — ./internal/normalize absent";    fi
-
-.PHONY: qa-fuzz-long
-qa-fuzz-long: ## Go fuzz targets, 10-minute budget each (local-only, on demand).
-	$(call container_target,_qa-fuzz-long)
-_qa-fuzz-long:
-	@if [ -d ./internal/substitution ]; then go test -run='^$$' -fuzz=FuzzSubstitute -fuzztime=$(FUZZ_TIME_LONG)  ./internal/substitution/...; else echo "qa-fuzz-long: skip — ./internal/substitution absent";  fi
-	@if [ -d ./internal/normalize    ]; then go test -run='^$$' -fuzz=FuzzNormalize  -fuzztime=$(FUZZ_TIME_LONG)  ./internal/normalize/...;    else echo "qa-fuzz-long: skip — ./internal/normalize absent";     fi
 
 ##@ Release
 

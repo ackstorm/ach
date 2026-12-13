@@ -4,6 +4,10 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Fixed
+
+- Console: a KPI that did not change against the previous period shows `0.0%` with no arrow and no colour, where it showed a down arrow, in green on spend and latency cards.
+
 ## [1.3.30] - 2026-12-13
 
 ### Added

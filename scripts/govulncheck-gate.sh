@@ -36,6 +36,14 @@ RAW=$(govulncheck ./... 2>&1)
 GOVULN_EXIT=$?
 set -e
 
+# 0 = nothing reachable, 3 = reachable advisories. Any other status means the
+# analysis did not finish, so there is nothing to compare.
+if [[ $GOVULN_EXIT -ne 0 && $GOVULN_EXIT -ne 3 ]]; then
+  echo "govulncheck-gate: FAIL — govulncheck exited $GOVULN_EXIT without a result:" >&2
+  echo "$RAW" >&2
+  exit 1
+fi
+
 # Extract reachable (CALLED) advisory IDs. The text-mode output lists each
 # reachable advisory under a `Vulnerability #N: GO-XXXX-XXXX` header.
 # Zero reachable is the happy path; `|| true` keeps pipefail from aborting.
