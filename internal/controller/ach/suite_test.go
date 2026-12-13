@@ -119,8 +119,8 @@ func (c *countingNoopClient) DeleteBudget(ctx context.Context, id string) error 
 }
 
 // deletedTags / deletedBudgets record every §6.5 step-3 name so the
-// finalizer spec can assert the legacy bare tag AND the environment:<env>
-// budget pair were all swept.
+// finalizer spec can assert the environment:<env> tag and budget object
+// were swept.
 var deletedTags, deletedBudgets, upsertedTags sync.Map
 
 // §7 routing: forward access-group calls to the per-suite fake so tests

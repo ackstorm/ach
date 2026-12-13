@@ -7,6 +7,9 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 ### Security
 
 - Built with Go 1.26.12, `golang.org/x/net` 0.64.0 and `go-jose` 4.1.9, which fix eight denial-of-service advisories in `net/http`, `mime/multipart` and JWT/JWK parsing (GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052, GO-2026-6810, GO-2026-6812, GO-2026-6813).
+### Fixed
+
+- Creating an environment key no longer asks LiteLLM for a `tags` field on the key, which a LiteLLM without an Enterprise licence refuses: every key creation logged a warning in platform-api ("LiteLLM rejected Enterprise-only tags; retrying without tags") and a 403 error with a traceback in LiteLLM before succeeding on a second call. Budgets and spend attribution are unchanged: they use the tags the forwarder sets on each request, which need no licence.
 
 ## [1.3.29] - 2026-12-10
 
