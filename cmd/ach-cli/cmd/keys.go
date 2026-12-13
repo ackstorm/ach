@@ -148,9 +148,13 @@ optionally per --budget-duration (30d); your own total budget still applies.`,
 	cmd.Flags().StringVar(&name, "name", "", "What the key is for (required)")
 	cmd.Flags().StringVar(&expires, "expires", "", "Expiry: 90d, a duration (720h) or an RFC3339 date")
 	cmd.Flags().Float64Var(&maxBudget, "max-budget", 0, "Spend cap for this key, in USD")
-	cmd.Flags().StringVar(&budgetDuration, "budget-duration", "", "Budget reset period, e.g. 30d (needs --max-budget)")
+	cmd.Flags().StringVar(&budgetDuration, "budget-duration", "", budgetDurationHelp+"; needs --max-budget")
 	return cmd
 }
+
+// budgetDurationHelp describes --budget-duration wherever a budget is set.
+const budgetDurationHelp = "Budget reset period: 30d, 7d, or none for a budget that never resets " +
+	"(default: the period the budget has; 30d for a new one)"
 
 type keyBudget struct {
 	MaxBudget      float64 `json:"max_budget"`
@@ -477,7 +481,7 @@ your own total budget still applies on top of it.
 Takes about 10 seconds to take effect.`
 	cmd.Example = `  ach-cli keys budget laptop --max-budget 20 --budget-duration 30d`
 	cmd.Flags().Float64Var(&maxBudget, "max-budget", 0, "Spend cap for this key, in USD")
-	cmd.Flags().StringVar(&budgetDuration, "budget-duration", "", "Budget reset period, e.g. 30d")
+	cmd.Flags().StringVar(&budgetDuration, "budget-duration", "", budgetDurationHelp)
 	_ = cmd.MarkFlagRequired("max-budget")
 	return cmd
 }

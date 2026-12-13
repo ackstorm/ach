@@ -4,6 +4,10 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Breaking
+
+- A new budget written without a reset period is monthly (`30d`), where it never reset, and `none` is the period of a budget that never resets. This covers `--budget-duration` of `ach-cli keys create`, `keys budget`, `admin users budget` and `admin teams budget`, `budget_duration` of the budget routes, and the Helm value `platformApi.userDefaults.budgetDuration`, whose `""` meant a budget that never resets. An existing budget keeps its period when its amount is changed without naming one, as before. `spec.budget.budgetDuration` of an Environment defaults to `30d`: an Environment whose budget has no `budgetDuration` gets a monthly reset at its next reconcile. Operator's step: where a budget must never reset, write `none` (`--budget-duration none`, `budgetDuration: none`).
+
 ### Added
 
 - `ach-cli token -o oauth` prints `{"access_token", "expires_in", "token_type"}`, the OAuth token response: a tool that runs a command for its bearer token reads the seconds left from `expires_in` and asks again before the token expires, where the bare token left it to guess (Hermes Agent kept a token for a fixed 15 minutes, up to 9 minutes past its expiry). An environment key has no `expires_in`.
@@ -22,6 +26,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ### Fixed
 
+- A budget's reset period can be removed: `--budget-duration none`, or "No reset" on the console's Organization > Budgets page. Before, nothing could turn a resetting budget into one that never resets: the page's "No reset" saved without an error and the budget stayed monthly.
 - Console: a KPI that did not change against the previous period shows `0.0%` with no arrow and no colour, where it showed a down arrow, in green on spend and latency cards.
 
 ## [1.3.30] - 2026-12-13

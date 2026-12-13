@@ -295,7 +295,7 @@ Examples:
   ach-cli admin teams budget growth --max-budget 2000 --budget-duration 30d
 
 Flags:
-      --budget-duration string   Budget reset period, e.g. 30d
+      --budget-duration string   Budget reset period: 30d, 7d, or none for a budget that never resets (default: the period the budget has; 30d for a new one)
   -h, --help                     help for budget
       --key string               Authenticate with an environment key (ek-…)
       --max-budget float         Spend ceiling, in USD
@@ -337,7 +337,7 @@ Examples:
   ach-cli admin users budget alice@example.com --max-budget 200 --budget-duration 30d
 
 Flags:
-      --budget-duration string   Budget reset period, e.g. 30d
+      --budget-duration string   Budget reset period: 30d, 7d, or none for a budget that never resets (default: the period the budget has; 30d for a new one)
   -h, --help                     help for budget
       --key string               Authenticate with an environment key (ek-…)
       --max-budget float         Spend ceiling, in USD
@@ -893,7 +893,7 @@ Examples:
   ach-cli keys budget laptop --max-budget 20 --budget-duration 30d
 
 Flags:
-      --budget-duration string   Budget reset period, e.g. 30d
+      --budget-duration string   Budget reset period: 30d, 7d, or none for a budget that never resets (default: the period the budget has; 30d for a new one)
   -h, --help                     help for budget
       --key string               Authenticate with an environment key (ek-…)
       --max-budget float         Spend cap for this key, in USD
@@ -923,7 +923,7 @@ Examples:
   ach-cli keys create staging --name ci-deploy --max-budget 20 --budget-duration 30d
 
 Flags:
-      --budget-duration string   Budget reset period, e.g. 30d (needs --max-budget)
+      --budget-duration string   Budget reset period: 30d, 7d, or none for a budget that never resets (default: the period the budget has; 30d for a new one); needs --max-budget
       --expires string           Expiry: 90d, a duration (720h) or an RFC3339 date
   -h, --help                     help for create
       --key string               Authenticate with an environment key (ek-…)

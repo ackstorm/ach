@@ -566,6 +566,13 @@ type guardrailListResponse struct {
 	} `json:"guardrails"`
 }
 
+// DefaultBudgetDuration is the reset period of a new budget written without
+// one; NoBudgetReset is the period to write for a budget that never resets.
+const (
+	DefaultBudgetDuration = "30d"
+	NoBudgetReset         = "none"
+)
+
 // TagBudget is a LiteLLM budget object as ACH writes it onto a tag.
 // LiteLLM stores it in LiteLLM_BudgetTable and links it from
 // LiteLLM_TagTable.budget_id; /tag/info returns it nested under
@@ -573,8 +580,12 @@ type guardrailListResponse struct {
 // (LiteLLM_DailyTagSpend) against MaxBudget with a strict ">", i.e. the
 // request that crosses the line is served and the NEXT one is refused.
 type TagBudget struct {
-	MaxBudget      float64 `json:"max_budget"`
-	BudgetDuration string  `json:"budget_duration,omitempty"`
+	MaxBudget float64 `json:"max_budget"`
+	// BudgetDuration is the reset period ("30d", "7d"). Written empty, the
+	// budget keeps the period it has (DefaultBudgetDuration when it is new)
+	// and NoBudgetReset asks for none; read from LiteLLM, empty is a budget
+	// that never resets.
+	BudgetDuration string `json:"budget_duration,omitempty"`
 
 	// BudgetID is the budget object's own id. ACH always sets it to the
 	// tag name (user:<email> / environment:<env> / key:<id>) so

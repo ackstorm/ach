@@ -81,7 +81,9 @@ curl -X PATCH https://<ach>/platform/keys/<key_id>/budget \
 
 `max_budget` is in LiteLLM's spend unit (USD) and must be `>= 0`; `0` is a
 real ceiling that refuses everything once any spend lands. `budget_duration`
-(e.g. `"30d"`) is the reset window — omit it for a budget that never resets.
+(e.g. `"30d"`, `"7d"`) is the reset window. Leave it out and the budget keeps
+the period it has, monthly (`30d`) for a new one; `"none"` is a budget that
+never resets: once it is spent, it stays spent until someone raises it.
 Only the key's owner may change its budget.
 
 An **admin** can retune one person's own ceiling — the one covering their

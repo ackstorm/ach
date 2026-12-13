@@ -166,7 +166,7 @@ these teams, except that the operator bootstraps the alias `default` itself.
 platformApi:
   userDefaults:
     maxBudget: 100         # USD (LiteLLM's unit); "" = uncapped; 0 = refuse everything
-    budgetDuration: "30d"  # reset window; "" = never resets
+    budgetDuration: "30d"  # reset window of a new user's budget; "" = 30d, "none" = never resets
     maxKeys: 5             # non-revoked ek- keys a person may hold; 0 = none
 ```
 

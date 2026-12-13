@@ -86,8 +86,50 @@ func TestUpsertTagBudgetUpdatesExistingBudgetAndKeepsBoundTag(t *testing.T) {
 	if got := strings.Join(paths(captured), ","); got != "/tag/info,/budget/update" {
 		t.Fatalf("request sequence = %s", got)
 	}
-	if body := string(captured[1].Body); strings.Contains(body, "budget_duration") || !strings.Contains(body, `"max_budget":7`) {
-		t.Errorf("/budget/update body = %s (want max_budget 7, no empty duration)", body)
+	if body := string(captured[1].Body); !strings.Contains(body, `"budget_duration":null`) || !strings.Contains(body, `"max_budget":7`) {
+		t.Errorf("/budget/update body = %s (want max_budget 7 and still no period)", body)
+	}
+}
+
+// TestUpsertTagBudgetPeriod — a budget written without a period keeps the
+// one it has, and only NoBudgetReset writes one that never resets, as an
+// explicit null: LiteLLM keeps the stored period when the field is left out.
+func TestUpsertTagBudgetPeriod(t *testing.T) {
+	for _, tc := range []struct {
+		name, stored string
+		maxBudget    float64
+		write        string
+		wantBody     string
+	}{
+		{"no period keeps the weekly one", `"7d"`, 9, "", `"budget_duration":"7d"`},
+		{"no period keeps a budget that never resets", `null`, 9, "", `"budget_duration":null`},
+		{"a period is written as given", `"30d"`, 5, "7d", `"budget_duration":"7d"`},
+		{"none clears the period", `"30d"`, 5, NoBudgetReset, `"budget_duration":null`},
+		{"the same amount with no period writes nothing", `"7d"`, 5, "", ""},
+		{"none over a budget that never resets writes nothing", `null`, 5, NoBudgetReset, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var captured []capturedRequest
+			srv := httptest.NewServer(captureMock(t, &captured, func(i int, w http.ResponseWriter) {
+				fmt.Fprintf(w, `{"user:a@b":{"litellm_budget_table":{"budget_id":"user:a@b","max_budget":5,"budget_duration":%s}}}`, tc.stored)
+			}))
+			defer srv.Close()
+
+			err := newTestClient(t, srv.URL).UpsertTagBudget(context.Background(), "user:a@b",
+				TagBudget{MaxBudget: tc.maxBudget, BudgetDuration: tc.write})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.wantBody == "" {
+				if len(captured) != 1 {
+					t.Fatalf("requests = %v, want only the read", paths(captured))
+				}
+				return
+			}
+			if len(captured) != 2 || captured[1].Path != "/budget/update" || !strings.Contains(string(captured[1].Body), tc.wantBody) {
+				t.Fatalf("requests = %v, last body %s, want /budget/update with %s", paths(captured), captured[len(captured)-1].Body, tc.wantBody)
+			}
+		})
 	}
 }
 
@@ -249,6 +291,9 @@ func TestUpsertTagBudgetCreatesTagLiteLLMNeverSaw(t *testing.T) {
 	}
 	if got := strings.Join(paths(captured), ","); got != "/tag/info,/budget/new,/tag/new" {
 		t.Fatalf("request sequence = %s", got)
+	}
+	if body := string(captured[1].Body); !strings.Contains(body, `"budget_duration":"30d"`) {
+		t.Errorf("/budget/new body = %s, want a new budget to be monthly", body)
 	}
 }
 
