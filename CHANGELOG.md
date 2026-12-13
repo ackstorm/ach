@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.3.30] - 2026-12-13
+
 ### Added
 
 - Team budgets: a platform admin caps what a team spends with `ach-cli admin teams budget <team> --max-budget <USD> [--budget-duration 30d]` (`PATCH /platform/admin/teams/{alias}/budget`). Everything a person spends, with their own session and with every environment key they own, counts toward one team, their primary team: the one an admin fixed with `ach-cli admin users primary-team <email> --team <team>` (`--auto` undoes it), else the first team of the new Helm list `platformApi.teams.departments` they belong to, else the first team they joined. Once a team is over its budget, its people's requests answer 422 naming `team:<team>`. No LiteLLM licence is needed. The forwarder reads each caller's team from LiteLLM once a minute and keeps the last answer for a day, so a LiteLLM that cannot answer that read only refuses (503 `litellm_unreachable`) callers it has never seen.
