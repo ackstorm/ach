@@ -3,10 +3,12 @@
 package litellm
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 )
 
@@ -81,12 +83,11 @@ func (c *RESTClient) UserInfoByEmail(ctx context.Context, email string) (*UserIn
 		UserID    string `json:"user_id"`
 		UserEmail string `json:"user_email"`
 		UserInfo  struct {
-			UserAlias string `json:"user_alias"`
+			UserAlias string         `json:"user_alias"`
+			Teams     []string       `json:"teams"`
+			Metadata  map[string]any `json:"metadata"`
 		} `json:"user_info"`
-		Teams []struct {
-			TeamID    string `json:"team_id"`
-			TeamAlias string `json:"team_alias"`
-		} `json:"teams,omitempty"`
+		Teams []userInfoTeam `json:"teams,omitempty"`
 	}
 	if err := json.Unmarshal(raw, &env); err != nil {
 		return nil, fmt.Errorf("litellm: decode GET /user/info: %w", err)
@@ -106,10 +107,11 @@ func (c *RESTClient) UserInfoByEmail(ctx context.Context, email string) (*UserIn
 		}
 		var listEnv struct {
 			Users []struct {
-				UserID    string   `json:"user_id"`
-				UserEmail string   `json:"user_email"`
-				UserAlias string   `json:"user_alias"`
-				Teams     []string `json:"teams,omitempty"`
+				UserID    string         `json:"user_id"`
+				UserEmail string         `json:"user_email"`
+				UserAlias string         `json:"user_alias"`
+				Teams     []string       `json:"teams,omitempty"`
+				Metadata  map[string]any `json:"metadata"`
 			} `json:"users"`
 		}
 		if err := json.Unmarshal(listRaw, &listEnv); err != nil {
@@ -125,6 +127,7 @@ func (c *RESTClient) UserInfoByEmail(ctx context.Context, email string) (*UserIn
 						UserEmail: u.UserEmail,
 						Teams:     u.Teams,
 						UserAlias: u.UserAlias,
+						Metadata:  u.Metadata,
 					}, nil
 				}
 				// The by-id /user/info call exists ONLY to recover the
@@ -132,10 +135,7 @@ func (c *RESTClient) UserInfoByEmail(ctx context.Context, email string) (*UserIn
 				// LiteLLM v1.83 can return the "default_user_id" placeholder
 				// here too (issue #36). Always keep u.UserID from /user/list.
 				var idEnv struct {
-					Teams []struct {
-						TeamID    string `json:"team_id"`
-						TeamAlias string `json:"team_alias"`
-					} `json:"teams,omitempty"`
+					Teams []userInfoTeam `json:"teams,omitempty"`
 				}
 				if err := json.Unmarshal(idRaw, &idEnv); err != nil {
 					return &UserInfo{
@@ -143,40 +143,56 @@ func (c *RESTClient) UserInfoByEmail(ctx context.Context, email string) (*UserIn
 						UserEmail: u.UserEmail,
 						Teams:     u.Teams,
 						UserAlias: u.UserAlias,
+						Metadata:  u.Metadata,
 					}, nil
-				}
-				outTeams := make([]string, 0, len(idEnv.Teams))
-				for _, t := range idEnv.Teams {
-					if t.TeamAlias != "" {
-						outTeams = append(outTeams, t.TeamAlias)
-					} else if t.TeamID != "" {
-						outTeams = append(outTeams, t.TeamID)
-					}
 				}
 				return &UserInfo{
 					UserID:    u.UserID,
 					UserEmail: u.UserEmail,
-					Teams:     outTeams,
+					Teams:     joinOrdered(u.Teams, idEnv.Teams),
 					UserAlias: u.UserAlias,
+					Metadata:  u.Metadata,
 				}, nil
 			}
 		}
 		return nil, ErrNotFound // the by-id lookup already missed above
 	}
-	out := &UserInfo{
+	return &UserInfo{
 		UserID:    env.UserID,
 		UserEmail: env.UserEmail,
-		Teams:     make([]string, 0, len(env.Teams)),
+		Teams:     joinOrdered(env.UserInfo.Teams, env.Teams),
 		UserAlias: env.UserInfo.UserAlias,
+		Metadata:  env.UserInfo.Metadata,
+	}, nil
+}
+
+type userInfoTeam struct {
+	TeamID    string `json:"team_id"`
+	TeamAlias string `json:"team_alias"`
+}
+
+// joinOrdered names the user's teams in the order of ids, LiteLLM's own list
+// on the user, which it keeps in join order. The team objects come in another
+// order and carry the aliases. A team without alias keeps its id.
+func joinOrdered(ids []string, objs []userInfoTeam) []string {
+	name := make(map[string]string, len(objs))
+	for _, t := range objs {
+		name[t.TeamID] = cmp.Or(t.TeamAlias, t.TeamID)
 	}
-	for _, t := range env.Teams {
-		if t.TeamAlias != "" {
-			out.Teams = append(out.Teams, t.TeamAlias)
-		} else if t.TeamID != "" {
-			out.Teams = append(out.Teams, t.TeamID)
+	out := make([]string, 0, len(objs))
+	for _, id := range ids {
+		if n, ok := name[id]; ok {
+			out = append(out, n)
+			delete(name, id)
 		}
 	}
-	return out, nil
+	for _, t := range objs { // objects LiteLLM did not list on the user
+		if n := name[t.TeamID]; n != "" {
+			out = append(out, n)
+			delete(name, t.TeamID)
+		}
+	}
+	return out
 }
 
 // userInfoByID is UserInfoByEmail's first try. It also covers a user whose
@@ -196,13 +212,12 @@ func (c *RESTClient) userInfoByID(ctx context.Context, email string) (*UserInfo,
 	var env struct {
 		UserID   string `json:"user_id"`
 		UserInfo struct {
-			UserEmail string `json:"user_email"`
-			UserAlias string `json:"user_alias"`
+			UserEmail string         `json:"user_email"`
+			UserAlias string         `json:"user_alias"`
+			Teams     []string       `json:"teams"`
+			Metadata  map[string]any `json:"metadata"`
 		} `json:"user_info"`
-		Teams []struct {
-			TeamID    string `json:"team_id"`
-			TeamAlias string `json:"team_alias"`
-		} `json:"teams,omitempty"`
+		Teams []userInfoTeam `json:"teams,omitempty"`
 	}
 	if err := json.Unmarshal(raw, &env); err != nil {
 		return nil, fmt.Errorf("litellm: decode GET /user/info: %w", err)
@@ -210,20 +225,26 @@ func (c *RESTClient) userInfoByID(ctx context.Context, email string) (*UserInfo,
 	if env.UserID != email {
 		return nil, ErrNotFound
 	}
-	out := &UserInfo{
+	return &UserInfo{
 		UserID:    env.UserID,
 		UserEmail: env.UserInfo.UserEmail,
-		Teams:     make([]string, 0, len(env.Teams)),
+		Teams:     joinOrdered(env.UserInfo.Teams, env.Teams),
 		UserAlias: env.UserInfo.UserAlias,
+		Metadata:  env.UserInfo.Metadata,
+	}, nil
+}
+
+// SetUserPrimaryTeam fixes alias as info's primary team; "" returns the
+// choice to teams.Primary. LiteLLM replaces the whole metadata object on an
+// update and ignores an empty one, so the other keys are written back and
+// the key is never removed.
+func SetUserPrimaryTeam(ctx context.Context, c Client, info *UserInfo, alias string) error {
+	md := maps.Clone(info.Metadata)
+	if md == nil {
+		md = map[string]any{}
 	}
-	for _, t := range env.Teams {
-		if t.TeamAlias != "" {
-			out.Teams = append(out.Teams, t.TeamAlias)
-		} else if t.TeamID != "" {
-			out.Teams = append(out.Teams, t.TeamID)
-		}
-	}
-	return out, nil
+	md[userMetadataPrimaryTeam] = alias
+	return c.UserUpdate(ctx, &UserUpdateRequest{UserID: info.UserID, Metadata: md})
 }
 
 // UserUpdate issues POST /user/update. LiteLLM changes only the fields

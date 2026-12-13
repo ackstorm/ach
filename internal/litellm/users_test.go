@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -399,4 +400,65 @@ func TestUserHelpers401Propagation(t *testing.T) {
 	check("UserInfoByEmail", err)
 	err = c.TeamMemberAdd(context.Background(), "default", "u", "user")
 	check("TeamMemberAdd", err)
+}
+
+func TestUserInfoByEmailTeamsInJoinOrderAndPrimaryTeam(t *testing.T) {
+	// LiteLLM answers the team objects in its own order; user_info.teams
+	// keeps the order the user joined them.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"user_id":"u@example.com",
+		  "user_info":{"user_email":"u@example.com","teams":["id-m","id-z","id-a"],
+		               "metadata":{"ach_primary_team":"z-first","other":"x"}},
+		  "teams":[{"team_id":"id-a","team_alias":"a-second"},
+		           {"team_id":"id-m","team_alias":"m-third"},
+		           {"team_id":"id-z","team_alias":"z-first"}]}`))
+	}))
+	defer srv.Close()
+
+	info, err := newTestClient(t, srv.URL).UserInfoByEmail(context.Background(), "u@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"m-third", "z-first", "a-second"}; !slices.Equal(info.Teams, want) {
+		t.Fatalf("Teams = %v, want %v", info.Teams, want)
+	}
+	if info.PrimaryTeam() != "z-first" || info.Metadata["other"] != "x" {
+		t.Fatalf("PrimaryTeam = %q, Metadata = %v", info.PrimaryTeam(), info.Metadata)
+	}
+}
+
+func TestSetUserPrimaryTeamKeepsTheRestOfTheMetadata(t *testing.T) {
+	var captured []capturedRequest
+	srv := httptest.NewServer(captureMock(t, &captured, func(_ int, w http.ResponseWriter) {
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+	c := newTestClient(t, srv.URL)
+
+	info := &UserInfo{UserID: "u@example.com", Metadata: map[string]any{"other": "x", "ach_primary_team": "old"}}
+	for i, alias := range []string{"growth", ""} {
+		if err := SetUserPrimaryTeam(context.Background(), c, info, alias); err != nil {
+			t.Fatal(err)
+		}
+		var body struct {
+			UserID   string         `json:"user_id"`
+			Metadata map[string]any `json:"metadata"`
+		}
+		if err := json.Unmarshal(captured[i].Body, &body); err != nil {
+			t.Fatal(err)
+		}
+		if captured[i].Path != "/user/update" || body.UserID != "u@example.com" ||
+			body.Metadata["other"] != "x" || body.Metadata["ach_primary_team"] != alias {
+			t.Fatalf("alias %q: %s %s", alias, captured[i].Path, captured[i].Body)
+		}
+	}
+	if info.Metadata["ach_primary_team"] != "old" {
+		t.Fatal("SetUserPrimaryTeam changed the caller's map")
+	}
+}
+
+func TestTeamBudgetTag(t *testing.T) {
+	if got := TeamBudgetTag("growth"); got != "team:growth" {
+		t.Fatalf("TeamBudgetTag = %q", got)
+	}
 }

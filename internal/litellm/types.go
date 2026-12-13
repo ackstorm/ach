@@ -318,10 +318,24 @@ type UserNewRequest struct {
 // `omitempty` keeps Phase 3's "nil/empty means no info" signal expressible
 // (Phase 3 D-25).
 type UserInfo struct {
-	UserID    string   `json:"user_id"`
-	UserEmail string   `json:"user_email"`
+	UserID    string `json:"user_id"`
+	UserEmail string `json:"user_email"`
+	// Teams are the user's team aliases (the id where a team has none), in
+	// the order the user joined them.
 	Teams     []string `json:"teams,omitempty"`
 	UserAlias string   `json:"user_alias,omitempty"`
+	// Metadata is LiteLLM's free-form object on the user.
+	Metadata map[string]any `json:"metadata,omitempty"`
+}
+
+// userMetadataPrimaryTeam holds the team alias an admin fixed as the user's
+// primary team; "" or absent leaves the choice to teams.Primary.
+const userMetadataPrimaryTeam = "ach_primary_team"
+
+// PrimaryTeam is the team alias an admin fixed for the user, or "".
+func (u *UserInfo) PrimaryTeam() string {
+	s, _ := u.Metadata[userMetadataPrimaryTeam].(string)
+	return s
 }
 
 // UserUpdateRequest is the POST /user/update body. Only the fields ACH
@@ -330,6 +344,9 @@ type UserUpdateRequest struct {
 	UserID    string `json:"user_id"`
 	UserEmail string `json:"user_email,omitempty"`
 	UserAlias string `json:"user_alias,omitempty"`
+	// Metadata replaces the user's whole metadata object; LiteLLM ignores
+	// an empty one.
+	Metadata map[string]any `json:"metadata,omitempty"`
 }
 
 // AccessGroupCreateRequest is the POST /v1/access_group request body
