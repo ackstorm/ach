@@ -128,7 +128,7 @@ export function Budgets() {
   const personColumns: DataTableColumn<PersonBudget>[] = [
     { key: 'email', header: 'Person', cell: (p) => <span className="mono">{p.email}</span>, sortAccessor: (p) => p.email },
     { key: 'teams', header: 'Teams', cell: (p) => p.teams.length ? <span className="muted">{p.teams.join(', ')}</span> : <span className="faint">—</span> },
-    { key: 'primary', header: 'Charged to', cell: (p) => p.primary_team ? <span><Tag>{p.primary_team}</Tag> <span className="faint">{p.fixed ? 'fixed' : 'automatic'}</span></span> : <span className="faint">No team</span>, sortAccessor: (p) => p.primary_team },
+    { key: 'primary', header: 'Charged to', cell: (p) => p.primary_team ? <span><Tag>{p.primary_team}</Tag>{p.fixed && <span className="faint"> fixed</span>}</span> : <span className="faint">No team</span>, sortAccessor: (p) => p.primary_team },
     ...budgetColumns<PersonBudget>(),
     { key: 'keys', header: 'Max keys', className: 'num', headerClassName: 'num', cell: (p) => p.max_keys ?? <span className="faint">{d.default_max_keys}</span>, sortAccessor: (p) => p.max_keys ?? d.default_max_keys },
   ];

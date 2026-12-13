@@ -4,6 +4,11 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Changed
+
+- Enterprise console: Organization > Budgets marks the team a person is charged to only when an admin fixed it ("fixed"); a team chosen by the rule carries no label, where every such row read "automatic".
+- Enterprise console: Budgets sits above Analytics in the sidebar's Organization section.
+
 ### Fixed
 
 - Console: a KPI that did not change against the previous period shows `0.0%` with no arrow and no colour, where it showed a down arrow, in green on spend and latency cards.

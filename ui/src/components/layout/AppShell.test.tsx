@@ -110,6 +110,7 @@ describe('AppShell — sidebar nav', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(within(org).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/organization/budgets']);
     fireEvent.click(toggle);
+    expect(within(org).getAllByRole('link')[0]).toHaveAttribute('href', '/organization/budgets'); // Budgets sits above Analytics
     expect(screen.getByRole('link', { name: 'Adoption' })).toHaveAttribute('href', '/organization/adoption');
     expect(screen.getByRole('link', { name: 'Teams' })).toHaveAttribute('href', '/organization/teams');
     expect(screen.getByRole('link', { name: 'Members' })).toHaveAttribute('href', '/organization/members');
