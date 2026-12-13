@@ -7,6 +7,11 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 ### Added
 
 - Team budgets: a platform admin caps what a team spends with `ach-cli admin teams budget <team> --max-budget <USD> [--budget-duration 30d]` (`PATCH /platform/admin/teams/{alias}/budget`). Everything a person spends, with their own session and with every environment key they own, counts toward one team, their primary team: the one an admin fixed with `ach-cli admin users primary-team <email> --team <team>` (`--auto` undoes it), else the first team of the new Helm list `platformApi.teams.departments` they belong to, else the first team they joined. Once a team is over its budget, its people's requests answer 422 naming `team:<team>`. No LiteLLM licence is needed. The forwarder reads each caller's team from LiteLLM once a minute and keeps the last answer for a day, so a LiteLLM that cannot answer that read only refuses (503 `litellm_unreachable`) callers it has never seen.
+- Enterprise console: **Organization > Budgets**, for admins. One table lists every team with the people charged to it, its budget, what it spent since the budget last reset and when it resets; a second lists every person with their teams, the team their spend is charged to (fixed by an admin or chosen automatically), their own budget and spend, and their key limit. Edit on a row sets the budget and its period, the team a person is charged to, and how many keys they may hold. Spend on the page is up to five minutes old; an edit shows as soon as it is saved. The chart passes `platformApi.teams.departments` to platform-api as well as to the forwarder, so the page shows the team the forwarder charges.
+
+### Changed
+
+- Enterprise console: Organization > Teams counts each person in one team, the one their spend is charged to, where it counted them in every team they belong to. The rows no longer overlap, and they match what a team budget counts. Someone charged to a team that is not a department, such as the default team, is in no row.
 
 ### Security
 

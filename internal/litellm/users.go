@@ -234,6 +234,34 @@ func (c *RESTClient) userInfoByID(ctx context.Context, email string) (*UserInfo,
 	}, nil
 }
 
+// listUsersPageCap bounds ListUsers against an unreliable total_pages.
+const listUsersPageCap = 200
+
+// ListUsers returns every LiteLLM user (GET /user/list, all pages). Unlike
+// UserInfoByEmail, Teams holds team IDS, as LiteLLM lists them on the user,
+// in join order: the caller holds the id to alias map.
+func (c *RESTClient) ListUsers(ctx context.Context) ([]UserInfo, error) {
+	var all []UserInfo
+	for page := 1; page <= listUsersPageCap; page++ {
+		raw, err := c.makeRequest(ctx, "GET", fmt.Sprintf("/user/list?page=%d&page_size=100", page), nil)
+		if err != nil {
+			return nil, fmt.Errorf("litellm: GET /user/list: %w", err)
+		}
+		var list struct {
+			Users      []UserInfo `json:"users"`
+			TotalPages int        `json:"total_pages"`
+		}
+		if err := json.Unmarshal(raw, &list); err != nil {
+			return nil, fmt.Errorf("litellm: decode GET /user/list: %w", err)
+		}
+		all = append(all, list.Users...)
+		if list.TotalPages <= page || len(list.Users) == 0 {
+			break
+		}
+	}
+	return all, nil
+}
+
 // SetUserPrimaryTeam fixes alias as info's primary team; "" returns the
 // choice to teams.Primary. LiteLLM replaces the whole metadata object on an
 // update and ignores an empty one, so the other keys are written back and

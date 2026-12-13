@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-ACKstorm-EE
 // Teams.tsx — admins only: the departments side by side for the period:
 // adoption, spend, how the prompt cache holds and how sessions run. It reads
-// the Members and Work patterns reports for everyone and sums them per team.
+// the Members and Work patterns reports for everyone and sums them per team,
+// each person in the team their spend is charged to.
 import { useState } from 'react';
 import { Bars, Panel, SkelPanel, Unavailable } from '@/components/analytics/ReportParts';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
@@ -30,10 +31,10 @@ export interface TeamRow {
   compactions: number | null; // per 100 sessions
 }
 
-/** One row per team: a person counts in each team they belong to, an Environment in each of its owners' teams. */
+/** One row per team: a person counts in the team their spend is charged to, an Environment in each of its owners' teams. */
 export function teamRows(teams: string[], people: OrgPerson[], agents: OrgAgent[], patterns: PatternPerson[]): TeamRow[] {
   return teams.map((name) => {
-    const group = people.filter((p) => p.teams.includes(name));
+    const group = people.filter((p) => p.primary_team === name);
     const emails = new Set(group.map((p) => p.email));
     const work = patterns.filter((p) => emails.has(p.user_id));
     const sum = <T,>(rows: T[], f: (r: T) => number) => rows.reduce((n, r) => n + f(r), 0);
@@ -110,6 +111,6 @@ export function Teams() {
     <Panel title="Teams" subtitle="Red is outside the console targets" className="report-gap">
       <DataTable<TeamRow> columns={columns} rows={rows} getRowId={(t) => t.name} defaultSort={{ key: 'perActive', dir: 'desc' }} />
     </Panel>
-    <section className="panel callout report-gap"><b>How teams are counted</b><p>Teams are the LiteLLM teams people join through SSO. Someone in several teams counts in each, so the rows do not add up to the organization. Spend and requests are people's own keys as Langfuse prices them, the same as the Members page; Environment keys count for every team of their owners. Cache, tokens, sessions and compactions come from Work patterns. Active means a model call in the last 7 days.</p></section>
+    <section className="panel callout report-gap"><b>How teams are counted</b><p>Teams are the LiteLLM teams people join through SSO. Each person counts in one team, the one their spend is charged to (Budgets shows and changes it), so someone charged to a team that is not a department is in no row. Spend and requests are people's own keys as Langfuse prices them, the same as the Members page; Environment keys count for the team of each of their owners. Cache, tokens, sessions and compactions come from Work patterns. Active means a model call in the last 7 days.</p></section>
   </>;
 }

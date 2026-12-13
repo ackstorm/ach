@@ -108,7 +108,7 @@ describe('AppShell — sidebar nav', () => {
     const org = screen.getByRole('navigation', { name: 'Organization' });
     const toggle = within(org).getByRole('button', { name: 'Analytics' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(within(org).queryByRole('link')).toBeNull();
+    expect(within(org).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/organization/budgets']);
     fireEvent.click(toggle);
     expect(screen.getByRole('link', { name: 'Adoption' })).toHaveAttribute('href', '/organization/adoption');
     expect(screen.getByRole('link', { name: 'Teams' })).toHaveAttribute('href', '/organization/teams');

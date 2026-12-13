@@ -77,6 +77,13 @@ export const postJson = <T>(url: string, body: unknown): Promise<ApiResult<T>> =
     body: JSON.stringify(body),
   });
 
+export const patchJson = <T>(url: string, body: unknown): Promise<ApiResult<T>> =>
+  apiFetch<T>(url, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
 export const del = <T>(url: string): Promise<ApiResult<T>> =>
   apiFetch<T>(url, {
     method: 'DELETE',

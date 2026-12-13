@@ -194,6 +194,7 @@ type OrgPerson struct {
 	LastActive       *string  `json:"last_active"` // any of their keys, Environment keys included; last 12 weeks
 	State            string   `json:"state"`
 	Teams            []string `json:"teams"`
+	PrimaryTeam      string   `json:"primary_team"` // the one team their spend is charged to; "" when unknown
 	EnvironmentKeys  int      `json:"environment_keys"`
 	ActiveDates      []string `json:"active_dates"`
 	Sessions         int      `json:"sessions"`

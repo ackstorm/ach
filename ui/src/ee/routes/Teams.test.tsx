@@ -14,15 +14,14 @@ vi.mock('@ee/hooks/use-organization', async (orig) => ({ ...(await orig<object>(
   useOrgPatterns: (all: boolean) => { state.all.push(all); return state.patterns; } }));
 afterEach(cleanup);
 
-it('sums each team from its members, counting overlaps in every team', () => {
+it('sums each team from the people charged to it, each person in one team', () => {
   const r = orgReport();
   const [data, sales] = teamRows(['data', 'sales'], r.people, r.agents, patterns);
-  // data: ana (active, $2) and bo; ana owns the support Environment ($1).
+  // data: ana (active, $2) and bo, both charged to it though they are in sales too; ana owns the support Environment ($1).
   expect(data).toMatchObject({ members: 2, active: 1, adoption: 0.5, spend: 2, spendPerActive: 2, agentSpend: 1, sessions: 20, compactions: 10 });
   expect(data.cacheRead).toBeCloseTo(0.7); // 140K of 200K
   expect(data.uncached).toBeCloseTo(30); // 60K uncached / 2K output
-  expect(sales).toMatchObject({ members: 3, active: 1, spend: 2, agentSpend: 1 });
-  expect(sales.adoption).toBeCloseTo(1 / 3);
+  expect(sales).toMatchObject({ members: 1, active: 0, adoption: 0, spend: 0, agentSpend: 0 });
 });
 
 it('reads everyone, whatever team the other pages filter by, and charts the picked measure', () => {
@@ -34,7 +33,7 @@ it('reads everyone, whatever team the other pages filter by, and charts the pick
   expect(screen.queryByLabelText('Team')).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Measure'), { target: { value: 'Adoption' } });
   expect(screen.getAllByText('50%').length).toBeGreaterThan(0);
-  expect(screen.getAllByText('33%').length).toBeGreaterThan(0);
+  expect(screen.getAllByText('0%').length).toBeGreaterThan(0);
 });
 
 it('says so when no member is in a team', () => {

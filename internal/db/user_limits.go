@@ -52,3 +52,22 @@ func SetUserMaxKeys(ctx context.Context, pool *pgxpool.Pool, email string, maxKe
 	_, err := pool.Exec(ctx, sql, litellm.NormalizeEmail(email), maxKeys)
 	return err
 }
+
+// ListUserMaxKeys returns every explicit per-person ceiling, by email.
+func ListUserMaxKeys(ctx context.Context, pool *pgxpool.Pool) (map[string]int, error) {
+	rows, err := pool.Query(ctx, `SELECT email, max_keys FROM user_limits`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var email string
+		var n int
+		if err := rows.Scan(&email, &n); err != nil {
+			return nil, err
+		}
+		out[email] = n
+	}
+	return out, rows.Err()
+}

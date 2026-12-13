@@ -35,10 +35,11 @@ const (
 	pathOrganizationWorkloads      = "/platform/observability/organization/workloads"
 	pathOrganizationLatency        = "/platform/observability/organization/latency"
 	pathOrganizationClassification = "/platform/observability/organization/classification"
+	pathOrganizationBudgets        = "/platform/observability/organization/budgets"
 )
 
 var organizationPaths = []string{pathOrganization, pathOrganizationTeams, pathOrganizationUsage, pathOrganizationPatterns,
-	pathOrganizationContext, pathOrganizationWorkloads, pathOrganizationLatency, pathOrganizationClassification}
+	pathOrganizationContext, pathOrganizationWorkloads, pathOrganizationLatency, pathOrganizationClassification, pathOrganizationBudgets}
 
 // orgDeps are the organization view's sources; a nil ClickHouse reader leaves
 // its funcs nil (not configured).
@@ -57,6 +58,7 @@ type orgDeps struct {
 	Workloads      func(context.Context, evidence.Scope, evidence.Window) (eeevidence.WorkloadReport, error)
 	Latency        func(context.Context, evidence.Scope, evidence.Window) (eeevidence.LatencyReport, error)
 	Classification func(context.Context, evidence.Scope, evidence.Window) (eeevidence.ClassificationReport, error)
+	budgetDeps
 }
 
 func (d orgDeps) mount(r interface {
@@ -72,6 +74,7 @@ func (d orgDeps) mount(r interface {
 	r.Get(pathOrganizationWorkloads, orgReport(d, d.Workloads != nil, d.Workloads))
 	r.Get(pathOrganizationLatency, orgReport(d, d.Latency != nil, d.Latency))
 	r.Get(pathOrganizationClassification, orgReport(d, d.Classification != nil, d.Classification))
+	r.Get(pathOrganizationBudgets, d.budgets)
 }
 
 // departments lists the teams that stand for a department: not ACH's own
@@ -190,6 +193,7 @@ func (d orgDeps) organization(w http.ResponseWriter, r *http.Request) {
 		members                         []Member
 		refs                            []EnvironmentKeyRef
 		teams                           []litellm.TeamListEntry
+		users                           []litellm.UserInfo
 		actErr, memErr, refErr, teamErr error
 		wg                              sync.WaitGroup
 	)
@@ -197,8 +201,12 @@ func (d orgDeps) organization(w http.ResponseWriter, r *http.Request) {
 	wg.Go(func() { act, actErr = d.Activity(ctx, s, weeksEnd, win) })
 	wg.Go(func() { members, memErr = d.Members(ctx) })
 	wg.Go(func() { refs, refErr = d.KeyRefs(ctx) })
-	if d.Teams != nil {
-		wg.Go(func() { teams, teamErr = d.Teams(ctx) })
+	if d.Teams != nil && d.Users != nil {
+		wg.Go(func() {
+			if teams, teamErr = d.Teams(ctx); teamErr == nil {
+				users, teamErr = d.Users(ctx)
+			}
+		})
 	}
 	wg.Wait()
 	if err := errors.Join(actErr, memErr, refErr); err != nil {
@@ -219,12 +227,20 @@ func (d orgDeps) organization(w http.ResponseWriter, r *http.Request) {
 	var orgTeams []eeevidence.OrgTeam
 	reason := ""
 	switch {
-	case d.Teams == nil:
+	case d.Teams == nil || d.Users == nil:
 		reason = "not_configured"
 	case teamErr != nil:
 		reason = "unavailable"
 	default:
 		orgTeams = d.departments(teams)
 	}
-	render.JSON(w, http.StatusOK, eeevidence.BuildOrganization(now, weeksEnd, win, in, keys, orgTeams, reason, act))
+	rep := eeevidence.BuildOrganization(now, weeksEnd, win, in, keys, orgTeams, reason, act)
+	primary := map[string]string{}
+	for _, c := range charges(users, teams, d.Departments) {
+		primary[c.Email] = c.Primary
+	}
+	for i := range rep.People {
+		rep.People[i].PrimaryTeam = primary[rep.People[i].Email]
+	}
+	render.JSON(w, http.StatusOK, rep)
 }

@@ -35,6 +35,10 @@ type PlatformAPIEnv struct {
 	// DefaultTeams are the teams every user joins at login (ACH_TEAMS_DEFAULT):
 	// they say nothing about a department, so the organization views skip them.
 	DefaultTeams []string
+	// Departments is the ordered department list (ACH_TEAMS_DEPARTMENTS) that
+	// teams.Primary reads; DefaultMaxKeys is ACH_USER_MAX_KEYS.
+	Departments    []string
+	DefaultMaxKeys int
 }
 
 // PlatformAPIHook reads its own configuration and returns the routes to mount
