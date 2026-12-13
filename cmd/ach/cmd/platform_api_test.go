@@ -3,10 +3,17 @@
 package cmd
 
 import (
+	"context"
+	"io"
+	"log/slog"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/go-logr/logr"
+
+	"github.com/ackstorm/ach/internal/jwtkeys"
 	"github.com/ackstorm/ach/internal/platformapi/auth"
 )
 
@@ -262,5 +269,34 @@ func TestValidatePlatformAPIConfig_Scope(t *testing.T) {
 				t.Fatalf("scope %q: cfg.Scope, err = %v, %v; want %q", scope, cfg, err, want)
 			}
 		})
+	}
+}
+
+// A Dex issuer that does not answer must not stop platform-api from starting:
+// under `ach lite` the exit restarts every service, and a new install would
+// need Dex's DNS record before its first boot.
+func TestBuildPlatformAPIDeps_StartsWhileDexDoesNotAnswer(t *testing.T) {
+	setRequiredPlatformAPIEnv(t)
+	dex := httptest.NewServer(nil)
+	dex.Close() // connection refused from here on
+	t.Setenv("ACH_DEX_ISSUER_URL", dex.URL)
+	jwtDir := t.TempDir()
+	if err := jwtkeys.EnsureSigningKeysDir(jwtDir, logr.Discard()); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ACH_JWT_SECRET_DIR", jwtDir)
+	t.Setenv("ACH_ADMIN_ALLOWLIST_PATH", t.TempDir()+"/admins.txt")
+	cfg, err := validatePlatformAPIConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	deps, err := buildPlatformAPIDeps(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if deps != nil {
+		defer deps.close()
+	}
+	if err != nil {
+		t.Fatalf("platform-api refused to start: %v", err)
 	}
 }

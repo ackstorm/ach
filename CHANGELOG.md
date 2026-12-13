@@ -7,6 +7,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 ### Changed
 
 - Console without Enterprise: the sidebar's Observability and Organization headings carry an "Enterprise" tag, and the pages under them are listed disabled by name alone, where each of the 14 entries read "· Enterprise only" and the longer ones wrapped. On Organization the tag takes the place of "Admin". With Enterprise nothing changes.
+- platform-api starts while Dex does not answer, where it exited (`oidc.NewProvider: …`): under `ach lite` that restarted every service in a loop, and a new install needed Dex's DNS record before its first boot. It reads Dex's issuer once at start and then on each sign-in, at most every 5 s; until Dex answers, the sign-in pages answer 503 "the identity provider is not answering" and a token refresh answers 503 `temporarily_unavailable`, and no restart is needed afterwards. An issuer URL that is wrong no longer stops the start either: the platform-api log line `dex: discovery failed` gives the reason.
 - Enterprise console: Organization > Budgets marks the team a person is charged to only when an admin fixed it ("fixed"); a team chosen by the rule carries no label, where every such row read "automatic".
 - Enterprise console: Budgets sits above Analytics in the sidebar's Organization section.
 

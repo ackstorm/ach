@@ -192,6 +192,11 @@ func (d OAuthDeps) authorize(w http.ResponseWriter, r *http.Request) {
 		d.htmlError(w, 500, "")
 		return
 	}
+	dexURL, err := d.dexLogin(pendingID, dexVerifier)
+	if err != nil {
+		d.htmlError(w, 503, dexDownMessage)
+		return
+	}
 	p := oauthPending{ClientID: clientID, RedirectURI: redirectURI, State: state,
 		CodeChallenge: q.Get("code_challenge"), DexVerifier: dexVerifier, Binding: bindingHash(binding), MCPKey: mcpKey,
 		LoginHint: normalizeEmail(q.Get("login_hint"))}
@@ -200,7 +205,7 @@ func (d OAuthDeps) authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, bindingCookie(pendingID, binding, d.Auth.InsecureCookie, int(oauthPendingTTL.Seconds())))
-	http.Redirect(w, r, d.dexLogin(pendingID, dexVerifier), http.StatusFound)
+	http.Redirect(w, r, dexURL, http.StatusFound)
 }
 
 func (d OAuthDeps) asCallback(w http.ResponseWriter, r *http.Request) {
@@ -351,21 +356,37 @@ func mcpKeyFromResource(resources []string, base string) string {
 
 // --- Dex leg: the real thing, behind the seams ------------------------------
 
-func (d OAuthDeps) dexConfig() *oauth2.Config {
+func (d OAuthDeps) dexConfig() (*oauth2.Config, error) {
 	cfg := *d.Auth.OAuth2Cfg // copy: only the redirect differs from the console's
+	if d.Auth.DexEndpoint != nil {
+		ep, err := d.Auth.DexEndpoint()
+		if err != nil {
+			return nil, err
+		}
+		cfg.Endpoint = ep
+	}
 	cfg.RedirectURL = strings.TrimRight(d.Issuer, "/") + "/platform/oauth/as-callback"
 	// Explicit, because the go-oidc endpoint leaves it unset: x/oauth2 then
 	// probes, and a refused token request is resent with the secret in the
 	// body — the same Dex refresh token presented twice per failed refresh.
 	cfg.Endpoint.AuthStyle = oauth2.AuthStyleInHeader
-	return &cfg
+	return &cfg, nil
 }
 
-func (d OAuthDeps) dexLogin(state, verifier string) string {
+// dexDownMessage is what a login page says while Dex does not answer.
+const dexDownMessage = "the identity provider is not answering; try again in a moment"
+
+// dexLogin is the Dex address a login is sent to; it fails with
+// ErrIdPUnreachable while Dex does not answer.
+func (d OAuthDeps) dexLogin(state, verifier string) (string, error) {
 	if d.DexLogin != nil {
-		return d.DexLogin(state, verifier)
+		return d.DexLogin(state, verifier), nil
 	}
-	return d.dexConfig().AuthCodeURL(state, oauth2.S256ChallengeOption(verifier))
+	cfg, err := d.dexConfig()
+	if err != nil {
+		return "", err
+	}
+	return cfg.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier)), nil
 }
 
 // dexExchange redeems the Dex code: the id_token names the user, and the
@@ -376,7 +397,11 @@ func (d OAuthDeps) dexExchange(ctx context.Context, code, verifier string) (emai
 	if d.DexExchange != nil {
 		return d.DexExchange(ctx, code, verifier)
 	}
-	tok, err := d.dexConfig().Exchange(ctx, code, oauth2.VerifierOption(verifier))
+	cfg, err := d.dexConfig()
+	if err != nil {
+		return "", "", nil, "", err
+	}
+	tok, err := cfg.Exchange(ctx, code, oauth2.VerifierOption(verifier))
 	if err != nil {
 		return "", "", nil, "", err
 	}
@@ -409,7 +434,11 @@ func (d OAuthDeps) dexRefresh(ctx context.Context, refresh string) (string, []st
 	if d.DexRefresh != nil {
 		return d.DexRefresh(ctx, refresh)
 	}
-	tok, err := d.dexConfig().TokenSource(ctx, &oauth2.Token{RefreshToken: refresh}).Token()
+	cfg, err := d.dexConfig()
+	if err != nil {
+		return "", nil, err
+	}
+	tok, err := cfg.TokenSource(ctx, &oauth2.Token{RefreshToken: refresh}).Token()
 	if err != nil {
 		return "", nil, err
 	}

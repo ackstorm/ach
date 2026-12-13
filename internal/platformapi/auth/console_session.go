@@ -92,6 +92,11 @@ func (d OAuthDeps) consoleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dexVerifier := oauth2.GenerateVerifier()
+	dexURL, err := d.dexLogin(pendingID, dexVerifier)
+	if err != nil {
+		d.htmlError(w, 503, dexDownMessage)
+		return
+	}
 	p := oauthPending{Console: true, RedirectURI: safeNext(r.URL.Query().Get("next")),
 		DexVerifier: dexVerifier, Binding: bindingHash(binding)}
 	if err := d.Store.Put(r.Context(), "pending", pendingID, p, oauthPendingTTL); err != nil {
@@ -99,7 +104,7 @@ func (d OAuthDeps) consoleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, bindingCookie(pendingID, binding, d.Auth.InsecureCookie, int(oauthPendingTTL.Seconds())))
-	http.Redirect(w, r, d.dexLogin(pendingID, dexVerifier), http.StatusFound)
+	http.Redirect(w, r, dexURL, http.StatusFound)
 }
 
 // consoleFinish is the as-callback tail for a Console pending: make sure
