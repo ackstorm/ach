@@ -213,6 +213,7 @@ func TestXForwardedHostSurvivesBothHops(t *testing.T) {
 		Logger:          slog.New(slog.NewTextHandler(io.Discard, nil)),
 		LiteLLMUpstream: upstreamURL,
 		Resolver:        stubResolver{},
+		PrimaryTeam:     func(context.Context, string) (string, error) { return "", nil },
 		AuthnOptions:    pamw.AuthnOptions{Headers: []pamw.CredentialHeader{{Name: "x-ach-key", Mode: pamw.ModeResolve}}},
 	}))
 	defer fwd.Close()

@@ -835,7 +835,8 @@ func TestAdminTeamsBudget_Patch(t *testing.T) {
 	defer srv.Close()
 	seedAdminConfig(t, srv.URL)
 
-	out, _, code, err := executeAdmin(t, "", "teams", "budget", "growth", "--max-budget", "500", "--budget-duration", "30d")
+	out, _, code, err := executeAdmin(t, "", "teams", "budget", "growth", "--max-budget", "500",
+		"--budget-duration", "30d")
 	if err != nil || code != exit.OK {
 		t.Fatalf("code=%d err=%v", code, err)
 	}
