@@ -3,10 +3,12 @@
 package proxy
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/ackstorm/ach/internal/forwarder/precheck"
@@ -98,4 +100,32 @@ func TestEkOwnerGate(t *testing.T) {
 			t.Fatalf("status = %d, want 200 (body=%s)", w.Code, w.Body)
 		}
 	})
+}
+
+func TestPrimaryTeamGate(t *testing.T) {
+	var seen []string
+	next := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { seen = tagsForContext(r.Context()) })
+	ok := func(context.Context, string) (string, error) { return "growth", nil }
+	down := func(context.Context, string) (string, error) { return "", errors.New("litellm down") }
+	kc := middleware.KeyContext{KeyType: keys.PrefixPk, OwnerEmail: "u@e", KeyID: "pk_1"}
+
+	w := httptest.NewRecorder()
+	PrimaryTeamGate(ok)(next).ServeHTTP(w, requestWithKC(t, http.MethodPost, "/v1/chat/completions", kc, ""))
+	if !slices.Contains(seen, "team:growth") {
+		t.Fatalf("tags = %v, want team:growth", seen)
+	}
+
+	seen = nil
+	w = httptest.NewRecorder()
+	PrimaryTeamGate(down)(next).ServeHTTP(w, requestWithKC(t, http.MethodPost, "/v1/chat/completions", kc, ""))
+	if w.Code != http.StatusServiceUnavailable || seen != nil || gateErrorCode(t, w.Body.Bytes()) != "litellm_unreachable" {
+		t.Fatalf("lookup failed: %d %s (next ran: %v)", w.Code, w.Body, seen != nil)
+	}
+
+	// No ACH identity: the request passes and nobody is looked up.
+	w = httptest.NewRecorder()
+	PrimaryTeamGate(down)(okHandler()).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/v1/models", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("no identity: status = %d, want 200", w.Code)
+	}
 }

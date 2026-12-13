@@ -148,6 +148,39 @@ have one. Change one person's ceiling with:
 ach-cli admin users budget alice@example.com --max-budget 200 --budget-duration 30d
 ```
 
+**Team budget.** A team can have a ceiling of its own, on top of each
+person's:
+
+```bash
+ach-cli admin teams budget growth --max-budget 2000 --budget-duration 30d
+```
+
+Everything a person spends counts toward one team, their primary team, so no
+spend is counted twice. ACH picks it:
+
+1. the team an admin fixed for that person, while they belong to it;
+2. else the first team of `platformApi.teams.departments` they belong to;
+3. else the first team they joined.
+
+List your departments most specific first, and leave out teams that cut
+across them (team leads, executives):
+
+```yaml
+platformApi:
+  teams:
+    departments: [growth, finops, run]
+```
+
+Fix one person's team, or return the choice to ACH, with:
+
+```bash
+ach-cli admin users primary-team alice@example.com --team growth
+ach-cli admin users primary-team alice@example.com --auto
+```
+
+A change applies within a minute. Once a team is over its budget, its
+people's requests answer 422 naming `team:<team>`.
+
 **Key limit.** `maxKeys` applies to every user without a limit of their own,
 admins included, and a change applies to the next key anyone creates. Give one
 person a different limit with:

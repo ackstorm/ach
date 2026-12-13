@@ -61,17 +61,18 @@ func TestTrustedIdP(t *testing.T) {
 
 	// The stamped tags, observed at the backend through the test-only mirror
 	// header (same evidence as testPhase4SC2EkTagStamping). Spend on the
-	// user: tag cannot be read here: e2e sets no user ceiling, so LiteLLM
-	// keeps no user:<email> tag row to accumulate it.
-	t.Run("user_budget_tag", func(t *testing.T) {
+	// tags cannot be read here: e2e sets no user or team ceiling, so LiteLLM
+	// keeps no tag row to accumulate it.
+	t.Run("user_and_team_budget_tags", func(t *testing.T) {
 		if err := waitDeploymentReady(t, phase4Namespace, mockModelDeployment, 15*time.Second); err != nil {
 			t.Fatalf("ach-mock-model not Ready: %v", err)
 		}
 		mockLocal := strconv.Itoa(startPortForward(t, phase4Namespace, "svc/"+mockModelService, mockModelSvcPort))
 		snap := driveV1ToBackendAs(t, base, "Authorization", "Bearer "+dexAccessToken(t, base),
 			fmt.Sprintf("dex-tag-%d", time.Now().UnixNano()), mockLocal)
-		if got := headerValue(snap.Headers, headerTagsName); got != "user:"+mockDexEmail {
-			t.Fatalf("backend %s=%q, want exactly user:%s", headerTagsName, got, mockDexEmail)
+		want := "user:" + mockDexEmail + "," + tagTeamDefault
+		if got := headerValue(snap.Headers, headerTagsName); got != want {
+			t.Fatalf("backend %s=%q, want exactly %s", headerTagsName, got, want)
 		}
 	})
 

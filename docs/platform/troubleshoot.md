@@ -85,6 +85,7 @@ ach-cli admin list environments
 | `/ui` on the ACH address opens the ACH console; `/key/list` or `/health` answer 404 | ACH does not serve LiteLLM's own pages | Use LiteLLM's own host |
 | Creating an environment key answers 403 `key_limit_reached` | `platformApi.userDefaults.maxKeys` is 0, or the user reached their limit | `ach-cli admin users limits <email> --max-keys N`, or raise the default |
 | Requests answer 422 `Budget has been exceeded! Tag=user:…` | The user's ceiling | `ach-cli admin users budget <email> --max-budget N`. The chart default applies to new users only |
+| Requests answer 422 `Budget has been exceeded! Tag=team:…` | The budget of the user's primary team is spent | `ach-cli admin teams budget <team> --max-budget N`, or move the user with `ach-cli admin users primary-team` |
 | Requests answer 422 `Budget has been exceeded! Tag=environment:…` | The Environment's budget is spent | Raise the budget of the Environment, or wait for it to reset |
 | A new grant takes minutes to work | LiteLLM caches grants for up to about 10 minutes | Wait |
 | Dashboards do not appear in Grafana | The Grafana sidecar does not watch their namespace | Set `metrics.dashboards.namespace`, or widen the sidecar's search |

@@ -189,8 +189,11 @@ func waitForwarderPrecheckAuthorized(t *testing.T, url, ek string) int {
 // the demo-model group via forward_client_headers_to_llm_api (test/e2e/
 // cluster/01-base/litellm.values.yaml).
 //
-//   - ek_ bound to demo → user:<owner>,environment:demo,key:<ek id>
-//   - pk_               → user:<owner> only (no Environment, no per-key cap)
+//   - ek_ bound to demo → user:<owner>,team:default,environment:demo,key:<ek id>
+//   - pk_               → user:<owner>,team:default (no Environment, no per-key cap)
+//
+// team: is the owner's primary team: the cluster lists no departments, so it
+// is the first team they joined, the default team every login enrols.
 func testPhase4SC2EkTagStamping(t *testing.T) {
 	forwarderURL := os.Getenv("ACH_FORWARDER_URL")
 	if forwarderURL == "" {
@@ -201,23 +204,23 @@ func testPhase4SC2EkTagStamping(t *testing.T) {
 	}
 	mockLocal := strconv.Itoa(startPortForward(t, phase4Namespace, "svc/"+mockModelService, mockModelSvcPort))
 
-	// ek_ bound to demo → all three ceilings are attributed.
+	// ek_ bound to demo → all four ceilings are attributed.
 	ek := mustAcquireEkBoundToEnv(t, "demo")
 	ekSnap := driveV1ToBackend(t, forwarderURL, ek, fmt.Sprintf("sc2-ek-%d", time.Now().UnixNano()), mockLocal)
 	ekTags := headerValue(ekSnap.Headers, headerTagsName)
-	if !strings.HasPrefix(ekTags, "user:") || !strings.Contains(ekTags, ","+tagEnvDemo+",") ||
-		!strings.Contains(ekTags, ",key:") {
-		t.Fatalf("ek_ traffic: backend %s=%q; want user:<owner>,%s,key:<id>. capture=%+v",
-			headerTagsName, ekTags, tagEnvDemo, ekSnap)
+	if !strings.HasPrefix(ekTags, "user:") || !strings.Contains(ekTags, ","+tagTeamDefault+","+tagEnvDemo+",key:") {
+		t.Fatalf("ek_ traffic: backend %s=%q; want user:<owner>,%s,%s,key:<id>. capture=%+v",
+			headerTagsName, ekTags, tagTeamDefault, tagEnvDemo, ekSnap)
 	}
 
-	// pk_ → the owner ceiling only: no Environment binding, no per-key cap.
+	// pk_ → the owner and team ceilings: no Environment binding, no per-key cap.
 	pk := mustAcquirePk(t)
 	pkSnap := driveV1ToBackend(t, forwarderURL, pk, fmt.Sprintf("sc2-pk-%d", time.Now().UnixNano()), mockLocal)
 	pkTags := headerValue(pkSnap.Headers, headerTagsName)
-	if !strings.HasPrefix(pkTags, "user:") || strings.Contains(pkTags, ",") {
-		t.Fatalf("pk_ traffic: backend %s=%q; want a single user:<owner> tag. capture=%+v",
-			headerTagsName, pkTags, pkSnap)
+	if !strings.HasPrefix(pkTags, "user:") || !strings.HasSuffix(pkTags, ","+tagTeamDefault) ||
+		strings.Count(pkTags, ",") != 1 {
+		t.Fatalf("pk_ traffic: backend %s=%q; want user:<owner>,%s. capture=%+v",
+			headerTagsName, pkTags, tagTeamDefault, pkSnap)
 	}
 }
 
@@ -230,6 +233,7 @@ const (
 	// mirror header lives outside it (still x-* so LiteLLM forwards it).
 	headerTagsName = "X-Achtest-Tags"
 	tagEnvDemo     = "environment:demo"
+	tagTeamDefault = "team:" + demoAuthorizedTeamAlias
 )
 
 // modelCaptureSnap is the subset of ach-mock-model's /__capture/last we assert

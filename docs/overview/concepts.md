@@ -67,9 +67,12 @@ removes exactly what it installed.
 
 ## Budgets
 
-Three ceilings apply independently: per person (covering their login and every
-Environment key they own), per Environment, and per Environment key (set by
-the key's owner; a key from a ServiceAccount token exchange has none, so its
-Environment's budget caps it). LiteLLM enforces them; the request that crosses
-a ceiling is served and the next one is refused, with an error naming the
-crossed ceiling's tag: `user:<email>`, `environment:<name>` or `key:<id>`.
+Four ceilings apply independently: per person (covering their login and every
+Environment key they own), per team, per Environment, and per Environment key
+(set by the key's owner; a key from a ServiceAccount token exchange has none,
+so its Environment's budget caps it). A person's spend counts toward one team,
+their primary team: the one an admin fixed for them, else the first of the
+platform's department teams they belong to, else the first team they joined.
+LiteLLM enforces the ceilings; the request that crosses one is served and the
+next one is refused, with an error naming the crossed ceiling's tag:
+`user:<email>`, `team:<alias>`, `environment:<name>` or `key:<id>`.

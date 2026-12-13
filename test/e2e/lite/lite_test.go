@@ -5,7 +5,7 @@
 // Package lite runs against examples/lite as shipped, which make e2e-lite
 // starts in Docker Compose with this tree's image: a Dex login, an
 // environment key, model calls through it, a key budget, an edit of the
-// resources folder, a restart, and an Environment budget.
+// resources folder, a restart, an Environment budget and a team budget.
 package lite
 
 import (
@@ -103,7 +103,7 @@ func TestLite(t *testing.T) {
 		chat(t, ek)
 	})
 
-	// Last: it refuses every key of the Environment.
+	// After the others: it refuses every key of the Environment.
 	t.Run("an Environment budget is enforced without a LiteLLM license", func(t *testing.T) {
 		b, err := os.ReadFile(envFile)
 		if err != nil {
@@ -115,9 +115,20 @@ func TestLite(t *testing.T) {
 		}
 		refused(t, ek, "environment:starter")
 	})
+
+	// Last: it refuses everything dev@example.com sends. Their one team is
+	// default, so it is their primary team.
+	t.Run("a team budget is enforced without a LiteLLM license", func(t *testing.T) {
+		// The session carries no environment: tag, so the budget above does
+		// not reach it.
+		chat(t, token)
+		call(t, http.MethodPatch, "/platform/admin/teams/default/budget", "Authorization", "Bearer "+token,
+			map[string]any{"max_budget": 0}, http.StatusNoContent, nil)
+		refused(t, token, "team:default")
+	})
 }
 
-// refused calls the model with ek until LiteLLM answers 422, which must name
+// refused calls the model with ek (a key or a session) until LiteLLM answers 422, which must name
 // tag as the budget that was exceeded. LiteLLM compares a budget with the
 // spend already booked, so the calls before the refusal are served.
 func refused(t *testing.T, ek, tag string) {
@@ -266,7 +277,7 @@ func chat(t *testing.T, ek string) {
 }
 
 // call sends body as JSON with one credential header and decodes the answer
-// into out, failing the test on any other status than want.
+// into out (nil for none), failing the test on any other status than want.
 func call(t *testing.T, method, path, header, value string, body any, want int, out any) {
 	t.Helper()
 	var r io.Reader
@@ -287,6 +298,9 @@ func call(t *testing.T, method, path, header, value string, body any, want int, 
 	b, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != want {
 		t.Fatalf("%s %s: %d, want %d\n%.600s", method, path, resp.StatusCode, want, b)
+	}
+	if out == nil {
+		return
 	}
 	if err := json.Unmarshal(b, out); err != nil {
 		t.Fatalf("%s %s: %v\n%.600s", method, path, err, b)

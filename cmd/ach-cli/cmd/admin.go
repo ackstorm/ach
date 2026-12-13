@@ -176,7 +176,7 @@ type adminRefreshResponse struct {
 func newAdminCmd() *cobra.Command {
 	parent := &cobra.Command{
 		Use:   "admin",
-		Short: "Admin operations (inventory, keys, user budgets and limits, refresh)",
+		Short: "Admin operations (inventory, keys, user and team budgets, limits, refresh)",
 		Long: `Operator-facing admin surface. Every subcommand requires a signed-in
 session (` + "`" + `ach-cli login` + "`" + `) of a platform admin: an email in the Helm value
 ` + "`" + `platformApi.admins.users` + "`" + `, or a member of a group in
@@ -188,6 +188,7 @@ callers receive ` + "`403 not_admin`" + ` and the CLI exits 3.
 	parent.AddCommand(
 		newAdminKeysCmd(),
 		newAdminUsersCmd(),
+		newAdminTeamsCmd(),
 		newAdminRefreshCmd(),
 		newAdminListCmd(),
 	)
@@ -694,16 +695,26 @@ func validateAdminKeyID(keyID string) error {
 }
 
 // ---------------------------------------------------------------------
-// users → budget / limits
+// users → budget / limits / primary-team, teams → budget
 // ---------------------------------------------------------------------
 
 func newAdminUsersCmd() *cobra.Command {
 	parent := &cobra.Command{
 		Use:   "users",
-		Short: "Set a user's budget or limits",
+		Short: "Set a user's budget, limits or primary team",
 		RunE:  helpOrUnknownSubcommand,
 	}
-	parent.AddCommand(newAdminUsersBudgetCmd(), newAdminUsersLimitsCmd())
+	parent.AddCommand(newAdminUsersBudgetCmd(), newAdminUsersLimitsCmd(), newAdminUsersPrimaryTeamCmd())
+	return parent
+}
+
+func newAdminTeamsCmd() *cobra.Command {
+	parent := &cobra.Command{
+		Use:   "teams",
+		Short: "Set a team's budget",
+		RunE:  helpOrUnknownSubcommand,
+	}
+	parent.AddCommand(newAdminTeamsBudgetCmd())
 	return parent
 }
 
@@ -754,21 +765,26 @@ func runAdminRevokeOwnerKeys(cmd *cobra.Command, email string, f *adminCredFlags
 }
 
 // adminUserPatch validates email, then PATCHes body onto the user's leaf
-// route and prints done on success (204).
+// route and prints "<done> for <email>" on success.
 func adminUserPatch(cmd *cobra.Command, f *adminCredFlags, email, leaf string, body any, done string) error {
 	email = strings.TrimSpace(email)
 	if err := validateEmail(email); err != nil {
 		return err
 	}
+	return adminPatch(cmd, f, adminUserPath(email, leaf), body, done+" for "+email)
+}
+
+// adminPatch PATCHes body onto path and prints done on success (204).
+func adminPatch(cmd *cobra.Command, f *adminCredFlags, path string, body any, done string) error {
 	c, err := resolveCred(cmd.Context(), f.credFlags)
 	if err != nil {
 		return err
 	}
 	hc := newAPIClient(c.BaseURL, c.Bearer, adminHTTPClient, f.Verbose, cmd.ErrOrStderr())
-	if err := hc.Do(cmd.Context(), http.MethodPatch, adminUserPath(email, leaf), body, nil); err != nil {
+	if err := hc.Do(cmd.Context(), http.MethodPatch, path, body, nil); err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s for %s\n", done, email)
+	_, _ = fmt.Fprintln(cmd.OutOrStdout(), done)
 	return nil
 }
 
@@ -822,6 +838,72 @@ their next keys create.`,
 	}
 	cmd.Flags().IntVar(&maxKeys, "max-keys", 0, "Maximum non-revoked keys the user may hold")
 	_ = cmd.MarkFlagRequired("max-keys")
+	registerAdminCredFlags(cmd, f, false)
+	return cmd
+}
+
+func newAdminUsersPrimaryTeamCmd() *cobra.Command {
+	f := &adminCredFlags{}
+	var team string
+	var auto bool
+	cmd := &cobra.Command{
+		Use:   "primary-team <email>",
+		Short: "Choose the team a user's spend is charged to",
+		Long: `Everything a user spends counts toward the budget of one team, their primary
+team. --team fixes it to a team the user belongs to. --auto returns the choice
+to the platform: the first department team (Helm platformApi.teams.departments)
+the user belongs to, else the first team they joined. A team the user later
+leaves stops being their primary team. Takes effect within a minute.`,
+		Example: `  ach-cli admin users primary-team alice@example.com --team growth
+  ach-cli admin users primary-team alice@example.com --auto`,
+		Args:          cobra.ExactArgs(1),
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			done := "primary team is automatic"
+			if !auto {
+				if team == "" {
+					return &exit.CodedError{Code: exit.General, Msg: "--team needs a team name; use --auto to unset it"}
+				}
+				done = "primary team set to " + team
+			}
+			return adminUserPatch(cmd, f, args[0], "primary-team", map[string]string{"team": team}, done)
+		},
+	}
+	cmd.Flags().StringVar(&team, "team", "", "Team the user's spend is charged to")
+	cmd.Flags().BoolVar(&auto, "auto", false, "Let the platform choose the team")
+	cmd.MarkFlagsOneRequired("team", "auto")
+	cmd.MarkFlagsMutuallyExclusive("team", "auto")
+	registerAdminCredFlags(cmd, f, false)
+	return cmd
+}
+
+func newAdminTeamsBudgetCmd() *cobra.Command {
+	f := &adminCredFlags{}
+	var maxBudget float64
+	var budgetDuration string
+	cmd := &cobra.Command{
+		Use:   "budget <team>",
+		Short: "Set a team's total spend ceiling",
+		Long: `Set the spend ceiling (USD) of a team: everything spent by the users whose
+primary team it is, with their own session and with every key they own. A
+user's spend counts toward one team only; see admin users primary-team.`,
+		Example:       "  ach-cli admin teams budget growth --max-budget 2000 --budget-duration 30d",
+		Args:          cobra.ExactArgs(1),
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			team := strings.TrimSpace(args[0])
+			if team == "" {
+				return &exit.CodedError{Code: exit.General, Msg: "team name is empty"}
+			}
+			return adminPatch(cmd, f, "/platform/admin/teams/"+url.PathEscape(team)+"/budget",
+				keyBudget{MaxBudget: maxBudget, BudgetDuration: budgetDuration}, "budget set for team "+team)
+		},
+	}
+	cmd.Flags().Float64Var(&maxBudget, "max-budget", 0, "Spend ceiling, in USD")
+	cmd.Flags().StringVar(&budgetDuration, "budget-duration", "", "Budget reset period, e.g. 30d")
+	_ = cmd.MarkFlagRequired("max-budget")
 	registerAdminCredFlags(cmd, f, false)
 	return cmd
 }

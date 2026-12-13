@@ -4,6 +4,10 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Added
+
+- Team budgets: a platform admin caps what a team spends with `ach-cli admin teams budget <team> --max-budget <USD> [--budget-duration 30d]` (`PATCH /platform/admin/teams/{alias}/budget`). Everything a person spends, with their own session and with every environment key they own, counts toward one team, their primary team: the one an admin fixed with `ach-cli admin users primary-team <email> --team <team>` (`--auto` undoes it), else the first team of the new Helm list `platformApi.teams.departments` they belong to, else the first team they joined. Once a team is over its budget, its people's requests answer 422 naming `team:<team>`. No LiteLLM licence is needed. The forwarder reads each caller's team from LiteLLM once a minute and keeps the last answer for a day, so a LiteLLM that cannot answer that read only refuses (503 `litellm_unreachable`) callers it has never seen.
+
 ### Security
 
 - Built with Go 1.26.12, `golang.org/x/net` 0.64.0 and `go-jose` 4.1.9, which fix eight denial-of-service advisories in `net/http`, `mime/multipart` and JWT/JWK parsing (GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052, GO-2026-6810, GO-2026-6812, GO-2026-6813).

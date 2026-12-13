@@ -64,6 +64,8 @@ ach-cli admin keys list --owner <email>    # every key, any owner
 ach-cli admin keys revoke <id> | --owner <email>
 ach-cli admin users budget <email> --max-budget <USD> --budget-duration 30d
 ach-cli admin users limits <email> --max-keys <N>
+ach-cli admin users primary-team <email> --team <team> | --auto   # the one team their spend counts toward
+ach-cli admin teams budget <team> --max-budget <USD> --budget-duration 30d
 ach-cli environment list --admin                   # every Environment, not only your teams'
 ```
 

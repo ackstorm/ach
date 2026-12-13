@@ -78,6 +78,7 @@ The REST API, the OAuth server and the console.
 | `platformApi.teams.default` | `[default]` | LiteLLM team aliases every user joins at login. A missing team fails the login. |
 | `platformApi.teams.users` | `{}` | Email → team aliases joined at login. |
 | `platformApi.teams.sso` | `{}` | Identity-provider group → team aliases joined at login. |
+| `platformApi.teams.departments` | `[]` | Team aliases, most specific first. A person's spend is charged to one team: the one an admin fixed for them, else the first of this list they belong to, else the first team they joined. |
 | `platformApi.console.chatUrl` | `""` | URL the console's Chat button opens; empty hides the button. |
 | `platformApi.console.theme` | `""` | Default console skin: `dark`, `light`, `pastel` or `red`; empty follows the browser. |
 | `platformApi.console.apps` | `[]` | Tiles of the console's Apps page: `name` and `url` required; `group`, `subtitle`, `icon`, `teams`, `admin` optional. Empty hides the page. |

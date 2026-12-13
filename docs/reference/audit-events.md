@@ -85,6 +85,8 @@ An event never holds a key, a token, a request or response body, or raw error te
 | `platform.admin.users.revoke_keys` | platform-api | An admin revokes every key of a user | `user`, the email | `revoked_count` |
 | `platform.admin.user.budget` | platform-api | An admin sets a user's budget | `user`, the email | |
 | `platform.admin.user.limits` | platform-api | An admin sets a user's limits | `user`, the email | |
+| `platform.admin.user.primary_team` | platform-api | An admin fixes a user's primary team, or returns it to the automatic rule | `user`, the email | |
+| `platform.admin.team.budget` | platform-api | An admin sets a team's budget | `team`, the alias | |
 | `platform.environments.list`, `platform.environments.get` | platform-api | LiteLLM cannot be reached while listing or reading Environments | `environment` on `get` | |
 | `platform.authn` | platform-api | Authentication fails on an internal error | | |
 | `platform.recover` | platform-api | A request handler panics | | |
@@ -175,7 +177,7 @@ rules against the eight above, not against a list of failures.
 
 | Kind | Outcomes |
 |---|---|
-| The caller is refused | `unauthorized_team`, `unauthorized_content`, `not_admin`, `not_key_owner`, `not_granted`, `wrong_environment`, `missing_environment`, `environment_not_found`, `content_not_found`, `invalid_key_type`, `invalid_key_format`, `invalid_argument`, `invalid_token`, `expired_or_revoked`, `key_suspended`, `key_limit_reached`, `cannot_revoke_active_key`, `rate_limited`, `idp_refused`, `guardrail_blocked` |
+| The caller is refused | `unauthorized_team`, `unauthorized_content`, `not_admin`, `not_key_owner`, `not_granted`, `wrong_environment`, `missing_environment`, `environment_not_found`, `team_not_found`, `user_not_found`, `not_a_team_member`, `content_not_found`, `invalid_key_type`, `invalid_key_format`, `invalid_argument`, `invalid_token`, `expired_or_revoked`, `key_suspended`, `key_limit_reached`, `cannot_revoke_active_key`, `rate_limited`, `idp_refused`, `guardrail_blocked` |
 | ACH or a dependency fails | `internal_error`, `not_ready`, `litellm_unreachable`, `litellm_rejected`, `db_insert_failed`, `default_team_missing`, `stale_cache_expired`, `revoke_failed`, `skipped_empty_active_set`, `skipped_circuit_breaker` |
 | A call fails for any other reason | `failed` |
 

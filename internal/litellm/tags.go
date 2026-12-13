@@ -241,9 +241,10 @@ func DeleteKeyBudget(ctx context.Context, c Client, keyID string) error {
 	return errors.Join(c.DeleteTagByName(ctx, tag), c.DeleteBudget(ctx, tag))
 }
 
-// UserBudgetTag / EnvironmentBudgetTag / KeyBudgetTag are the three tag
-// namespaces ACH stamps (see references/litellm-permission-model.md).
+// UserBudgetTag / TeamBudgetTag / EnvironmentBudgetTag / KeyBudgetTag are the
+// four tag namespaces ACH stamps (see references/litellm-permission-model.md).
 // EnvironmentBudgetTag keeps FWD-06's existing "environment:<name>" name.
 func UserBudgetTag(email string) string      { return "user:" + NormalizeEmail(email) }
+func TeamBudgetTag(alias string) string      { return "team:" + alias }
 func EnvironmentBudgetTag(env string) string { return "environment:" + env }
 func KeyBudgetTag(keyID string) string       { return "key:" + keyID }

@@ -56,6 +56,7 @@ import (
 	"github.com/ackstorm/ach/internal/litellm"
 	"github.com/ackstorm/ach/internal/metrics"
 	pamw "github.com/ackstorm/ach/internal/platformapi/middleware"
+	achteams "github.com/ackstorm/ach/internal/platformapi/teams"
 )
 
 func init() {
@@ -82,6 +83,8 @@ type forwarderConfig struct {
 	// GeminiStripModelPrefixes: ACH_GEMINI_STRIP_MODEL_PREFIXES — vendor
 	// prefixes stripped from the model name on /gemini only.
 	GeminiStripModelPrefixes []string
+	// Departments: ACH_TEAMS_DEPARTMENTS — department teams, most specific first.
+	Departments []string
 	// TestTagsHeader: ACH_TEST_TAGS_HEADER — also send the budget tags as
 	// X-Achtest-Tags. Test clusters only.
 	TestTagsHeader bool
@@ -124,6 +127,9 @@ func validateForwarderConfig() (*forwarderConfig, error) {
 	if cfg.GeminiStripModelPrefixes, err = proxy.ParseGeminiStripModelPrefixes(
 		os.Getenv("ACH_GEMINI_STRIP_MODEL_PREFIXES")); err != nil {
 		return nil, fmt.Errorf("ACH_GEMINI_STRIP_MODEL_PREFIXES: %w", err)
+	}
+	if cfg.Departments, err = achteams.ParseDepartments(os.Getenv("ACH_TEAMS_DEPARTMENTS")); err != nil {
+		return nil, err
 	}
 	cfg.TestTagsHeader = config.EnvBool("ACH_TEST_TAGS_HEADER", false)
 	if u := strings.TrimSpace(os.Getenv("ACH_OTEL_METRICS_URL")); u != "" {
@@ -285,6 +291,10 @@ func buildForwarderDeps(ctx context.Context, cfg *forwarderConfig, logger *slog.
 	if err != nil {
 		return out, fmt.Errorf("keystore.NewCachedTeamsResolver: %w", err)
 	}
+	primaryTeam, err := keystore.NewPrimaryTeamResolver(ll, cfg.Departments, out.redis)
+	if err != nil {
+		return out, fmt.Errorf("keystore.NewPrimaryTeamResolver: %w", err)
+	}
 	// The pk_ sliding window is ACH-side; the extend hook mirrors each slide
 	// onto the backing LiteLLM key so it does not die at mint+window while ACH
 	// still honours the pk_ (see db.PkCheckAndExtend). Best-effort, off the
@@ -334,6 +344,7 @@ func buildForwarderDeps(ctx context.Context, cfg *forwarderConfig, logger *slog.
 		BIPResolver:      bipCache, // C1/C4: Postgres-backed BIP cache
 		EnvProvider:      envStore, // C2/C5: Postgres-backed Env cache
 		TeamsResolver:    teamsResolver,
+		PrimaryTeam:      primaryTeam.Resolve,
 		Caps:             litellm.NewCapsCache(ll, logger),
 		AuthnOptions: pamw.AuthnOptions{
 			Challenge: proxy.ChallengeFor(cfg.BaseURL),

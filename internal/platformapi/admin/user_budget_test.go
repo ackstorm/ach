@@ -53,9 +53,14 @@ func newBudgetDeps(flm litellm.Client, auditBuf *bytes.Buffer) Deps {
 	}
 }
 
-// patchUserBudget drives PATCH /platform/admin/users/{email}/budget through
-// the real Mount, so AdminOnly gates the request exactly as in production.
+// patchUserBudget drives PATCH /platform/admin/users/{email}/budget.
 func patchUserBudget(deps Deps, emailPath, body, callerEmail string) *httptest.ResponseRecorder {
+	return patchAdmin(deps, "/users/"+emailPath+"/budget", body, callerEmail)
+}
+
+// patchAdmin drives PATCH /platform/admin<path> through the real Mount, so
+// AdminOnly gates the request exactly as in production.
+func patchAdmin(deps Deps, path, body, callerEmail string) *httptest.ResponseRecorder {
 	r := chi.NewRouter()
 	r.Route("/platform/admin", func(r chi.Router) {
 		r.Use(func(next http.Handler) http.Handler {
@@ -72,8 +77,7 @@ func patchUserBudget(deps Deps, emailPath, body, callerEmail string) *httptest.R
 		Mount(deps)(r)
 	})
 
-	req := httptest.NewRequest(http.MethodPatch,
-		"/platform/admin/users/"+emailPath+"/budget", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPatch, "/platform/admin"+path, strings.NewReader(body))
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 	return rec

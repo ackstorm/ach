@@ -3,6 +3,7 @@
 package proxy
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -33,6 +34,31 @@ func EkOwnerGate(deps precheck.Deps) func(http.Handler) http.Handler {
 				}
 			}
 			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// PrimaryTeamGate resolves the owner's primary team for tagsForContext to
+// stamp as team:<alias>. A failed lookup is 503: forwarding without the tag
+// would let the request past its team's budget. Requests with no ACH
+// identity pass untouched.
+func PrimaryTeamGate(resolve func(ctx context.Context, email string) (string, error)) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			kc, ok := middleware.KeyContextFromCtx(r.Context())
+			if !ok || kc.OwnerEmail == "" {
+				next.ServeHTTP(w, r)
+				return
+			}
+			team, err := resolve(r.Context(), kc.OwnerEmail)
+			if err != nil {
+				outcome, status, code := classifyPrecheckErr(precheck.ErrLiteLLMUnreachable)
+				metrics.IncRequests("primary_team", keyTypeFor(r.Context()), outcome)
+				metrics.IncLiteLLMUnreachable()
+				render.Error(w, status, code, codeMessage(code), middleware.RequestIDFromCtx(r.Context()))
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(withPrimaryTeam(r.Context(), team)))
 		})
 	}
 }
