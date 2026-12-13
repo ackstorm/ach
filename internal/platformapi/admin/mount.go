@@ -49,6 +49,8 @@ func Mount(deps Deps) func(r chi.Router) {
 		r.Post("/users/{email}/revoke-keys", RevokeUserKeysHandler(deps))
 		r.Patch("/users/{email}/budget", UserBudgetHandler(deps))
 		r.Patch("/users/{email}/limits", UserLimitsHandler(deps))
+		r.Patch("/users/{email}/primary-team", UserPrimaryTeamHandler(deps))
+		r.Patch("/teams/{alias}/budget", TeamBudgetHandler(deps))
 		r.Post("/refresh", ForceRefreshHandler(deps))
 
 		// Read-only object inventory (GET) — projection reads from Postgres,
