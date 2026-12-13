@@ -89,12 +89,11 @@ type Deps struct {
 	// KeyContext.IsAdmin is populated uniformly per BLK-02.
 	Allowlist map[string]struct{}
 
-	// IDTokenVerifier is the Dex ID-token verifier (constructed via
-	// oidc.Provider.Verifier).
+	// IDTokenVerifier, OAuth2Cfg and DexEndpoint are the Dex leg: see
+	// auth.Deps.
 	IDTokenVerifier auth.IDTokenVerifier
-
-	// OAuth2Cfg is the OAuth2 PKCE config.
-	OAuth2Cfg *oauth2.Config
+	OAuth2Cfg       *oauth2.Config
+	DexEndpoint     func() (oauth2.Endpoint, error)
 
 	// Store is the Postgres-backed Environment projection reader
 	// (issue #34 / Phase B1). Replaces the pre-issue-34 informer-backed
@@ -413,6 +412,7 @@ func authDepsFrom(deps Deps) auth.Deps {
 		Theme:            deps.ConsoleTheme,
 		IDTokenVerifier:  deps.IDTokenVerifier,
 		OAuth2Cfg:        deps.OAuth2Cfg,
+		DexEndpoint:      deps.DexEndpoint,
 		LiteLLM:          deps.LiteLLM,
 		UserBudget:       deps.UserBudget,
 		Teams:            deps.Teams,

@@ -30,6 +30,12 @@ const DefaultRefreshInterval = 5 * time.Minute
 // hundred milliseconds — issue #30.
 const initialRetryBackoff = 1 * time.Second
 
+// demandRefreshMinGap is the least time between a refresh attempt and one
+// asked for with RequestRefresh: callers cannot drive LiteLLM harder than one
+// refresh per gap. Just under the Environment's 30 s unresolved requeue, so
+// each of its reconciles gets one.
+const demandRefreshMinGap = 25 * time.Second
+
 // LiteLLMSnapshot is the immutable refresh result. Reads via
 // Snapshotter.Snapshot are atomic.Pointer.Load + value-copy — lock-free.
 //
@@ -108,6 +114,11 @@ type Snapshotter struct {
 	log                     logr.Logger
 	litellmUnreachableCount atomic.Int64
 
+	// demand wakes Start for a refresh ahead of the interval (RequestRefresh);
+	// lastAttempt is when refresh last ran, in Unix nanoseconds.
+	demand      chan struct{}
+	lastAttempt atomic.Int64
+
 	// Catalog persistence (runtime catalog). When pool is nil the
 	// Snapshotter does not persist — single-binary unit tests stay inert.
 	pool          *pgxpool.Pool
@@ -124,6 +135,19 @@ func NewSnapshotter(c litellm.Client, log logr.Logger) *Snapshotter {
 		client:   c,
 		interval: DefaultRefreshInterval,
 		log:      log,
+		demand:   make(chan struct{}, 1),
+	}
+}
+
+// RequestRefresh asks Start for a refresh ahead of the interval. Within
+// demandRefreshMinGap of the last attempt it does nothing. Never blocks.
+func (s *Snapshotter) RequestRefresh() {
+	if time.Since(time.Unix(0, s.lastAttempt.Load())) < demandRefreshMinGap {
+		return
+	}
+	select {
+	case s.demand <- struct{}{}:
+	default: // one is already asked for
 	}
 }
 
@@ -162,8 +186,9 @@ func (s *Snapshotter) LiteLLMUnreachableCount() int64 {
 
 // Start implements controller-runtime's manager.Runnable. It performs
 // an initial refresh (so the first Environment reconcile after manager
-// boot has a populated snapshot if LiteLLM is reachable), then ticks
-// every s.interval until ctx is canceled (manager shutdown / SIGTERM).
+// boot has a populated snapshot if LiteLLM is reachable), then refreshes
+// every s.interval, or sooner when RequestRefresh asks, until ctx is
+// canceled (manager shutdown / SIGTERM).
 //
 // The function ALWAYS returns nil on ctx cancellation — controller-runtime
 // treats a non-nil error from a Runnable as fatal to the manager. A
@@ -187,13 +212,14 @@ func (s *Snapshotter) Start(ctx context.Context) error {
 		case <-ctx.Done():
 			s.log.Info("litellm-snapshot Runnable stopping")
 			return nil
+		case <-s.demand:
 		case <-time.After(next):
-			next = s.refreshAndNextInterval(ctx, backoff)
-			if next == s.interval {
-				backoff = initialRetryBackoff
-			} else {
-				backoff = nextBackoff(backoff, s.interval)
-			}
+		}
+		next = s.refreshAndNextInterval(ctx, backoff)
+		if next == s.interval {
+			backoff = initialRetryBackoff
+		} else {
+			backoff = nextBackoff(backoff, s.interval)
 		}
 	}
 }
@@ -247,6 +273,7 @@ func (s *Snapshotter) RefreshForTest(ctx context.Context) {
 // or ErrNotFound), false otherwise. Start uses the return value to
 // pick the next-tick interval (issue #30).
 func (s *Snapshotter) refresh(ctx context.Context) bool {
+	s.lastAttempt.Store(time.Now().UnixNano())
 	models, errM := s.client.ListModels(ctx)
 	mcps, errC := s.client.ListMCPServers(ctx)
 	agents, errA := s.client.ListA2AAgents(ctx)

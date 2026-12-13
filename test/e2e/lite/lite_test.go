@@ -42,8 +42,9 @@ func TestLite(t *testing.T) {
 	waitFor(t, "ACH healthy", 3*time.Minute, healthy)
 	token := login(t)
 	// ACH starts once LiteLLM is ready, usually before alitellm-operator-lite
-	// adds gpt-4.1-mini, and reads LiteLLM's models every 5 minutes.
-	waitFor(t, "Environment starter Available", 7*time.Minute, func() bool { return env(t, token).Status == "Available" })
+	// adds gpt-4.1-mini. The unresolved Environment asks for LiteLLM's models
+	// again every 30 s; the steady refresh alone would take 5 minutes.
+	waitFor(t, "Environment starter Available", 3*time.Minute, func() bool { return env(t, token).Status == "Available" })
 
 	var key struct {
 		Plaintext string `json:"plaintext"`

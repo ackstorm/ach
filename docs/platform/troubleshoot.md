@@ -41,7 +41,6 @@ ach-cli admin list environments
 | `config: ACH_DB_URL is empty or unset`, or the same for `ACH_REDIS_ADDR` | The variable is missing | Add it to the top-level `extraEnv` |
 | `config: ACH_DEX_ISSUER_URL is empty or unset`, or the same for `ACH_DEX_CLIENT_ID`, `ACH_DEX_CLIENT_SECRET` | The variable is missing | Add it to `platformApi.extraEnv` |
 | An error while parsing the database URL | A short URL | Use the full form: `postgres://user:password@host:5432/db?sslmode=…` |
-| `oidc.NewProvider: …` | platform-api cannot read Dex | The issuer must be reachable from the Pod and equal Dex's `issuer` exactly |
 | `ACH_KEY_ENCRYPTION_KEY decoded to N bytes: must be 32 bytes` | The key Secret has the wrong content | Store `openssl rand -base64 32` in it |
 | `…the placeholder value` | A template Secret was never filled | Put real random values in both Secrets |
 | `CreateContainerConfigError`, `secret "…" not found` | A Secret named in the values or in `extraEnv` does not exist in the namespace | Create it, or correct the name and key |
@@ -57,6 +56,7 @@ ach-cli admin list environments
 
 | Symptom | Cause | Do |
 |---|---|---|
+| The sign-in page answers 503 `the identity provider is not answering`; the platform-api log says `dex: discovery failed` with the reason | platform-api cannot read Dex. It starts without Dex and tries again on each sign-in, at most every 5 s | The issuer must be reachable from the Pod and equal Dex's `issuer` exactly. No restart is needed once it answers |
 | Dex shows `Unregistered redirect_uri` | The Dex client lacks ACH's address | Add `https://ach.example.com/platform/oauth/as-callback` exactly |
 | `no refresh_token in the Dex response` | The Dex connector issues no refresh token | Use a connector that does |
 | `default team unreachable` on the first sign-in after an install | The operator has not created the team `default` yet, or a team in `platformApi.teams.default` does not exist in LiteLLM | Try again after a minute; create your own default teams in LiteLLM |

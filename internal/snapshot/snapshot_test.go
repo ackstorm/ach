@@ -681,3 +681,32 @@ func TestGuardrailCatalogInputsAmbiguousKeepsNameDropsAttributes(t *testing.T) {
 		t.Error("unambiguous guardrail lost its attributes")
 	}
 }
+
+// A refresh asked for with RequestRefresh runs ahead of the interval; a
+// request within demandRefreshMinGap of the last attempt does nothing.
+func TestSnapshotter_RequestRefresh(t *testing.T) {
+	fake := &fakeLiteLLM{}
+	s := NewSnapshotter(fake, logr.Discard()) // 5-minute interval: only a request can refresh again
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = s.Start(ctx) }()
+	waitModelCalls := func(want int64) {
+		t.Helper()
+		deadline := time.Now().Add(2 * time.Second)
+		for fake.modelCalls.Load() < want {
+			if time.Now().After(deadline) {
+				t.Fatalf("ListModels calls = %d, want %d", fake.modelCalls.Load(), want)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	waitModelCalls(1)
+	s.RequestRefresh()
+	time.Sleep(50 * time.Millisecond)
+	if got := fake.modelCalls.Load(); got != 1 {
+		t.Fatalf("ListModels calls = %d, want 1: a request right after a refresh does nothing", got)
+	}
+	s.lastAttempt.Store(time.Now().Add(-demandRefreshMinGap).UnixNano())
+	s.RequestRefresh()
+	waitModelCalls(2)
+}
