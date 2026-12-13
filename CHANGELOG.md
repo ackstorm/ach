@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.3.31] - 2026-12-13
+
 ### Breaking
 
 - A new budget written without a reset period is monthly (`30d`), where it never reset, and `none` is the period of a budget that never resets. This covers `--budget-duration` of `ach-cli keys create`, `keys budget`, `admin users budget` and `admin teams budget`, `budget_duration` of the budget routes, and the Helm value `platformApi.userDefaults.budgetDuration`, whose `""` meant a budget that never resets. An existing budget keeps its period when its amount is changed without naming one, as before. `spec.budget.budgetDuration` of an Environment defaults to `30d`: an Environment whose budget has no `budgetDuration` gets a monthly reset at its next reconcile. Operator's step: where a budget must never reset, write `none` (`--budget-duration none`, `budgetDuration: none`).
