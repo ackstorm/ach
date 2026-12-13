@@ -71,7 +71,7 @@ The REST API, the OAuth server and the console.
 | `platformApi.admins.sso` | `[]` | Identity-provider groups whose members are admins. Re-read at login and at every token refresh. With both lists empty, every admin call answers 403. |
 | `platformApi.headers` | `x-ach-key`, `x-api-key`, both `resolve` | Request headers read for a credential, in order. Only `mode: resolve` is accepted. |
 | `platformApi.userDefaults.maxBudget` | `""` | Spend ceiling in USD given to each user at first login. `""` is no ceiling; `0` refuses every request. Changing it does not alter users who already have a ceiling. |
-| `platformApi.userDefaults.budgetDuration` | `"30d"` | Window after which the spend resets; `""` never resets. |
+| `platformApi.userDefaults.budgetDuration` | `"30d"` | Window after which the spend resets; `""` is `30d`, `"none"` never resets. |
 | `platformApi.userDefaults.maxKeys` | `0` | Environment keys one user may hold. `0` allows none until an admin grants an allowance. |
 | `platformApi.keyExchange.tokenTTL` | `15m` | Lifetime of the token a ServiceAccount exchange returns, from `1m` to `1h`. |
 | `platformApi.oauth.redirectHosts` | `[]` | Hosts an OAuth client may redirect to over HTTPS: an exact host, or `*.example.com` for every host under `example.com`. Loopback is always allowed. |

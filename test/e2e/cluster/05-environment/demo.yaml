@@ -45,7 +45,7 @@ spec:
   # operator writes the tag budget and reports BudgetSynced.
   #   budget:
   #     maxBudget: 250        # USD, LiteLLM's spend unit
-  #     budgetDuration: 30d   # reset window; omit for a budget that never resets
+  #     budgetDuration: 30d   # reset window; 30d when omitted, none for a budget that never resets
   description: "demo environment — data-team sandbox"
   runtime:
     models:

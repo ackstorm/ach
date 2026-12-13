@@ -13,8 +13,9 @@ ach-cli keys revoke <name|ekid_…>                                   # for good
 
 - `--name` is required: it is how the user and the console tell keys apart.
 - `--expires 90d` (or a duration like `720h`, or an RFC 3339 date) sets an expiry.
-- `--max-budget <USD>` with optional `--budget-duration 30d` caps what that key can
-  spend. The user's own total budget still applies on top.
+- `--max-budget <USD>` with optional `--budget-duration` caps what that key can
+  spend. The period is `30d` unless you pass one (`7d`, ...); `none` is a budget that
+  never resets. The user's own total budget still applies on top.
   `ach-cli keys budget <name> --max-budget <USD>` changes the cap later (about 10 s to
   take effect).
 - Each user may hold a limited number of non-revoked keys; `ach-cli whoami` shows

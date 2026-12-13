@@ -25,7 +25,11 @@ it('writes only what changed, and nothing for an empty budget or key limit', () 
   const fixed = { person: { ...ana, fixed: true } };
   expect(patchesOf(fixed, { ...formOf(fixed), team: '' })).toEqual([{ path: '/users/ana%40x.example/primary-team', body: { team: '' } }]);
   const team = { team: run };
-  expect(patchesOf(team, { ...formOf(team), budget: '0', duration: '' })).toEqual([{ path: '/teams/run/budget', body: { max_budget: 0 } }]);
+  expect(patchesOf(team, { ...formOf(team), budget: '0', duration: 'none' })).toEqual([{ path: '/teams/run/budget', body: { max_budget: 0, budget_duration: 'none' } }]);
+  // A budget that never resets reads back with an empty period: nothing to write.
+  const spent = { team: { ...run, budget_duration: '', budget_reset_at: '' } };
+  expect(formOf(spent).duration).toBe('none');
+  expect(patchesOf(spent, formOf(spent))).toEqual([]);
   expect(patchesOf(team, { ...formOf(team), duration: '7d' })).toEqual([{ path: '/teams/run/budget', body: { max_budget: 100, budget_duration: '7d' } }]);
 });
 

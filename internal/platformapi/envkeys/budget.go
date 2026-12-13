@@ -35,7 +35,8 @@ func (b *BudgetRequest) valid() bool {
 }
 
 // tagBudget converts a validated request into the LiteLLM wire shape.
-// BudgetDuration is passed through verbatim — LiteLLM validates the format.
+// BudgetDuration is passed through verbatim: litellm.UpsertTagBudget owns its
+// default and the "none" value, LiteLLM validates the format.
 func (b BudgetRequest) TagBudget() litellm.TagBudget {
 	return litellm.TagBudget{MaxBudget: *b.MaxBudget, BudgetDuration: b.BudgetDuration}
 }

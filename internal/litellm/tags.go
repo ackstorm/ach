@@ -3,6 +3,7 @@
 package litellm
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -35,25 +36,40 @@ import (
 // The tag is read FIRST: the operator re-asserts every Environment budget on
 // each 5-minute resync, and a tag already bound to an identical budget needs
 // no write at all (before, every pass paid a /budget/new 400 + /budget/update).
+//
+// Every budget carries its period: b.BudgetDuration, DefaultBudgetDuration
+// when that is empty, and none at all (it never resets) only for
+// NoBudgetReset. The period is always sent, as null for none: LiteLLM keeps
+// the stored one when /budget/update leaves the field out.
 func (c *RESTClient) UpsertTagBudget(ctx context.Context, name string, b TagBudget) error {
-	b.BudgetID = name
+	body := struct {
+		BudgetID       string  `json:"budget_id"`
+		MaxBudget      float64 `json:"max_budget"`
+		BudgetDuration *string `json:"budget_duration"`
+	}{BudgetID: name, MaxBudget: b.MaxBudget}
+	duration := cmp.Or(b.BudgetDuration, DefaultBudgetDuration)
+	if duration == NoBudgetReset {
+		duration = ""
+	} else {
+		body.BudgetDuration = &duration
+	}
 	info, err := c.TagInfo(ctx, name)
 	if err != nil {
 		return fmt.Errorf("litellm: read tag %s: %w", name, err)
 	}
 	bound := info != nil && info.Budget != nil && info.Budget.BudgetID == name
-	if bound && info.Budget.MaxBudget == b.MaxBudget && info.Budget.BudgetDuration == b.BudgetDuration {
+	if bound && info.Budget.MaxBudget == b.MaxBudget && info.Budget.BudgetDuration == duration {
 		return nil // already bound to this exact ceiling
 	}
 	if bound {
-		if _, err := c.makeRequest(ctx, "POST", "/budget/update", b); err != nil {
+		if _, err := c.makeRequest(ctx, "POST", "/budget/update", body); err != nil {
 			return fmt.Errorf("litellm: update budget %s: %w", name, err)
 		}
 		return nil
 	}
 	// New first: /budget/update on a missing id returns 200 null and does nothing.
-	if _, err := c.makeRequest(ctx, "POST", "/budget/new", b); err != nil {
-		if _, err := c.makeRequest(ctx, "POST", "/budget/update", b); err != nil {
+	if _, err := c.makeRequest(ctx, "POST", "/budget/new", body); err != nil {
+		if _, err := c.makeRequest(ctx, "POST", "/budget/update", body); err != nil {
 			return fmt.Errorf("litellm: upsert budget %s: %w", name, err)
 		}
 	}

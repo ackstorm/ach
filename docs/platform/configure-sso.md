@@ -148,6 +148,9 @@ have one. Change one person's ceiling with:
 ach-cli admin users budget alice@example.com --max-budget 200 --budget-duration 30d
 ```
 
+`--budget-duration` is `30d` when left out, whatever period the budget had;
+pass `none` for a budget that never resets.
+
 **Team budget.** A team can have a ceiling of its own, on top of each
 person's:
 

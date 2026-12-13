@@ -808,7 +808,7 @@ created, not refused. A later sign-in never overwrites it.`,
 		},
 	}
 	cmd.Flags().Float64Var(&maxBudget, "max-budget", 0, "Spend ceiling, in USD")
-	cmd.Flags().StringVar(&budgetDuration, "budget-duration", "", "Budget reset period, e.g. 30d")
+	cmd.Flags().StringVar(&budgetDuration, "budget-duration", "", budgetDurationHelp)
 	_ = cmd.MarkFlagRequired("max-budget")
 	registerAdminCredFlags(cmd, f, false)
 	return cmd
@@ -902,7 +902,7 @@ user's spend counts toward one team only; see admin users primary-team.`,
 		},
 	}
 	cmd.Flags().Float64Var(&maxBudget, "max-budget", 0, "Spend ceiling, in USD")
-	cmd.Flags().StringVar(&budgetDuration, "budget-duration", "", "Budget reset period, e.g. 30d")
+	cmd.Flags().StringVar(&budgetDuration, "budget-duration", "", budgetDurationHelp)
 	_ = cmd.MarkFlagRequired("max-budget")
 	registerAdminCredFlags(cmd, f, false)
 	return cmd

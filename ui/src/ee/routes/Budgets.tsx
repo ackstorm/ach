@@ -11,8 +11,9 @@ import { formatCurrency, formatInt, formatLocalDate, formatLocalDateTime, format
 import { useBudgets, useSaveBudgets, type BudgetPatch, type BudgetState, type PersonBudget, type TeamBudget } from '@ee/hooks/use-budgets';
 import { OrgUnavailable } from '@ee/components/OrgParts';
 
-const PERIODS: Array<[string, string]> = [['', 'No reset'], ['1d', 'Daily'], ['7d', 'Weekly'], ['30d', 'Monthly']];
-const period = (d: string) => PERIODS.find(([v]) => v === d)?.[1] ?? d;
+// The periods offered; 'none' is what the admin routes take for a budget that never resets, which reads back as ''.
+const PERIODS: Array<[string, string]> = [['30d', 'Monthly'], ['7d', 'Weekly'], ['1d', 'Daily'], ['none', 'No reset']];
+const period = (d: string) => PERIODS.find(([v]) => v === (d || 'none'))?.[1] ?? d;
 const used = (b: BudgetState) => b.max_budget == null ? null : b.max_budget > 0 ? b.spend / b.max_budget : 1;
 
 function Spent({ b }: { b: BudgetState }) {
@@ -46,7 +47,7 @@ const row = (t: Target): BudgetState => 'team' in t ? t.team : t.person;
 export const formOf = (t: Target): BudgetForm => {
   const b = row(t);
   return {
-    budget: b.max_budget == null ? '' : String(b.max_budget), duration: b.max_budget == null ? '30d' : b.budget_duration,
+    budget: b.max_budget == null ? '' : String(b.max_budget), duration: b.max_budget == null ? '30d' : b.budget_duration || 'none',
     team: 'person' in t && t.person.fixed ? t.person.primary_team : '', maxKeys: 'person' in t && t.person.max_keys != null ? String(t.person.max_keys) : '',
   };
 };
@@ -58,7 +59,7 @@ export function patchesOf(t: Target, form: BudgetForm): BudgetPatch[] {
   const out: BudgetPatch[] = [];
   if ('person' in t && form.team !== was.team) out.push({ path: `${base}/primary-team`, body: { team: form.team } });
   if (form.budget !== '' && (Number(form.budget) !== row(t).max_budget || form.duration !== was.duration)) {
-    out.push({ path: `${base}/budget`, body: { max_budget: Number(form.budget), ...(form.duration ? { budget_duration: form.duration } : {}) } });
+    out.push({ path: `${base}/budget`, body: { max_budget: Number(form.budget), budget_duration: form.duration } });
   }
   if ('person' in t && form.maxKeys !== '' && Number(form.maxKeys) !== t.person.max_keys) out.push({ path: `${base}/limits`, body: { max_keys: Number(form.maxKeys) } });
   return out;
