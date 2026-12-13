@@ -4,6 +4,10 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Added
+
+- `ach-cli token -o oauth` prints `{"access_token", "expires_in", "token_type"}`, the OAuth token response: a tool that runs a command for its bearer token reads the seconds left from `expires_in` and asks again before the token expires, where the bare token left it to guess (Hermes Agent kept a token for a fixed 15 minutes, up to 9 minutes past its expiry). An environment key has no `expires_in`.
+
 ### Changed
 
 - Console without Enterprise: the sidebar's Observability and Organization headings carry an "Enterprise" tag, and the pages under them are listed disabled by name alone, where each of the 14 entries read "· Enterprise only" and the longer ones wrapped. On Organization the tag takes the place of "Admin". With Enterprise nothing changes.
