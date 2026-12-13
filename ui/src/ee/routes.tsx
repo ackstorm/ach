@@ -53,7 +53,7 @@ export const eeNav: { to: string; label: string; Icon: LucideIcon }[] = [
   { to: '/analytics/traces', label: 'Traces', Icon: GitBranch },
 ];
 
-// The Organization section, shown to admins only: the Analytics children, then Budgets beside the group.
+// The Organization section, shown to admins only: Budgets, then the Analytics children.
 export const eeBudgetsNav = { to: '/organization/budgets', label: 'Budgets', Icon: Wallet };
 export const eeAdminNav: { to: string; label: string; Icon: LucideIcon }[] = [
   { to: '/organization', label: 'Overview', Icon: LayoutDashboard },

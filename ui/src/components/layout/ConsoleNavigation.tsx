@@ -1,5 +1,5 @@
 // ConsoleNavigation.tsx — the sidebar: Overview (standalone), then Access →
-// Runtime → Observability → Organization (admins only: Analytics, then Budgets) → Apps (standalone, only with tiles) → Help. Each
+// Runtime → Observability → Organization (admins only: Budgets, then Analytics) → Apps (standalone, only with tiles) → Help. Each
 // Analytics group (Observability's, Organization's) is collapsed by default (chevron);
 // visiting one of its pages opens it. In the icon-only sidebar (`collapsed`)
 // every link is named by aria-label/title and the Analytics children show
@@ -55,11 +55,11 @@ export function ConsoleNavigation({ onNavigate, collapsed = false }: { onNavigat
     {isAdmin && <>
       <div className="nav-label">Organization <span className="nav-tag">Admin</span></div>
       <nav className="nav" aria-label="Organization">
+        {enterprise ? link(eeBudgetsNav.to, eeBudgetsNav.label, eeBudgetsNav.Icon) : !collapsed && disabled(eeBudgetsNav, 'nav-disabled')}
         {!collapsed && <button type="button" className="nav-toggle" aria-expanded={orgOpen} aria-controls="organization-analytics-navigation" onClick={() => setOrgOpen(!orgOpen)}><ChartNoAxesCombined aria-hidden="true" />Analytics<ChevronDown className="chevron" aria-hidden="true" /></button>}
         {(orgOpen || collapsed) && <div id="organization-analytics-navigation">
           {eeAdminNav.map((item) => enterprise ? link(item.to, item.label, item.Icon, 'nav-child') : !collapsed && disabled(item, 'nav-disabled nav-child'))}
         </div>}
-        {enterprise ? link(eeBudgetsNav.to, eeBudgetsNav.label, eeBudgetsNav.Icon) : !collapsed && disabled(eeBudgetsNav, 'nav-disabled')}
       </nav>
     </>}
     {hasApps && <nav className="nav nav-standalone" aria-label="Apps">{link('/apps', 'Apps', LayoutGrid)}</nav>}

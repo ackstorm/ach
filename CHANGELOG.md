@@ -7,6 +7,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 ### Changed
 
 - Enterprise console: Organization > Budgets marks the team a person is charged to only when an admin fixed it ("fixed"); a team chosen by the rule carries no label, where every such row read "automatic".
+- Enterprise console: Budgets sits above Analytics in the sidebar's Organization section.
 
 ## [1.3.30] - 2026-12-13
 
