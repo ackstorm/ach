@@ -431,3 +431,56 @@ func TestTagSpendNeverAsksForAReversedRange(t *testing.T) {
 		t.Fatalf("range = %s..%s, want 2026-10-27..2026-10-27", q.Get("start_date"), q.Get("end_date"))
 	}
 }
+
+func TestListTags(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`[
+		  {"name":"team:growth","created_at":"2026-12-13T10:39:07.518000+00:00",
+		   "litellm_budget_table":{"budget_id":"team:growth","max_budget":5.0,"budget_duration":"30d","budget_reset_at":"2027-01-01T00:00:00Z"}},
+		  {"name":"user:b@example.com","description":"a spend tag passed in a request","created_at":"2026-12-13T10:39:26.136Z"}]`))
+	}))
+	defer srv.Close()
+
+	tags, err := newTestClient(t, srv.URL).ListTags(context.Background())
+	if err != nil || len(tags) != 2 {
+		t.Fatalf("tags=%+v err=%v", tags, err)
+	}
+	if b := tags[0].Budget; b == nil || b.MaxBudget != 5 || b.BudgetDuration != "30d" || tags[1].Budget != nil {
+		t.Fatalf("tags = %+v", tags)
+	}
+	if at, ok := tags[0].SpendWindowStart(); !ok || at.Format(time.DateOnly) != "2026-12-13" {
+		t.Fatalf("the cycle of a tag created mid-month starts at its creation, got %v %v", at, ok)
+	}
+}
+
+func TestTagsSpendSumsEachTagFromItsOwnStart(t *testing.T) {
+	var captured []capturedRequest
+	day := func(date string, growth, ana float64) string {
+		return fmt.Sprintf(`{"date":%q,"breakdown":{"entities":{"team:growth":{"metrics":{"spend":%g}},"user:a@x":{"metrics":{"spend":%g}}}}}`, date, growth, ana)
+	}
+	srv := httptest.NewServer(captureMock(t, &captured, func(i int, w http.ResponseWriter) {
+		_, _ = w.Write([]byte([]string{
+			`{"results":[` + day("2026-12-10", 1, 10) + `,` + day("2026-12-01", 2, 20) + `],"metadata":{"has_more":true}}`,
+			`{"results":[` + day("2026-12-10", 4, 40) + `],"metadata":{"has_more":false}}`,
+		}[i]))
+	}))
+	defer srv.Close()
+
+	end := time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
+	spend, err := newTestClient(t, srv.URL).TagsSpend(context.Background(), map[string]time.Time{
+		"team:growth": time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
+		"user:a@x":    time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC),
+		"user:idle@x": time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
+	}, end)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(spend) != 2 || spend["team:growth"] != 7 || spend["user:a@x"] != 50 {
+		t.Fatalf("spend = %v; a day before a tag's own start is not counted", spend)
+	}
+	q, _ := url.Parse(captured[0].Path)
+	if got := q.Query(); len(captured) != 2 || got.Get("tags") != "team:growth,user:a@x,user:idle@x" ||
+		got.Get("start_date") != "2026-12-01" || got.Get("end_date") != "2026-12-13" || got.Get("page_size") != "1000" {
+		t.Fatalf("requests = %v", paths(captured))
+	}
+}

@@ -10,3 +10,12 @@
 .console-ledger .chart-centred { display:flex; flex-direction:column; }
 .console-ledger .chart-centred > .runway-chart { margin-block:auto; }
 .console-ledger .chart-centred > .panel-title { margin-bottom:16px; }
+/* The Budgets page: spend over its bar, and the edit dialog's fields. */
+.console-ledger .budget-spent{display:inline-grid;gap:4px;min-width:150px}
+.console-ledger .budget-spent .bar{display:block}
+.console-ledger .budget-form{display:grid;gap:14px}
+.console-ledger .budget-form label{display:grid;gap:5px}
+.console-ledger .budget-form label>span{font:600 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.console-ledger .budget-form input,.console-ledger .budget-form select{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:7px;padding:7px 9px;font:13px var(--sans);width:100%}
+.console-ledger .budget-form small{color:var(--faint);font-size:11.5px}
+.console-ledger .budget-error{color:var(--danger);font-size:12.5px;margin:0}

@@ -21,6 +21,7 @@ import (
 
 	"github.com/ackstorm/ach/ee/classifier"
 	eeevidence "github.com/ackstorm/ach/ee/observability/evidence"
+	"github.com/ackstorm/ach/internal/db"
 	"github.com/ackstorm/ach/internal/edition"
 	"github.com/ackstorm/ach/internal/observability/evidence"
 	"github.com/ackstorm/ach/internal/platformapi/middleware"
@@ -101,6 +102,7 @@ func Hook(env edition.PlatformAPIEnv) (func(chi.Router), error) {
 		org.Latency, org.Classification = ee.Latency, ee.Classification
 	}
 	if env.Pool != nil {
+		org.MaxKeys = func(ctx context.Context) (map[string]int, error) { return db.ListUserMaxKeys(ctx, env.Pool) }
 		org.Members = func(ctx context.Context) ([]Member, error) { return ListMembers(ctx, env.Pool) }
 		org.KeyRefs = func(ctx context.Context) ([]EnvironmentKeyRef, error) {
 			return ListEnvironmentKeyRefs(ctx, env.Pool)
@@ -108,8 +110,10 @@ func Hook(env edition.PlatformAPIEnv) (func(chi.Router), error) {
 	}
 	if env.LiteLLM != nil {
 		org.Teams = env.LiteLLM.ListAllTeams
+		org.Users, org.Tags, org.TagsSpend = env.LiteLLM.ListUsers, env.LiteLLM.ListTags, env.LiteLLM.TagsSpend
 	}
 	org.DefaultTeams = env.DefaultTeams
+	org.Departments, org.DefaultMaxKeys, org.spend = env.Departments, env.DefaultMaxKeys, &spendCache{}
 	var m *eeevidence.Thanos
 	if thanos != "" {
 		m = eeevidence.NewThanos(thanos, nil)

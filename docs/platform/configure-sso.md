@@ -181,6 +181,11 @@ ach-cli admin users primary-team alice@example.com --auto
 A change applies within a minute. Once a team is over its budget, its
 people's requests answer 422 naming `team:<team>`.
 
+With Enterprise, the console's **Organization > Budgets** page shows every
+team and person with their budget, what they spent since it last reset and
+the team each person is charged to, and an admin edits all of it there,
+along with how many keys a person may hold.
+
 **Key limit.** `maxKeys` applies to every user without a limit of their own,
 admins included, and a change applies to the next key anyone creates. Give one
 person a different limit with:

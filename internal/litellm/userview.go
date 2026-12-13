@@ -174,15 +174,18 @@ func (u *UserView) DailyActivity(ctx context.Context, startDate, endDate string)
 }
 
 // pageDailyActivity follows a LiteLLM */daily/activity endpoint's
-// pagination to completion (page_size 100, safety cap dailyActivityPageCap
-// pages) — the user and tag variants share one response shape. q carries
+// pagination to completion (page_size 100 unless q sets one, safety cap
+// dailyActivityPageCap pages) — the user and tag variants share one response
+// shape. q carries
 // the endpoint's own filters; get issues one GET with whichever credential
 // the caller holds.
 func pageDailyActivity(path string, q url.Values, get func(pathAndQuery string) ([]byte, error)) (observability.DailyActivity, error) {
 	merged := observability.DailyActivity{Metadata: map[string]any{}}
 	for page := 1; page <= dailyActivityPageCap; page++ {
 		q.Set("page", strconv.Itoa(page))
-		q.Set("page_size", "100")
+		if q.Get("page_size") == "" {
+			q.Set("page_size", "100")
+		}
 		raw, err := get(path + "?" + q.Encode())
 		if err != nil {
 			return observability.DailyActivity{}, err

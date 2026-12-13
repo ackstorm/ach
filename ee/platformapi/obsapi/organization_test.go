@@ -41,12 +41,18 @@ func fakeOrg(reads *atomic.Int32, teamErr, memberErr error) orgDeps {
 		Teams: func(context.Context) ([]litellm.TeamListEntry, error) {
 			reads.Add(1)
 			return []litellm.TeamListEntry{
-				{TeamAlias: "data", MembersWithRoles: []litellm.TeamMemberRole{{UserID: "ana@x"}, {UserID: "default_user_id"}}},
+				{TeamID: "t-data", TeamAlias: "data", MembersWithRoles: []litellm.TeamMemberRole{{UserID: "ana@x"}, {UserID: "default_user_id"}}},
 				{TeamAlias: "hr", MembersWithRoles: []litellm.TeamMemberRole{{UserID: "default_user_id"}}},
-				{TeamAlias: "default", MembersWithRoles: []litellm.TeamMemberRole{{UserID: "ana@x"}}},
+				{TeamID: "t-default", TeamAlias: "default", MembersWithRoles: []litellm.TeamMemberRole{{UserID: "ana@x"}}},
 				{TeamAlias: "ach-user-ana@x", MembersWithRoles: []litellm.TeamMemberRole{{UserID: "ana@x"}}},
 				{TeamAlias: "ach-env-support", MembersWithRoles: []litellm.TeamMemberRole{{UserID: "ana@x"}}},
 			}, teamErr
+		},
+		budgetDeps: budgetDeps{
+			Users: func(context.Context) ([]litellm.UserInfo, error) {
+				return []litellm.UserInfo{{UserID: "ana@x", Teams: []string{"t-default", "t-data"}}}, nil
+			},
+			Departments: []string{"data"},
 		},
 	}
 }
@@ -80,6 +86,9 @@ func TestOrganizationJoinsMembersActivityAndTeams(t *testing.T) {
 	}
 	if len(rep.People) != 1 || rep.People[0].Requests != 4 || len(rep.Teams) != 1 || rep.Teams[0].Name != "data" {
 		t.Fatalf("report = %+v; shell and default teams are not departments", rep)
+	}
+	if rep.People[0].PrimaryTeam != "data" {
+		t.Fatalf("primary_team = %q, want the department over the team joined first", rep.People[0].PrimaryTeam)
 	}
 }
 

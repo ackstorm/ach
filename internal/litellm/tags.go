@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -185,6 +187,12 @@ func ParseTime(s string) (time.Time, error) {
 	return time.Parse("2006-01-02T15:04:05.999999999", s)
 }
 
+// SpendStartDay is the first whole UTC day (YYYY-MM-DD) counted for a spend
+// window that starts at start: the nearest day boundary, never after end's day.
+func SpendStartDay(start, end time.Time) string {
+	return min(start.UTC().Add(12*time.Hour).Format(time.DateOnly), end.UTC().Format(time.DateOnly))
+}
+
 // TagSpend sums the tag's spend over [start, end] from LiteLLM's
 // LiteLLM_DailyTagSpend via GET /tag/daily/activity (master key: the
 // endpoint scopes a non-admin to its own keys). Buckets are whole UTC
@@ -199,10 +207,9 @@ func ParseTime(s string) (time.Time, error) {
 // chart of the cycle sums to exactly the spend reported beside it.
 func (c *RESTClient) TagSpend(ctx context.Context, name string, start, end time.Time) (float64, []observability.DaySpend, error) {
 	endDay := end.UTC().Format(time.DateOnly)
-	startDay := min(start.UTC().Add(12*time.Hour).Format(time.DateOnly), endDay)
 	q := url.Values{}
 	q.Set("tags", name)
-	q.Set("start_date", startDay)
+	q.Set("start_date", SpendStartDay(start, end))
 	q.Set("end_date", endDay)
 	da, err := pageDailyActivity("/tag/daily/activity", q, func(pathAndQuery string) ([]byte, error) {
 		return c.makeRequest(ctx, "GET", pathAndQuery, nil)
@@ -217,6 +224,82 @@ func (c *RESTClient) TagSpend(ctx context.Context, name string, start, end time.
 		series = append(series, observability.DaySpend{Date: d.Date, Spend: d.Spend})
 	}
 	return spend, series, nil
+}
+
+// ListTags returns every tag LiteLLM knows, each with its budget (nil for a
+// tag that has none), in one GET /tag/list.
+func (c *RESTClient) ListTags(ctx context.Context) ([]TagInfoEntry, error) {
+	raw, err := c.makeRequest(ctx, "GET", "/tag/list", nil)
+	if err != nil {
+		return nil, fmt.Errorf("litellm: GET /tag/list: %w", err)
+	}
+	var rows []struct {
+		Name      string     `json:"name"`
+		CreatedAt string     `json:"created_at"`
+		Budget    *TagBudget `json:"litellm_budget_table"`
+	}
+	if err := json.Unmarshal(raw, &rows); err != nil {
+		return nil, fmt.Errorf("litellm: decode GET /tag/list: %w", err)
+	}
+	out := make([]TagInfoEntry, len(rows))
+	for i, r := range rows {
+		out[i] = TagInfoEntry{Name: r.Name, CreatedAt: r.CreatedAt, Budget: r.Budget}
+	}
+	return out, nil
+}
+
+// tagsSpendBatch is how many tags one /tag/daily/activity read names: the
+// names travel in the query string.
+const tagsSpendBatch = 100
+
+// TagsSpend returns what each tag in starts spent from its own start to end,
+// with TagSpend's day rounding, from one paged /tag/daily/activity read per
+// tagsSpendBatch tags instead of one per tag. A tag with no spend is absent.
+func (c *RESTClient) TagsSpend(ctx context.Context, starts map[string]time.Time, end time.Time) (map[string]float64, error) {
+	endDay := end.UTC().Format(time.DateOnly)
+	startDay := make(map[string]string, len(starts))
+	for tag, s := range starts {
+		startDay[tag] = SpendStartDay(s, end)
+	}
+	out := map[string]float64{}
+	for batch := range slices.Chunk(slices.Sorted(maps.Keys(startDay)), tagsSpendBatch) {
+		first := endDay
+		for _, tag := range batch {
+			first = min(first, startDay[tag])
+		}
+		q := url.Values{}
+		q.Set("tags", strings.Join(batch, ","))
+		q.Set("start_date", first)
+		q.Set("end_date", endDay)
+		q.Set("page_size", "1000")
+		da, err := pageDailyActivity("/tag/daily/activity", q, func(pathAndQuery string) ([]byte, error) {
+			return c.makeRequest(ctx, "GET", pathAndQuery, nil)
+		})
+		if err != nil {
+			return nil, fmt.Errorf("litellm: GET /tag/daily/activity: %w", err)
+		}
+		for _, raw := range da.Results {
+			var day struct {
+				Date      string `json:"date"`
+				Breakdown struct {
+					Entities map[string]struct {
+						Metrics struct {
+							Spend float64 `json:"spend"`
+						} `json:"metrics"`
+					} `json:"entities"`
+				} `json:"breakdown"`
+			}
+			if err := json.Unmarshal(raw, &day); err != nil {
+				return nil, fmt.Errorf("litellm: decode /tag/daily/activity result: %w", err)
+			}
+			for tag, e := range day.Breakdown.Entities {
+				if s, ok := startDay[tag]; ok && day.Date >= s {
+					out[tag] += e.Metrics.Spend
+				}
+			}
+		}
+	}
+	return out, nil
 }
 
 // DeleteTagByName removes the tag (and with it its budget link). Absent is

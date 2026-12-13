@@ -69,6 +69,8 @@ export interface OrgPerson extends Usage {
   last_active: string | null;
   state: MemberState;
   teams: string[];
+  /** The one team their spend is charged to; '' when unknown. */
+  primary_team: string;
   environment_keys: number;
   active_dates: string[];
 }

@@ -462,3 +462,22 @@ func TestTeamBudgetTag(t *testing.T) {
 		t.Fatalf("TeamBudgetTag = %q", got)
 	}
 }
+
+func TestListUsersFollowsPages(t *testing.T) {
+	var captured []capturedRequest
+	srv := httptest.NewServer(captureMock(t, &captured, func(i int, w http.ResponseWriter) {
+		_, _ = w.Write([]byte([]string{
+			`{"users":[{"user_id":"a@x","teams":["t2","t1"],"metadata":{"ach_primary_team":"run"}}],"total_pages":2}`,
+			`{"users":[{"user_id":"b@x","teams":[],"metadata":{}}],"total_pages":2}`,
+		}[i]))
+	}))
+	defer srv.Close()
+
+	users, err := newTestClient(t, srv.URL).ListUsers(context.Background())
+	if err != nil || len(users) != 2 || len(captured) != 2 || captured[1].Path != "/user/list?page=2&page_size=100" {
+		t.Fatalf("users=%+v err=%v requests=%v", users, err, paths(captured))
+	}
+	if !slices.Equal(users[0].Teams, []string{"t2", "t1"}) || users[0].PrimaryTeam() != "run" {
+		t.Fatalf("first user = %+v", users[0])
+	}
+}

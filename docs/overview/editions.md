@@ -13,6 +13,7 @@ always in the image; it runs only when you enable it.
 | Classification results, Traces and sessions | no | yes |
 | Coding tools, Cost, Performance, Reliability, Runtime, Skills & context, Workloads analytics | no | yes |
 | Organization pages for admins: Overview, Adoption, Members, Teams, Environment keys, Usage, Work patterns | no | yes |
+| Organization > Budgets for admins: team and personal budgets, the team each person's spend is charged to and their key limit, set from the console (`ach-cli admin` sets them in both editions) | no | yes |
 
 ## Enabling Enterprise
 

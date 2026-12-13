@@ -59,6 +59,7 @@ import (
 	pamw "github.com/ackstorm/ach/internal/platformapi/middleware"
 	"github.com/ackstorm/ach/internal/platformapi/opencode"
 	"github.com/ackstorm/ach/internal/platformapi/store"
+	achteams "github.com/ackstorm/ach/internal/platformapi/teams"
 )
 
 // genaiProviderID is the OpenCode plugin's PROVIDER_ID pattern.
@@ -114,6 +115,9 @@ type platformAPIConfig struct {
 	// Teams is the login team enrolment (ACH_TEAMS_DEFAULT / ACH_TEAMS_USER /
 	// ACH_TEAMS_SSO, chart platformApi.teams).
 	Teams auth.TeamPolicy
+	// Departments is the ordered department list (ACH_TEAMS_DEPARTMENTS,
+	// chart platformApi.teams.departments).
+	Departments []string
 	// DefaultMaxKeys is the chart-wide fallback ek_ ceiling. Zero is
 	// deny-by-default; explicit per-user allowances live in Postgres.
 	DefaultMaxKeys int
@@ -240,6 +244,9 @@ func validatePlatformAPIConfig() (*platformAPIConfig, error) {
 		return nil, fmt.Errorf("config: ACH_SCOPE=%q must be %q or %q", cfg.Scope, scopeCluster, scopeNamespace)
 	}
 	if cfg.Teams, err = teamPolicyFromEnv(); err != nil {
+		return nil, err
+	}
+	if cfg.Departments, err = achteams.ParseDepartments(os.Getenv("ACH_TEAMS_DEPARTMENTS")); err != nil {
 		return nil, err
 	}
 	if raw := os.Getenv("ACH_USER_MAX_BUDGET"); raw != "" {
@@ -712,7 +719,8 @@ func runPlatformAPI(_ *cobra.Command, _ []string) error {
 // The list prices Enterprise reports use come from the admin LiteLLM client:
 // they only describe models, the caller's usage is scoped by ClickHouse.
 func observabilityRoutes(cfg *platformAPIConfig, liteLLM *litellm.RESTClient, pool *pgxpool.Pool) ([]func(chi.Router), error) {
-	env := edition.PlatformAPIEnv{Enterprise: cfg.Enterprise, Projects: cfg.ObservabilityProjects, LiteLLM: liteLLM, Pool: pool, DefaultTeams: cfg.Teams.Default}
+	env := edition.PlatformAPIEnv{Enterprise: cfg.Enterprise, Projects: cfg.ObservabilityProjects, LiteLLM: liteLLM, Pool: pool, DefaultTeams: cfg.Teams.Default,
+		Departments: cfg.Departments, DefaultMaxKeys: cfg.DefaultMaxKeys}
 	if cfg.Observability != nil {
 		env.ClickHouse = evidence.NewClickHouse(*cfg.Observability, nil)
 	}

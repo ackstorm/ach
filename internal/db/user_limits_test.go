@@ -45,6 +45,10 @@ func TestUserKeyAllowance_RowOverridesDefault(t *testing.T) {
 	if max != 3 {
 		t.Fatalf("want max=3 (row wins over default 7), got %d", max)
 	}
+	all, err := db.ListUserMaxKeys(ctx, pool)
+	if err != nil || len(all) != 1 || all["over@example.com"] != 3 {
+		t.Fatalf("ListUserMaxKeys = %v, %v; want the one explicit ceiling", all, err)
+	}
 }
 
 func TestSetUserMaxKeys_IsUpsert(t *testing.T) {
