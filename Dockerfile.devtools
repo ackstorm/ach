@@ -11,7 +11,7 @@
 # Pinned to the exact patch (the floating 1.26 tag lags behind the latest
 # patch), the one that keeps the govulncheck ack-list empty. Bump in
 # lock-step with go.mod's `toolchain` directive.
-FROM golang:1.26.11-bookworm
+FROM golang:1.26.12-bookworm
 
 # Use bash with pipefail for all RUN directives — abort on any failure in a pipeline
 # (e.g. `curl ... | tar ...`). POSIX sh swallows the curl exit code otherwise.
