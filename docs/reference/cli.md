@@ -15,7 +15,7 @@ Usage:
 
 Available Commands:
   a2a          Discover agents and send them messages
-  admin        Admin operations (inventory, keys, user budgets and limits, refresh)
+  admin        Admin operations (inventory, keys, user and team budgets, limits, refresh)
   completion   Generate the autocompletion script for the specified shell
   environment  Inspect environments visible to the active credential
   help         Help about any command
@@ -126,7 +126,8 @@ Available Commands:
   keys        Admin key operations
   list        List ACH objects and the LiteLLM runtime catalog (read-only)
   refresh     Force-refresh an external content resource
-  users       Set a user's budget or limits
+  teams       Set a team's budget
+  users       Set a user's budget, limits or primary team
 
 Flags:
   -h, --help   help for admin
@@ -262,18 +263,59 @@ Flags:
       --verbose          Dump request headers to stderr (credentials redacted)
 ```
 
+### ach-cli admin teams
+
+```text
+Set a team's budget
+
+Usage:
+  ach-cli admin teams [flags]
+  ach-cli admin teams [command]
+
+Available Commands:
+  budget      Set a team's total spend ceiling
+
+Flags:
+  -h, --help   help for teams
+
+Use "ach-cli admin teams [command] --help" for more information about a command.
+```
+
+### ach-cli admin teams budget
+
+```text
+Set the spend ceiling (USD) of a team: everything spent by the users whose
+primary team it is, with their own session and with every key they own. A
+user's spend counts toward one team only; see admin users primary-team.
+
+Usage:
+  ach-cli admin teams budget <team> [flags]
+
+Examples:
+  ach-cli admin teams budget growth --max-budget 2000 --budget-duration 30d
+
+Flags:
+      --budget-duration string   Budget reset period, e.g. 30d
+  -h, --help                     help for budget
+      --key string               Authenticate with an environment key (ek-…)
+      --max-budget float         Spend ceiling, in USD
+      --profile string           Use this profile instead of the active one
+      --verbose                  Dump request headers to stderr (credentials redacted)
+```
+
 ### ach-cli admin users
 
 ```text
-Set a user's budget or limits
+Set a user's budget, limits or primary team
 
 Usage:
   ach-cli admin users [flags]
   ach-cli admin users [command]
 
 Available Commands:
-  budget      Set a user's total spend ceiling (all their keys and sessions)
-  limits      Set how many keys a user may hold
+  budget       Set a user's total spend ceiling (all their keys and sessions)
+  limits       Set how many keys a user may hold
+  primary-team Choose the team a user's spend is charged to
 
 Flags:
   -h, --help   help for users
@@ -320,6 +362,31 @@ Flags:
       --key string       Authenticate with an environment key (ek-…)
       --max-keys int     Maximum non-revoked keys the user may hold
       --profile string   Use this profile instead of the active one
+      --verbose          Dump request headers to stderr (credentials redacted)
+```
+
+### ach-cli admin users primary-team
+
+```text
+Everything a user spends counts toward the budget of one team, their primary
+team. --team fixes it to a team the user belongs to. --auto returns the choice
+to the platform: the first department team (Helm platformApi.teams.departments)
+the user belongs to, else the first team they joined. A team the user later
+leaves stops being their primary team. Takes effect within a minute.
+
+Usage:
+  ach-cli admin users primary-team <email> [flags]
+
+Examples:
+  ach-cli admin users primary-team alice@example.com --team growth
+  ach-cli admin users primary-team alice@example.com --auto
+
+Flags:
+      --auto             Let the platform choose the team
+  -h, --help             help for primary-team
+      --key string       Authenticate with an environment key (ek-…)
+      --profile string   Use this profile instead of the active one
+      --team string      Team the user's spend is charged to
       --verbose          Dump request headers to stderr (credentials redacted)
 ```
 

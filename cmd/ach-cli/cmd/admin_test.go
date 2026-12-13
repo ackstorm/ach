@@ -73,6 +73,7 @@ type adminTestServer struct {
 	lastUserSubPath   string
 	lastUserMethod    string
 	lastUserBody      []byte
+	lastTeamPath      string
 	lastAuthHeader    string
 	lastKeysQuery     string
 }
@@ -128,6 +129,12 @@ func newAdminTestServer(t *testing.T) *adminTestServer {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(srv.revokeUserStatus)
 		_ = json.NewEncoder(w).Encode(srv.revokeUserBody)
+	})
+	mux.HandleFunc("/platform/admin/teams/", func(w http.ResponseWriter, r *http.Request) {
+		srv.lastTeamPath = strings.TrimPrefix(r.URL.Path, "/platform/admin/teams/")
+		srv.lastUserBody, _ = io.ReadAll(r.Body)
+		srv.lastUserMethod = r.Method
+		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("/platform/admin/refresh", func(w http.ResponseWriter, r *http.Request) {
 		atomic.AddInt32(&srv.refreshCalls, 1)
@@ -819,6 +826,61 @@ func TestAdminUsersBudget_Patch(t *testing.T) {
 	}
 	if !strings.Contains(out, "budget set for a@b") {
 		t.Errorf("stdout = %q", out)
+	}
+}
+
+func TestAdminTeamsBudget_Patch(t *testing.T) {
+	adminTestEnv(t)
+	srv := newAdminTestServer(t)
+	defer srv.Close()
+	seedAdminConfig(t, srv.URL)
+
+	out, _, code, err := executeAdmin(t, "", "teams", "budget", "growth", "--max-budget", "500", "--budget-duration", "30d")
+	if err != nil || code != exit.OK {
+		t.Fatalf("code=%d err=%v", code, err)
+	}
+	if srv.lastUserMethod != http.MethodPatch || srv.lastTeamPath != "growth/budget" {
+		t.Errorf("request = %s %s", srv.lastUserMethod, srv.lastTeamPath)
+	}
+	if got := string(srv.lastUserBody); got != `{"max_budget":500,"budget_duration":"30d"}` {
+		t.Errorf("body = %s", got)
+	}
+	if !strings.Contains(out, "budget set for team growth") {
+		t.Errorf("stdout = %q", out)
+	}
+}
+
+func TestAdminUsersPrimaryTeam_Patch(t *testing.T) {
+	adminTestEnv(t)
+	srv := newAdminTestServer(t)
+	defer srv.Close()
+	seedAdminConfig(t, srv.URL)
+
+	for _, tc := range []struct{ flag, body, out string }{
+		{"--team=dream", `{"team":"dream"}`, "primary team set to dream for a@b"},
+		{"--auto", `{"team":""}`, "primary team is automatic for a@b"},
+	} {
+		out, _, code, err := executeAdmin(t, "", "users", "primary-team", "a@b", tc.flag)
+		if err != nil || code != exit.OK {
+			t.Fatalf("%s: code=%d err=%v", tc.flag, code, err)
+		}
+		if srv.lastUserMethod != http.MethodPatch || srv.lastUserSubPath != "a@b/primary-team" {
+			t.Errorf("%s: request = %s %s", tc.flag, srv.lastUserMethod, srv.lastUserSubPath)
+		}
+		if got := string(srv.lastUserBody); got != tc.body {
+			t.Errorf("%s: body = %s", tc.flag, got)
+		}
+		if !strings.Contains(out, tc.out) {
+			t.Errorf("%s: stdout = %q", tc.flag, out)
+		}
+	}
+
+	srv.lastUserMethod = ""
+	if _, _, _, err := executeAdmin(t, "", "users", "primary-team", "a@b"); err == nil {
+		t.Fatal("neither --team nor --auto: want an error")
+	}
+	if srv.lastUserMethod != "" {
+		t.Error("request sent with neither --team nor --auto")
 	}
 }
 

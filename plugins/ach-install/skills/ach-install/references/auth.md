@@ -181,6 +181,15 @@ a ceiling an admin set. Retune one person:
 ach-cli admin users budget alice@example.com --max-budget 200 --budget-duration 30d
 ```
 
+**Team budget.** `ach-cli admin teams budget <team> --max-budget <USD>
+[--budget-duration 30d]` caps a team on the `team:<alias>` tag. A person's
+spend counts toward ONE team, their primary team: the one an admin fixed
+(`ach-cli admin users primary-team <email> --team <team>`, `--auto` to undo)
+while they belong to it, else the first team of the chart list
+`platformApi.teams.departments` they belong to, else the first team they
+joined. List departments most specific first and leave cross-cutting teams
+(leads, executives) out. A change applies within a minute.
+
 Environment-wide and per-key ceilings exist too (`Environment.spec.budget`,
 `ach-cli keys budget`); they are not chart values.
 
