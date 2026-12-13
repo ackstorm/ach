@@ -356,6 +356,9 @@ umbrella and deliberately avoids `docker system prune` / `image prune -a`.
   `make qa-security` in the inner loop, because `govulncheck ./...` analyses the WHOLE
   module every time (reachability is a whole-program property, so it can never
   be scoped to the diff) and it cannot be incremental.
+- **Never run `make qa-security` or `govulncheck` on a Coder pod** (hostname
+  `coder-…`, 7 GB): the pod became unusable both times it ran there
+  (2026-12-12, 2026-12-13). Push and read the PR's Security job.
 
 ## Waiting for state — use blessed make targets
 
