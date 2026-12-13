@@ -64,7 +64,7 @@ func (v *SATokenVerifier) Verify(ctx context.Context, token string) error {
 // Claims is Verify, returning the verified payload.
 func (v *SATokenVerifier) Claims(ctx context.Context, token string) ([]byte, error) {
 	// Only asymmetric algorithms: none and HS* never parse.
-	jws, err := jose.ParseSigned(token, []jose.SignatureAlgorithm{jose.RS256, jose.ES256})
+	jws, err := jose.ParseSignedCompact(token, []jose.SignatureAlgorithm{jose.RS256, jose.ES256})
 	if err != nil || len(jws.Signatures) != 1 {
 		return nil, ErrSATokenInvalid
 	}
