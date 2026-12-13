@@ -3,7 +3,6 @@
 package litellm
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -37,27 +36,33 @@ import (
 // each 5-minute resync, and a tag already bound to an identical budget needs
 // no write at all (before, every pass paid a /budget/new 400 + /budget/update).
 //
-// Every budget carries its period: b.BudgetDuration, DefaultBudgetDuration
-// when that is empty, and none at all (it never resets) only for
-// NoBudgetReset. The period is always sent, as null for none: LiteLLM keeps
-// the stored one when /budget/update leaves the field out.
+// The period is b.BudgetDuration; when that is empty, the one the budget has,
+// or DefaultBudgetDuration for a new budget. Only NoBudgetReset writes a
+// budget that never resets. The period is always sent, as null for none:
+// LiteLLM keeps the stored one when /budget/update leaves the field out.
 func (c *RESTClient) UpsertTagBudget(ctx context.Context, name string, b TagBudget) error {
-	body := struct {
-		BudgetID       string  `json:"budget_id"`
-		MaxBudget      float64 `json:"max_budget"`
-		BudgetDuration *string `json:"budget_duration"`
-	}{BudgetID: name, MaxBudget: b.MaxBudget}
-	duration := cmp.Or(b.BudgetDuration, DefaultBudgetDuration)
-	if duration == NoBudgetReset {
-		duration = ""
-	} else {
-		body.BudgetDuration = &duration
-	}
 	info, err := c.TagInfo(ctx, name)
 	if err != nil {
 		return fmt.Errorf("litellm: read tag %s: %w", name, err)
 	}
 	bound := info != nil && info.Budget != nil && info.Budget.BudgetID == name
+	duration := b.BudgetDuration
+	switch {
+	case duration == NoBudgetReset:
+		duration = ""
+	case duration == "" && bound:
+		duration = info.Budget.BudgetDuration
+	case duration == "":
+		duration = DefaultBudgetDuration
+	}
+	body := struct {
+		BudgetID       string  `json:"budget_id"`
+		MaxBudget      float64 `json:"max_budget"`
+		BudgetDuration *string `json:"budget_duration"`
+	}{BudgetID: name, MaxBudget: b.MaxBudget}
+	if duration != "" {
+		body.BudgetDuration = &duration
+	}
 	if bound && info.Budget.MaxBudget == b.MaxBudget && info.Budget.BudgetDuration == duration {
 		return nil // already bound to this exact ceiling
 	}

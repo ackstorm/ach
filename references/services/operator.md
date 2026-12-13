@@ -13,7 +13,7 @@ With `ACH_SOURCE_DIR` set (`ach lite` sets it) `runOperator` skips the manager a
 
 ## Budgets and the orphan-key reaper
 
-Reconciles ACH CRDs; `Environment.spec.budget` → the `environment:<name>` tag budget (`budgetDuration` empty = `30d`, `none` = never resets: `litellm.UpsertTagBudget` owns that rule for every budget ACH writes; condition `BudgetSynced`; absent budget publishes no condition, and the §6.5 drain reaps the tag + its budget object unconditionally); hourly LiteLLM orphan-key reaper scoped to keys stamped `metadata.ach_issuer == ACH_BASE_URL` (required) — never another release's or foreign keys; managed set = every non-revoked row across `personal_keys`+`environment_keys` — suspended/expired/invalid `ek_` rows are never reaped, only a revoked row's lingering LiteLLM key is (that reap IS the revoke retry)
+Reconciles ACH CRDs; `Environment.spec.budget` → the `environment:<name>` tag budget (`budgetDuration` defaults to `30d` in the CRD, `none` = never resets; `litellm.UpsertTagBudget` owns the period rule for every budget ACH writes: a write without a period keeps the stored one, `30d` on a new budget; condition `BudgetSynced`; absent budget publishes no condition, and the §6.5 drain reaps the tag + its budget object unconditionally); hourly LiteLLM orphan-key reaper scoped to keys stamped `metadata.ach_issuer == ACH_BASE_URL` (required) — never another release's or foreign keys; managed set = every non-revoked row across `personal_keys`+`environment_keys` — suspended/expired/invalid `ek_` rows are never reaped, only a revoked row's lingering LiteLLM key is (that reap IS the revoke retry)
 
 ## Environment status (two axes)
 

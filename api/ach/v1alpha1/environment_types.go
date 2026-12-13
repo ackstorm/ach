@@ -280,8 +280,9 @@ type BudgetBlock struct {
 	MaxBudget float64 `json:"maxBudget"`
 
 	// BudgetDuration is the reset window LiteLLM applies, e.g. "30d" or
-	// "7d". Empty means "30d"; "none" is a budget that never resets.
+	// "7d"; "none" is a budget that never resets.
 	//
+	// +kubebuilder:default="30d"
 	// +optional
 	BudgetDuration string `json:"budgetDuration,omitempty"`
 }

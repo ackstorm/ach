@@ -566,8 +566,8 @@ type guardrailListResponse struct {
 	} `json:"guardrails"`
 }
 
-// DefaultBudgetDuration is the reset period of a budget written without one;
-// NoBudgetReset is the period to write for a budget that never resets.
+// DefaultBudgetDuration is the reset period of a new budget written without
+// one; NoBudgetReset is the period to write for a budget that never resets.
 const (
 	DefaultBudgetDuration = "30d"
 	NoBudgetReset         = "none"
@@ -581,9 +581,10 @@ const (
 // request that crosses the line is served and the NEXT one is refused.
 type TagBudget struct {
 	MaxBudget float64 `json:"max_budget"`
-	// BudgetDuration is the reset period ("30d", "7d"). Written empty it is
-	// DefaultBudgetDuration and NoBudgetReset asks for none; read from
-	// LiteLLM, empty is a budget that never resets.
+	// BudgetDuration is the reset period ("30d", "7d"). Written empty, the
+	// budget keeps the period it has (DefaultBudgetDuration when it is new)
+	// and NoBudgetReset asks for none; read from LiteLLM, empty is a budget
+	// that never resets.
 	BudgetDuration string `json:"budget_duration,omitempty"`
 
 	// BudgetID is the budget object's own id. ACH always sets it to the

@@ -288,7 +288,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `maxBudget` _float_ | MaxBudget is the ceiling in LiteLLM's spend unit (USD). Required<br />when the block is present. |  | Minimum: 0 <br /> |
-| `budgetDuration` _string_ | BudgetDuration is the reset window LiteLLM applies, e.g. "30d" or<br />"7d". Empty means "30d"; "none" is a budget that never resets. |  |  |
+| `budgetDuration` _string_ | BudgetDuration is the reset window LiteLLM applies, e.g. "30d" or<br />"7d"; "none" is a budget that never resets. | 30d |  |
 
 
 #### ContextBlock

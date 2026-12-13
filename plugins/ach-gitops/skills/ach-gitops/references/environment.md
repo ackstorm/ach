@@ -59,7 +59,7 @@ spec:
 | `spec.description` | no, <= 2048 chars | Catalog text shown by `ach-cli environment list` (truncated) and `environment describe` |
 | `spec.notice` | no, <= 2048 chars | Shown only after `ach-cli environment hydrate`; operational reminders |
 | `spec.budget.maxBudget` | when `budget` is set, >= 0 | Spend ceiling in USD |
-| `spec.budget.budgetDuration` | no | Reset window, e.g. `30d` or `7d`; empty means `30d`, `none` means it never resets |
+| `spec.budget.budgetDuration` | no | Reset window, e.g. `30d` or `7d`; defaults to `30d`, `none` means it never resets |
 
 Every list field defaults to `[]`, so omit what you do not use. An empty Environment
 with only `authorizedTeams` is valid.

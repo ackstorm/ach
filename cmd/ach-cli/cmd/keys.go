@@ -153,7 +153,8 @@ optionally per --budget-duration (30d); your own total budget still applies.`,
 }
 
 // budgetDurationHelp describes --budget-duration wherever a budget is set.
-const budgetDurationHelp = "Budget reset period: 30d, 7d, or none for a budget that never resets (default 30d)"
+const budgetDurationHelp = "Budget reset period: 30d, 7d, or none for a budget that never resets " +
+	"(default: the period the budget has; 30d for a new one)"
 
 type keyBudget struct {
 	MaxBudget      float64 `json:"max_budget"`

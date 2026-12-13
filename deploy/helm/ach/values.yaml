@@ -185,7 +185,7 @@ platformApi:
   # request once any spend lands (LiteLLM compares spend > max_budget).
   userDefaults:
     maxBudget: ""          # e.g. 100  (USD, LiteLLM's unit); "" = uncapped, 0 = refuse all
-    budgetDuration: "30d"  # reset window; "" = 30d, "none" = never resets
+    budgetDuration: "30d"  # reset window of a new user's budget; "" = 30d, "none" = never resets
     # maxKeys is the number of non-revoked ek_ keys one person may hold.
     # 0 means deny-by-default; an admin grants an explicit allowance.
     maxKeys: 0

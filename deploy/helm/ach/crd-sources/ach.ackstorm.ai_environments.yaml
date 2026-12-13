@@ -80,9 +80,10 @@ spec:
                   request. Omit for an uncapped Environment.
                 properties:
                   budgetDuration:
+                    default: 30d
                     description: |-
                       BudgetDuration is the reset window LiteLLM applies, e.g. "30d" or
-                      "7d". Empty means "30d"; "none" is a budget that never resets.
+                      "7d"; "none" is a budget that never resets.
                     type: string
                   maxBudget:
                     description: |-
