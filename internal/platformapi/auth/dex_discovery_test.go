@@ -85,6 +85,9 @@ func TestLogin_503UntilDexAnswers(t *testing.T) {
 			t.Errorf("%s, Dex down: set a cookie for a login that did not start", name)
 		}
 	}
+	if parked, err := f.store.RDB.Keys(t.Context(), oauthKey("pending", "*")).Result(); err != nil || len(parked) != 0 {
+		t.Errorf("Dex down: parked %v (err %v), want no pending authorization", parked, err)
+	}
 
 	up.Store(true)
 	dex.failedAt = time.Now().Add(-dexDiscoveryBackoff)
@@ -93,5 +96,26 @@ func TestLogin_503UntilDexAnswers(t *testing.T) {
 		if loc := w.Header().Get("Location"); w.Code != http.StatusFound || !strings.HasPrefix(loc, srv.URL+"/auth?") {
 			t.Errorf("%s, Dex up: %d Location=%q, want a redirect to Dex", name, w.Code, loc)
 		}
+	}
+}
+
+// A refresh while Dex does not answer is no verdict on the user: the Dex
+// token and the sessions stay.
+func TestRevalidate_DexDownEndsNothing(t *testing.T) {
+	f := newAS(t)
+	f.deps.DexRefresh = nil // the real Dex leg
+	f.deps.Auth.OAuth2Cfg = &oauth2.Config{ClientID: "ach"}
+	f.deps.Auth.DexEndpoint = func() (oauth2.Endpoint, error) { return oauth2.Endpoint{}, ErrIdPUnreachable }
+	ctx := t.Context()
+	_ = f.store.Put(ctx, dexRefreshKind, "u@x.com", "dex-rt-0", time.Minute)
+	if _, err := f.deps.revalidateAtIdP(ctx, "u@x.com"); !errors.Is(err, ErrIdPUnreachable) {
+		t.Fatalf("err = %v, want ErrIdPUnreachable", err)
+	}
+	var cur string
+	if ok, _ := f.store.Get(ctx, dexRefreshKind, "u@x.com", &cur); !ok || cur != "dex-rt-0" {
+		t.Fatalf("the Dex token must stay: %q (stored %v)", cur, ok)
+	}
+	if gen, _ := f.store.SessionGen(ctx, "u@x.com", time.Hour); gen != 0 || len(f.refusals) != 0 {
+		t.Fatalf("nothing may end: generation %d, refusals %v", gen, f.refusals)
 	}
 }
