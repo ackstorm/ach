@@ -1,6 +1,6 @@
 // Overview, navigation and routes with Enterprise disabled and enabled.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { Overview } from './routes/Overview';
 import { Landing } from './App';
@@ -75,12 +75,23 @@ describe('Enterprise disabled', () => {
     expect(document.querySelectorAll('.kpi .chg.up')).toHaveLength(1); // latency rising is bad
   });
 
-  it('navigation marks Enterprise entries and links to no analytics page', () => {
+  it('navigation tags the Observability heading "Enterprise", lists its entries disabled and links to no analytics page', () => {
     render(<MemoryRouter><ConsoleNavigation /></MemoryRouter>);
     fireEvent.click(screen.getByRole('button', { name: /Analytics/ }));
-    expect(screen.getByText('Observability')).toBeInTheDocument();
-    for (const label of ['Cost', 'Workloads', 'Skills & context', 'Traces']) expect(screen.getByText(`${label} · Enterprise only`)).toBeInTheDocument();
+    expect(screen.getByText('Observability')).toContainElement(screen.getByText('Enterprise'));
+    for (const label of ['Cost', 'Workloads', 'Skills & context', 'Traces']) expect(screen.getByText(label)).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByText(/Enterprise only/)).toBeNull();
     expect(analyticsLinks()).toEqual([]);
+  });
+
+  it('for an admin, the Organization heading carries "Enterprise" in place of "Admin" and its entries are disabled', () => {
+    useSessionStore.setState({ me: { ...me, is_admin: true, enterprise: false } });
+    render(<MemoryRouter><ConsoleNavigation /></MemoryRouter>);
+    expect(within(screen.getByText('Organization')).getByText('Enterprise')).toHaveClass('nav-tag');
+    expect(screen.queryByText('Admin')).toBeNull();
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Organization' })).getByRole('button', { name: 'Analytics' }));
+    for (const label of ['Budgets', 'Adoption', 'Teams']) expect(screen.getByText(label)).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryAllByRole('link').filter((a) => a.getAttribute('href')?.startsWith('/organization'))).toEqual([]);
   });
 
   it('hovering the daily charts shows that day\'s figures', () => {
@@ -107,10 +118,11 @@ describe('Enterprise enabled', () => {
     expect(screen.getByRole('heading', { name: 'Enterprise overview' })).toBeInTheDocument();
   });
 
-  it('navigation links Cost and routes render their page', () => {
+  it('navigation links Cost with no "Enterprise" tag, and routes render their page', () => {
     render(<MemoryRouter><ConsoleNavigation /></MemoryRouter>);
     fireEvent.click(screen.getByRole('button', { name: /Analytics/ }));
     expect(screen.getByRole('link', { name: 'Cost' })).toBeInTheDocument();
+    expect(screen.queryByText('Enterprise')).toBeNull();
     cleanup();
     render(<EnterpriseOnly><p>secret</p></EnterpriseOnly>);
     expect(screen.getByText('secret')).toBeInTheDocument();

@@ -104,7 +104,8 @@ describe('AppShell — sidebar nav', () => {
   it('Organization sits after Observability, for admins only', () => {
     renderShell({ ...ME, is_admin: true });
     expect(screen.getAllByRole('navigation').map((nav) => nav.getAttribute('aria-label'))).toEqual(['Overview', 'Access', 'Runtime', 'Observability', 'Organization', 'Help']);
-    expect(screen.getByText('Admin')).toBeInTheDocument();
+    expect(screen.getByText('Organization')).toContainElement(screen.getByText('Admin'));
+    expect(screen.queryByText('Enterprise')).toBeNull();
     const org = screen.getByRole('navigation', { name: 'Organization' });
     const toggle = within(org).getByRole('button', { name: 'Analytics' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -131,7 +132,7 @@ describe('AppShell — sidebar nav', () => {
     expect(screen.queryByRole('link', { name: 'Apps' })).toBeNull();
   });
 
-  it('Analytics is collapsed by default; Evals is listed disabled', () => {
+  it('Analytics is collapsed by default', () => {
     window.sessionStorage.clear();
     renderShell();
     const toggle = screen.getByRole('button', { name: 'Analytics' });
@@ -141,7 +142,6 @@ describe('AppShell — sidebar nav', () => {
     fireEvent.click(toggle);
     expect(screen.getByRole('link', { name: 'Cost' })).toHaveAttribute('href', '/analytics/cost');
     expect(screen.getByRole('link', { name: 'Workloads' })).toHaveAttribute('href', '/analytics/workloads');
-    expect(screen.getByText('Evals · Coming soon')).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('link', { name: 'Cost' })).toBeNull();
@@ -195,7 +195,6 @@ describe('AppShell — sidebar nav', () => {
     expect(container.firstChild).toHaveClass('side-collapsed');
     for (const a of container.querySelectorAll('nav a')) { expect(a).toHaveAttribute('aria-label'); expect(a).toHaveAttribute('title', a.getAttribute('aria-label')); }
     expect(screen.queryByRole('button', { name: 'Analytics' })).toBeNull();
-    expect(screen.queryByText('Evals · Coming soon')).toBeNull();
     for (const name of ['Cost', 'Performance', 'Runtime', 'Workloads', 'Skills & context']) expect(screen.getByRole('link', { name })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
     expect(window.localStorage.getItem('console.sidebar.collapsed')).toBe('false');

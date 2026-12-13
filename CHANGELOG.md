@@ -6,8 +6,13 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ### Changed
 
+- Console without Enterprise: the sidebar's Observability and Organization headings carry an "Enterprise" tag, and the pages under them are listed disabled by name alone, where each of the 14 entries read "· Enterprise only" and the longer ones wrapped. On Organization the tag takes the place of "Admin". With Enterprise nothing changes.
 - Enterprise console: Organization > Budgets marks the team a person is charged to only when an admin fixed it ("fixed"); a team chosen by the rule carries no label, where every such row read "automatic".
 - Enterprise console: Budgets sits above Analytics in the sidebar's Organization section.
+
+### Removed
+
+- Console: the "Evals · Coming soon" entry of the sidebar.
 
 ### Fixed
 
