@@ -127,9 +127,14 @@ if [[ $# -eq 0 ]]; then
     set -- bash
 fi
 
+# Half the Docker host's memory: a process past it is killed in the container
+# before the host runs out.
+MEMORY_LIMIT=$(($(docker info --format '{{.MemTotal}}') / 2))
+
 # --init: make as PID 1 ignores a forwarded SIGTERM, so a killed client would
 # leave the container running forever with its recipe already dead.
 exec docker run --rm --init "${TTY_ARGS[@]}" \
+    --memory "${MEMORY_LIMIT}" --memory-swap "${MEMORY_LIMIT}" \
     --user "$(id -u):$(id -g)" \
     "${DOCKER_GROUP_ADD[@]}" \
     --add-host=host.docker.internal:host-gateway \

@@ -304,7 +304,10 @@ make shell                       # interactive shell in the devtools container
 `scripts/dev.sh` mounts the repo + docker socket, preserves host UID:GID, and
 shares **one Go build and module cache per machine** (Go's defaults,
 `~/.cache/go-build` and `~/go/pkg/mod`), so a new worktree starts warm. Only
-per-workspace state lives under `.gocache/` (`HOME`, `GOPATH`, kubeconfig). CI uses a pre-baked GHCR image keyed by
+per-workspace state lives under `.gocache/` (`HOME`, `GOPATH`, kubeconfig). The
+container gets **half the Docker host's memory** and no swap: a process past it
+is killed there (`signal: killed`, exit 137) and the host stays up; peaks per
+gate → `references/makefile.md`. CI uses a pre-baked GHCR image keyed by
 `sha256(Dockerfile.devtools)[:12]` (local-build fallback on miss); **the local
 tag is keyed on that same hash**, so editing `Dockerfile.devtools` misses the
 cache and rebuilds on the next call (dev.sh builds only when the tagged image is
@@ -356,9 +359,9 @@ umbrella and deliberately avoids `docker system prune` / `image prune -a`.
   `make qa-security` in the inner loop, because `govulncheck ./...` analyses the WHOLE
   module every time (reachability is a whole-program property, so it can never
   be scoped to the diff) and it cannot be incremental.
-- **Never run `make qa-security` or `govulncheck` on a Coder pod** (hostname
-  `coder-…`, 7 GB): the pod became unusable both times it ran there
-  (2026-12-12, 2026-12-13). Push and read the PR's Security job.
+- **`make qa-security` cannot run on a Coder pod** (hostname `coder-…`, 8 GB):
+  govulncheck needs 6.3 GB and devtools gets half the host's memory, so it is
+  killed there. Push and read the PR's Security job.
 
 ## Waiting for state — use blessed make targets
 

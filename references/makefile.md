@@ -154,6 +154,13 @@ the container boundary). `make doctor-cluster` runs a deep preflight
 > state (`HOME`, `GOPATH`, kubeconfig). `./scripts/dev.sh go clean -cache
 > -modcache` empties the shared caches.
 
+> **Memory.** `scripts/dev.sh` gives the container half the Docker host's
+> memory and no swap; a process past it is killed (`signal: killed`, exit 137).
+> Peak anonymous memory inside devtools, measured on a 4-CPU, 16 GB CI runner
+> (2026-12-13): `qa-security` 6.3 GB (govulncheck), `qa-lint` 3.4 GB,
+> `test-unit` 1.1 GB, `test-envtest-fast` 0.9 GB. So `qa-security` needs a
+> host with 13 GB or more, and `qa-lint` one with 7 GB or more.
+
 ### Build (`build-`)
 | Target | Ctx | Description |
 |--------|-----|-------------|
