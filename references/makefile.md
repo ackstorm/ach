@@ -194,7 +194,7 @@ Helm (`cluster.sh`, `helm-sync`) is the only supported deploy path.
 | `test-full` | A | All non-cluster tests (unit + envtest, race-enabled). |
 | `test-unit` | A | Pure-logic unit tests (~10s warm). |
 | `test-ui` | A | Console `tsc` type-check + vitest (`ui/`); `npm ci` runs if `ui/node_modules` is absent. CI unit job. |
-| `test-scripts` | B | Self-check of `scripts/ci-changes.sh` + `scripts/changelog.sh`. |
+| `test-scripts` | B | Self-check of `scripts/ci-changes.sh`, `scripts/changelog.sh` + `scripts/govulncheck-gate.sh`. |
 | `test-envtest` | A | Controller envtest with -race (CI gate, ~7m). |
 | `test-envtest-fast` | A | Controller envtest WITHOUT -race (dev loop, ~3m). |
 | `test-integration` | A | Integration tests (build tag: integration; testcontainers). |
@@ -222,9 +222,7 @@ Helm (`cluster.sh`, `helm-sync`) is the only supported deploy path.
 | `qa-lint-config` | A | Verify golangci-lint config. |
 | `qa-lint-changed [BASE_REF=…]` | A | Lint only packages touched vs the merge-base with BASE_REF — committed, uncommitted and untracked `*.go` (usable mid-edit, before any commit). |
 | `qa-edition` | A | Edition isolation: only `cmd/ach` imports `ee/`, `ach-cli` links none, the two `ee` licence copies are identical, core UI imports `ui/src/ee` only via `@ee` (`scripts/edition-check.sh`; CI lint job). |
-| `qa-security` | A | govulncheck + fuzz-short (gosec runs inside qa-lint, the CI lint job). |
-| `qa-fuzz-short` | A | Go fuzz targets, 60s budget each. |
-| `qa-fuzz-long` | A | Go fuzz targets, 10-min budget each (local-only, on demand). |
+| `qa-security` | A | govulncheck (gosec runs inside qa-lint, the CI lint job). |
 | `fmt-check` | A | Fail if any Go file is not gofmt-clean (no mutation). |
 
 ### Cluster (`cluster-`)

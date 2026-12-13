@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Self-check for scripts/ci-changes.sh and scripts/changelog.sh.
+# Self-check for scripts/ci-changes.sh, scripts/changelog.sh and scripts/govulncheck-gate.sh.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -38,6 +38,10 @@ expect_code "other values change" true
 sed -i 's/1\.0\.0/1.0.1/' deploy/helm/ach/Chart.yaml
 echo y >internal/a.go
 expect_code "version plus code" true
+mkdir -p internal/platformapi/opencode/skill
+echo x >internal/platformapi/opencode/skill/SKILL.md
+expect_code "embedded skill" true
+"$root/scripts/ci-changes.sh" deadbeef HEAD >/dev/null 2>&1 && fail "ci-changes: accepted an unknown base"
 
 export CHANGELOG="$tmp/CHANGELOG.md"
 cat >"$CHANGELOG" <<'MD'
@@ -65,5 +69,15 @@ notes=$("$root/scripts/changelog.sh" extract 1.0.1)
 
 "$root/scripts/changelog.sh" rotate 1.0.2 2026-03-03 2>/dev/null && fail "rotate: accepted empty Unreleased"
 "$root/scripts/changelog.sh" extract 9.9.9 2>/dev/null && fail "extract: accepted unknown version"
+
+mkdir -p references/security bin
+: >references/security/govulncheck-acknowledged.md
+gate() { # exit status of the fake govulncheck
+  printf '#!/bin/sh\nexit %s\n' "$1" >bin/govulncheck
+  chmod +x bin/govulncheck
+  PATH="$tmp/bin:$PATH" "$root/scripts/govulncheck-gate.sh" >/dev/null 2>&1
+}
+gate 0 || fail "govulncheck gate: refused a clean run"
+gate 137 && fail "govulncheck gate: passed a killed scanner"
 
 echo "OK release scripts"

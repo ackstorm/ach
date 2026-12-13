@@ -257,7 +257,7 @@ independent collections.)
 
 `ci.yml` is **PR-only** — `pull_request → main` is the single trigger, no
 `push:` trigger. Release commits (`chore(release): v*`) → `release.yml`.
-**Soak, leak, and fuzz-long run NOWHERE in CI**: their `make` targets are
+**Soak and leak run NOWHERE in CI**: their `make` targets are
 **local-only, on demand**. `e2e.yml` runs `make e2e-full` on PRs touching the
 surfaces below or the CLI (`internal/cli/`, `cmd/ach-cli/`) as a **non-required**
 measurement of hosted runners, and skips a PR that only touches docs or version
@@ -346,9 +346,9 @@ umbrella and deliberately avoids `docker system prune` / `image prune -a`.
 | `make e2e-full`         | kind + Helm + e2e binary build + stdlib testing, ~6m | final gate before commit |
 | `make e2e-focus`        | `RUN='TestPhase4Promotion/SC11a'` (stdlib) | dev loop on one sub-test |
 | `make e2e-lite`         | `examples/lite` in Docker Compose with this tree's image + `test/e2e/lite` | after touching `ach lite` (`cmd/ach/cmd/lite.go`, `internal/operator/sourcedir|crdschema`, `config/crd`, `examples/lite`); `e2e-lite.yml` runs it on those PRs, non-required |
-| `make qa-security`      | govulncheck + fuzz-short, ≤6m (gosec via qa-lint) | in-container; **rarely — CI owns it, see below** |
+| `make qa-security`      | govulncheck, ≤6m (gosec via qa-lint) | in-container; **rarely — CI owns it, see below** |
 | `make test-ui`          | console `tsc` + vitest (`ui/`), ~1m warm | every iteration touching `ui/` |
-| `make test-scripts`     | self-check of `scripts/ci-changes.sh` + `scripts/changelog.sh` | after touching either script |
+| `make test-scripts`     | self-check of `scripts/ci-changes.sh`, `scripts/changelog.sh` + `scripts/govulncheck-gate.sh` | after touching any of them |
 | `make qa-edition`       | only `cmd/ach` imports `ee/`; `ach-cli` links none; core UI reaches `ui/src/ee` only via `@ee` | after touching `ee/`, `ui/src/ee`, or imports across the edition line |
 
 - Umbrella: `test-full` = `test-unit` + `test-envtest`. Inner loop:
