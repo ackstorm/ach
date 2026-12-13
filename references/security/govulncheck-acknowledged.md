@@ -1,7 +1,7 @@
 # Acknowledged govulncheck residuals
 
 **Date:** 2026-10-23
-**Toolchain at acknowledgement:** Go 1.26.11 (`Dockerfile.devtools` + `go.mod` `toolchain` directive), `golang.org/x/net@v0.60.0`
+**Toolchain at acknowledgement:** Go 1.26.12 (`Dockerfile.devtools` + `go.mod` `toolchain` directive), `golang.org/x/net@v0.64.0`
 **Scanner:** `govulncheck@v1.3.0` (pinned in `Dockerfile.devtools::GOVULNCHECK_VERSION`)
 **Invocation:** `./scripts/dev.sh govulncheck ./...`
 
@@ -31,6 +31,17 @@ _None._ The list is empty — the gate expects ZERO reachable advisories.
 
 ## History
 
+- 2026-12-13: Bumped Go toolchain 1.26.11 → **1.26.12** (`go.mod` `toolchain` +
+  `Dockerfile.devtools` pinned to `golang:1.26.12-bookworm`),
+  `golang.org/x/net` 0.60.0 → **0.64.0** and `github.com/go-jose/go-jose/v4`
+  4.1.4 → **4.1.9**. Clears `GO-2026-7037`, `GO-2026-7039`, `GO-2026-7049`,
+  `GO-2026-7051`, `GO-2026-7052` (net/http, net/http/httputil and
+  mime/multipart: excessive CPU or memory on crafted requests, an HTTPS-proxy
+  HTTP/2 connection pooled under the wrong authority) and `GO-2026-6810`,
+  `GO-2026-6812`, `GO-2026-6813` (go-jose: panics, stack exhaustion and denial
+  of service on crafted JSON and JWKs), which a govulncheck DB refresh surfaced
+  on PR #207's security job (not caused by it). Ack-list stays empty; gate
+  expects 0.
 - 2026-11-24: Bumped `go.opentelemetry.io/otel` (+ `sdk`, `trace`, `metric`,
   `sdk/metric`) 1.45.0 → **1.47.0**. Clears `GO-2026-6974`
   (AttributeValueLengthLimit bypass via U+FFFD runes), which a govulncheck DB

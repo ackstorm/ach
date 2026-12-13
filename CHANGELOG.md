@@ -4,6 +4,10 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Security
+
+- Built with Go 1.26.12, `golang.org/x/net` 0.64.0 and `go-jose` 4.1.9, which fix eight denial-of-service advisories in `net/http`, `mime/multipart` and JWT/JWK parsing (GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052, GO-2026-6810, GO-2026-6812, GO-2026-6813).
+
 ## [1.3.29] - 2026-12-10
 
 ### Fixed
