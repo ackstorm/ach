@@ -20,7 +20,7 @@ LiteLLM stays the model, MCP and A2A gateway; ACH governs who reaches what:
 - platform-api provisions users and teams at login and mints each user's and
   each `ek-` key's own LiteLLM virtual key.
 - The forwarder replaces the caller's ACH credential with that caller's own
-  LiteLLM key and stamps `x-litellm-tags: user:<email>[,environment:<env>,key:<id>]`
+  LiteLLM key and stamps `x-litellm-tags: user:<email>[,team:<alias>][,environment:<env>,key:<id>]`
   so LiteLLM enforces every ceiling.
 
 ACH talks to LiteLLM with the master key. It never proxies LiteLLM's own UI or

@@ -136,3 +136,16 @@ func TestForwarderConfig_MCPShareSecret(t *testing.T) {
 		t.Fatalf("set: %+v %v", cfg, err)
 	}
 }
+
+func TestForwarderConfig_Departments(t *testing.T) {
+	setRequiredForwarderEnv(t)
+	t.Setenv("ACH_TEAMS_DEPARTMENTS", `["growth","run"]`)
+	cfg, err := validateForwarderConfig()
+	if err != nil || len(cfg.Departments) != 2 || cfg.Departments[0] != "growth" {
+		t.Fatalf("set: %+v %v", cfg, err)
+	}
+	t.Setenv("ACH_TEAMS_DEPARTMENTS", `["run","run"]`)
+	if _, err = validateForwarderConfig(); err == nil || !strings.Contains(err.Error(), "ACH_TEAMS_DEPARTMENTS") {
+		t.Fatalf("a repeated team must be refused: %v", err)
+	}
+}

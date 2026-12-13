@@ -35,10 +35,19 @@ const tagsHeader = "X-Litellm-Tags"
 // the test cluster.
 const headerTags = "X-Achtest-Tags"
 
+type primaryTeamCtxKey struct{}
+
+// withPrimaryTeam records the owner's primary team for tagsForContext.
+func withPrimaryTeam(ctx context.Context, team string) context.Context {
+	return context.WithValue(ctx, primaryTeamCtxKey{}, team)
+}
+
 // tagsForContext returns the LiteLLM budget tags for the caller's ACH
 // identity, in order: the owner's tag (caps pk_ AND every ek_ they own,
-// across Environments), the Environment's tag (caps that Environment's
-// pooled traffic), and the key's own tag (caps this one ek_). LiteLLM
+// across Environments), the tag of the owner's primary team (caps the
+// pooled traffic of everyone whose primary team it is), the Environment's
+// tag (caps that Environment's pooled traffic), and the key's own tag
+// (caps this one ek_). LiteLLM
 // enforces each independently and blocks on the first one over budget.
 // No ACH identity (passthrough credential, unresolved bearer) ⇒ no tags.
 func tagsForContext(ctx context.Context) []string {
@@ -49,6 +58,9 @@ func tagsForContext(ctx context.Context) []string {
 	var tags []string
 	if kc.OwnerEmail != "" {
 		tags = append(tags, litellm.UserBudgetTag(kc.OwnerEmail))
+	}
+	if team, _ := ctx.Value(primaryTeamCtxKey{}).(string); team != "" {
+		tags = append(tags, litellm.TeamBudgetTag(team))
 	}
 	if kc.KeyType == keys.PrefixEk {
 		if kc.Environment != "" {

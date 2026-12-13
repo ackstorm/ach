@@ -92,6 +92,10 @@ spec:
               value: {{ . | toJson | quote }}
             {{- end }}
             {{- end }}
+            {{- with .Values.platformApi.teams.departments }}
+            - name: ACH_TEAMS_DEPARTMENTS
+              value: {{ . | toJson | quote }}
+            {{- end }}
             {{- if .Values.forwarder.testTagsHeader }}
             - name: ACH_TEST_TAGS_HEADER
               value: "true"

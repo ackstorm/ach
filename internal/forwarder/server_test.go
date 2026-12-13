@@ -146,6 +146,7 @@ func TestNoCatchAll(t *testing.T) {
 		// before this test's own route/catch-all assertions ever run.
 		EnvProvider:      staticEnvProvider{row: db.EnvironmentRow{Name: "demo", AuthorizedTeams: []string{"team-a"}}},
 		TeamsResolver:    staticTeamsResolver{teams: []string{"team-a"}},
+		PrimaryTeam:      func(context.Context, string) (string, error) { return "team-a", nil },
 		KeyEncryptionKey: make([]byte, 32),
 		AuthnOptions: pamw.AuthnOptions{AllowForeign: true, Headers: []pamw.CredentialHeader{
 			{Name: "x-genai-api-key", Mode: pamw.ModePassthrough}, {Name: "x-ach-key", Mode: pamw.ModeResolve}}},
@@ -250,6 +251,7 @@ func TestA2AMCPFaceReachesAgent(t *testing.T) {
 		EnvProvider: staticEnvProvider{row: db.EnvironmentRow{
 			Name: "demo", AuthorizedTeams: []string{"team-a"}, RuntimeA2AAgents: []string{"agent-x"}}},
 		TeamsResolver:    staticTeamsResolver{teams: []string{"team-a"}},
+		PrimaryTeam:      func(context.Context, string) (string, error) { return "team-a", nil },
 		KeyEncryptionKey: make([]byte, 32),
 		AuthnOptions: pamw.AuthnOptions{Headers: []pamw.CredentialHeader{
 			{Name: "x-ach-key", Mode: pamw.ModeResolve}}},

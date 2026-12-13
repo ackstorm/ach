@@ -449,13 +449,37 @@ added in the resources folder refused that key too within 10 s
 ACH therefore writes **no `max_budget` onto any LiteLLM team or user
 object**. Teams stay pure scoping (deny-all shells + access groups).
 
-### The three ACH tag namespaces
+### The four ACH tag namespaces
 
 | Tag | Caps | Written by |
 |---|---|---|
 | `user:<normalized email>` | the person's whole footprint — their `pk_` AND every `ek_` they own, across Environments | platform-api — `provisionUser` SEEDS it at login from `platformApi.userDefaults` (`ACH_USER_MAX_BUDGET` / `ACH_USER_BUDGET_DURATION`) **only while the tag has no budget**; an admin retunes it with `PATCH /platform/admin/users/{email}/budget` |
+| `team:<alias>` | the POOLED spend of everyone whose **primary team** it is, their `pk_` AND every `ek_` they own | platform-api — `PATCH /platform/admin/teams/{alias}/budget` |
 | `environment:<name>` | the POOLED spend of every `ek_` issued for that Environment, all owners together | the operator, from `Environment.spec.budget` (condition `BudgetSynced`) |
 | `key:<ACH key id>` | one `ek_` on its own | platform-api — `POST /platform/keys {budget}` at create, `PATCH /platform/keys/{id}/budget` later |
+
+**One primary team per person.** A person's spend goes to exactly one
+`team:` tag, so a team's ceiling is the sum of its people and nobody is
+counted twice. The forwarder picks it per request (cached, see
+`references/services/forwarder.md`): the alias an admin fixed in the LiteLLM
+user's metadata key `ach_primary_team` while the person belongs to that team
+(`PATCH /platform/admin/users/{email}/primary-team`), else the first team of
+`platformApi.teams.departments` they belong to, else the first team they
+joined. Shell teams never count; a person with no team gets no `team:` tag.
+
+Measured on the LiteLLM user object (compose, 2026-12-13, v1.108.1,
+unlicensed), which is what makes that rule computable:
+
+- `GET /user/info` → `user_info.teams` is the list of team ids **in join
+  order** (leaving removes, rejoining appends last). The sibling top-level
+  `teams` array of team objects comes in another order (sorted by alias).
+  `GET /user/list` returns the same `teams` and `metadata` per user.
+- `POST /user/update {user_id, metadata}` **replaces** the whole metadata
+  object; `metadata: {}` changes nothing, so a key is cleared by writing an
+  empty value, never by removing it. An update without `metadata` leaves it.
+  LiteLLM writes nothing of its own there (a new user's is `{}`).
+- A user's own virtual key gets 401 on `/user/update` and can read its own
+  `/user/info`.
 
 **The chart default is a seed, not a per-login reassertion.**
 `provisionUser` reads `/tag/info` first and writes `platformApi.userDefaults`

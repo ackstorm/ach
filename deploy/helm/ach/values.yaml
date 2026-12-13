@@ -216,6 +216,13 @@ platformApi:
     default: [default]
     users: {}   # { alice@example.com: [dream, run] }
     sso: {}     # { projects@example.com: [run] }
+    # departments: team aliases, most specific first. A person's spend is
+    # charged to ONE team, their primary team: the one an admin fixed for
+    # them (`ach-cli admin users primary-team`), else the first team of this
+    # list they belong to, else the first team they joined.
+    # `ach-cli admin teams budget <team>` caps a team's spend. Leave a team
+    # that cuts across departments (leads, executives) out of the list.
+    departments: []   # [growth, run]
   # console: settings for the web console served at /console/.
   console:
     # chatUrl is the hosted chat UI the console's Chat button (and the How-to

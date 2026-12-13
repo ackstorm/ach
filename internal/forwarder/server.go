@@ -3,6 +3,7 @@
 package forwarder
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -28,9 +29,11 @@ type Deps struct {
 	Resolver      keystore.Resolver
 	KeyLive       keystore.KeyLive
 	TeamsResolver keystore.TeamsResolver
-	Signer        jwt.Signer
-	Logger        *slog.Logger
-	BaseURL       string
+	// PrimaryTeam returns the team an owner's spend is charged to, "" for none.
+	PrimaryTeam func(ctx context.Context, email string) (string, error)
+	Signer      jwt.Signer
+	Logger      *slog.Logger
+	BaseURL     string
 	// SelfURL is this forwarder's own traffic listener (http://127.0.0.1:8084):
 	// the /a2a/{name}/mcp tool calls /a2a/{name} there.
 	SelfURL string
@@ -113,6 +116,7 @@ func New(deps Deps) http.Handler {
 	authn := []func(http.Handler) http.Handler{
 		pamw.Authn(deps.Resolver, nil, nil, deps.AuthnOptions), // no allowlist, no audit
 		proxy.EkOwnerGate(hdeps.PrecheckDeps),                  // D-30: ek_ owner must still hold access
+		proxy.PrimaryTeamGate(deps.PrimaryTeam),                // the owner's team:<alias> budget tag
 		proxy.KeyWatch(deps.KeyLive, deps.Logger),              // a running request ends with its key
 	}
 	credHeaders := []string{"Authorization"}

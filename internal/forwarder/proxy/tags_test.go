@@ -201,3 +201,20 @@ func TestConnectionHeaderKeepsUpgrade(t *testing.T) {
 		t.Fatalf("Connection = %q, want Upgrade", got)
 	}
 }
+
+func TestTagsForContextPrimaryTeam(t *testing.T) {
+	ek := ctxWith(middleware.KeyContext{
+		KeyType: keys.PrefixEk, OwnerEmail: "pepe@example.com", Environment: "demo", KeyID: "ek_123",
+	})
+	want := "user:pepe@example.com,team:growth,environment:demo,key:ek_123"
+	if got := strings.Join(tagsForContext(withPrimaryTeam(ek, "growth")), ","); got != want {
+		t.Fatalf("ek_: got %s, want %s", got, want)
+	}
+	pk := ctxWith(middleware.KeyContext{KeyType: keys.PrefixPk, OwnerEmail: "pepe@example.com", KeyID: "pk_9"})
+	if got := strings.Join(tagsForContext(withPrimaryTeam(pk, "growth")), ","); got != "user:pepe@example.com,team:growth" {
+		t.Fatalf("pk_: got %s", got)
+	}
+	if got := strings.Join(tagsForContext(withPrimaryTeam(pk, "")), ","); got != "user:pepe@example.com" {
+		t.Fatalf("no team: got %s", got)
+	}
+}
