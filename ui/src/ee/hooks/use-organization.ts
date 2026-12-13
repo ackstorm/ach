@@ -97,9 +97,8 @@ export class OrganizationError extends Error {
   constructor(public status: number) { super(`organization-${status}`); }
 }
 
-// ponytail: one read for Adoption, Members and Environment keys, fresh for
-// five minutes; the usage read costs ClickHouse about 2.5 s, so add a server
-// cache if admins poll it.
+// One read for Adoption, Members and Environment keys, fresh for five minutes
+// here; platform-api serves every admin the same answer for five more.
 export function useOrganization(allTeams = false) {
   return useOrgQuery<OrganizationReport>('', undefined, true, allTeams);
 }

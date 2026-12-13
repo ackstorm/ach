@@ -11,6 +11,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ### Changed
 
+- Enterprise console: the Organization pages (Overview, Adoption, Members, Teams, Environment keys, Usage, Work patterns) load from a five-minute cache in platform-api shared by every admin, where each visit read ClickHouse and LiteLLM again. Their numbers are up to five minutes older than before; "Updated" on the page still says when they were read.
 - Enterprise console: Organization > Teams counts each person in one team, the one their spend is charged to, where it counted them in every team they belong to. The rows no longer overlap, and they match what a team budget counts. Someone charged to a team that is not a department, such as the default team, is in no row.
 
 ### Security
