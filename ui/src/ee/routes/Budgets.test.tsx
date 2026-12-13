@@ -38,6 +38,7 @@ it('lists teams and people with their budgets and saves an edit', () => {
   render(<Budgets />);
   expect(screen.getByText('Near limit')).toBeInTheDocument(); // run: $90 of $100
   expect(screen.getAllByText('No budget').length).toBe(2); // the default team and ana
+  expect(screen.queryByText(/· no budget/)).not.toBeInTheDocument(); // State says it, Spent does not repeat it
   expect(screen.queryByText('fixed')).not.toBeInTheDocument(); // only a team an admin fixed is marked
 
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
