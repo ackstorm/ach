@@ -42,7 +42,6 @@ kubectl -n $NS describe pod <pod>                                     # mount / 
 | `ACH_DB_URL` missing, or a panic parsing the DSN | DSN absent or short form | Full DSN `postgres://user:pass@host:5432/db?sslmode=...`. |
 | `ACH_REDIS_ADDR` missing | Not set | `host:port` in `extraEnv`. |
 | `ACH_DEX_ISSUER_URL` / `_CLIENT_ID` / `_CLIENT_SECRET` missing | Dex settings absent | See `references/auth.md`. |
-| `oidc.NewProvider: ...` | platform-api cannot fetch Dex discovery | Issuer must be reachable from the pod and equal Dex's `issuer` exactly (scheme, host, path). |
 | `ACH_KEY_ENCRYPTION_KEY is not set` / `decoded to N bytes: must be 32 bytes` / `must be base64` | DEK Secret missing or wrong | `openssl rand -base64 32` into the Secret named by `security.keyEncryptionKey`. |
 | `... still holds the placeholder value` | A template Secret was never filled | Put real random values in DEK and pepper. |
 | `ACH_CREDENTIAL_HASH_PEPPER required` | Pepper Secret missing | Create it (`references/prerequisites.md`). |
@@ -62,6 +61,7 @@ kubectl -n $NS describe pod <pod>                                     # mount / 
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
+| Login page answers `503 the identity provider is not answering`; platform-api logs `dex: discovery failed` with the reason | platform-api cannot fetch Dex discovery. It starts without Dex and retries on each login, at most every 5 s | Issuer must be reachable from the pod and equal Dex's `issuer` exactly (scheme, host, path). No restart needed once it answers. |
 | Dex shows `Unregistered redirect_uri` | Dex client lacks `https://<ACH_BASE_URL>/platform/oauth/as-callback` | Add it exactly. |
 | Login fails at the callback mentioning `offline_access` / no refresh token | Dex connector does not issue refresh tokens | Use a connector that does; allow `offline_access`. |
 | `500 default_team_missing` on the very first login | Operator has not created team `default` yet, or a `teams.default` alias other than `default` does not exist in LiteLLM | Retry after the operator converges; create any custom default team in LiteLLM. |

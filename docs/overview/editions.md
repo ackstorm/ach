@@ -37,7 +37,7 @@ evaluation included. Running the image with Enterprise disabled needs none.
   `ACH_OBSERVABILITY_THANOS_URL` or `ACH_CLASSIFIER_TAXONOMY_FILE` is set.
 - The chart keeps the `classifier` and `platformApi.observability` values but renders
   nothing from them, so turning Enterprise on is the single value above.
-- The console lists the Enterprise pages as "Enterprise only" and its Overview is the LiteLLM one.
+- The console lists the Enterprise pages disabled, under sidebar sections tagged "Enterprise", and its Overview is the LiteLLM one.
 
 ## Licence
 

@@ -26,6 +26,7 @@
 // JWT is the credential. Nothing here logs a token.
 //
 // Dex configuration: ACH_DEX_ISSUER_URL / CLIENT_ID / CLIENT_SECRET are
-// REQUIRED at process start (cmd/ach/cmd/platform_api.go). This package
-// consumes the pre-constructed *oidc.Provider and *oauth2.Config via Deps.
+// REQUIRED at process start (cmd/ach/cmd/platform_api.go); Dex itself is
+// not: DexDiscovery reads the issuer lazily and login answers 503 until it
+// answers.
 package auth

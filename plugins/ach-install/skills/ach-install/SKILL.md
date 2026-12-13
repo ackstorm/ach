@@ -180,8 +180,7 @@ the schema back. Full procedure: `references/upgrade.md`.
   `metrics.prometheusRule` without the Prometheus Operator CRDs.
 - **What refuses to start** (pod CrashLoopBackOff, reason in the first log
   lines): a missing or non-`http(s)` `ACH_BASE_URL`; missing DB, Valkey, Dex
-  or LiteLLM settings; a DEK that is not base64 of exactly 32 bytes; Dex not
-  reachable for OIDC discovery; an empty `teams.default`; a bad
+  or LiteLLM settings; a DEK that is not base64 of exactly 32 bytes; an empty `teams.default`; a bad
   `providerName`/`opencodeExtraProviders` id; a `passthrough` or `authorization`
   entry in `platformApi.headers`; `trustedIdP.issuer` without `audiences`;
   Enterprise-only settings while `enterprise.enabled` is false. Map each one to
