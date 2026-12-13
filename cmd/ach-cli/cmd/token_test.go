@@ -227,6 +227,45 @@ func TestToken_HeadersOutput(t *testing.T) {
 	}
 }
 
+// -o oauth is the token-endpoint shape (RFC 6749 §5.1) other tools' credential
+// helpers read: the lifetime left lets them ask again before the token expires.
+func TestToken_OAuthOutput(t *testing.T) {
+	dir := loginTestEnv(t)
+	path := filepath.Join(dir, "ach", "config.yaml")
+	payload, _ := json.Marshal(map[string]any{"exp": time.Now().Add(time.Hour).Unix()})
+	jwt := "e30." + base64.RawURLEncoding.EncodeToString(payload) + ".sig"
+	if err := config.Save(path, &config.File{Default: "p", Profiles: map[string]*config.Profile{"p": {
+		URL: "https://ach.example.com",
+		OAuth: &config.OAuthCreds{ClientID: "oc", AccessToken: jwt, RefreshToken: "r1",
+			ExpiresAt: time.Now().Add(time.Hour)},
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	stdout, _, _, err := executeCommand(t, newTokenCmd(), "-o", "oauth")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := decodeJSON(t, stdout)
+	left, _ := m["expires_in"].(float64)
+	if len(m) != 3 || m["access_token"] != jwt || m["token_type"] != "Bearer" || left < 3590 || left > 3600 {
+		t.Errorf("jwt: %v", m)
+	}
+
+	// A key has no expiry to report.
+	if err := config.Save(path, &config.File{Default: "p", Profiles: map[string]*config.Profile{"p": {
+		URL: "https://ach.example.com", Key: testEK,
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	stdout, _, _, err = executeCommand(t, newTokenCmd(), "-o", "oauth")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := decodeJSON(t, stdout); len(m) != 2 || m["access_token"] != testEK || m["token_type"] != "Bearer" {
+		t.Errorf("key: %v", m)
+	}
+}
+
 func TestToken_SyntheticModeExit1(t *testing.T) {
 	loginTestEnv(t)
 	t.Setenv("ACH_URL", "https://synth.example")

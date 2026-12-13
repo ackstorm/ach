@@ -35,7 +35,10 @@ func newTokenCmd() *cobra.Command {
 		Short: "Print the active profile's token, or its key (credential helper)",
 		Long: `Print the credential and nothing else. -o json prints {token, type, expires_at}
 (type jwt or ek; expires_at is null for a key). -o headers prints {"x-ach-key": token},
-the header map an OpenTelemetry headers helper returns.`,
+the header map an OpenTelemetry headers helper returns. -o oauth prints
+{access_token, expires_in, token_type}, the OAuth token response other tools'
+credential helpers read: expires_in is the seconds left on the token, absent
+for a key.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := synthetic.GuardCommand(synthetic.Params{Gate: synthetic.GateSession}); err != nil {
@@ -70,19 +73,37 @@ the header map an OpenTelemetry headers helper returns.`,
 				return writeJSON(cmd.OutOrStdout(), newTokenView(tok))
 			case outputHeaders:
 				return writeJSON(cmd.OutOrStdout(), map[string]string{"x-ach-key": tok})
+			case outputOAuth:
+				v := oauthTokenView{AccessToken: tok, TokenType: "Bearer"}
+				if exp, ok := jwtExp(tok); ok {
+					left := int64(time.Until(exp).Seconds())
+					v.ExpiresIn = &left
+				}
+				return writeJSON(cmd.OutOrStdout(), v)
 			}
 			_, err = fmt.Fprintln(cmd.OutOrStdout(), tok)
 			return err
 		},
 	}
 	cmd.Flags().StringVar(&flagProfile, "profile", "", "Use this profile instead of the active one")
-	registerOutputFlag(cmd, &out, "table", outputJSON, outputHeaders)
+	registerOutputFlag(cmd, &out, "table", outputJSON, outputHeaders, outputOAuth)
 	return cmd
 }
 
 // outputHeaders is `token -o headers`: the header map Claude Code's
 // otelHeadersHelper and Codex's otel.headers_helper read.
 const outputHeaders = "headers"
+
+// outputOAuth is `token -o oauth`: the token response of RFC 6749 §5.1, the
+// shape a tool that runs a command for its bearer token reads the lifetime from.
+const outputOAuth = "oauth"
+
+// oauthTokenView is the `token -o oauth` document. A key has no expires_in.
+type oauthTokenView struct {
+	AccessToken string `json:"access_token"`
+	ExpiresIn   *int64 `json:"expires_in,omitempty"`
+	TokenType   string `json:"token_type"`
+}
 
 // tokenView is the `token -o json` document.
 type tokenView struct {

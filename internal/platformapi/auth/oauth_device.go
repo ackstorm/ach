@@ -140,12 +140,24 @@ func (d OAuthDeps) devicePage(w http.ResponseWriter, r *http.Request) {
 		d.renderDevicePage(w, "", "form body required")
 		return
 	}
+	// Before the code is claimed: while Dex does not answer, the same code
+	// still works on the next try.
+	pendingID, err := NewSessionID()
+	if err != nil {
+		d.htmlError(w, 500, "")
+		return
+	}
+	dexVerifier := oauth2.GenerateVerifier()
+	dexURL, err := d.dexLogin(pendingID, dexVerifier)
+	if err != nil {
+		d.htmlError(w, 503, dexDownMessage)
+		return
+	}
 	userCode := normalizeUserCode(r.PostForm.Get("user_code"))
 	var deviceCode string
 	var rec oauthDevice
 	ok := false
 	if userCode != "" {
-		var err error
 		// Claim the verification code for a single browser, including the broker hop.
 		ok, err = d.Store.Take(r.Context(), "device_user", userCode, &deviceCode)
 		if err == nil && ok {
@@ -160,24 +172,18 @@ func (d OAuthDeps) devicePage(w http.ResponseWriter, r *http.Request) {
 		d.renderDevicePage(w, r.PostForm.Get("user_code"), "code not found or expired — check your terminal")
 		return
 	}
-	pendingID, err := NewSessionID()
-	if err != nil {
-		d.htmlError(w, 500, "")
-		return
-	}
 	binding, err := NewSessionID()
 	if err != nil {
 		d.htmlError(w, 500, "")
 		return
 	}
-	dexVerifier := oauth2.GenerateVerifier()
 	p := oauthPending{DeviceCode: deviceCode, ClientID: rec.ClientID, MCPKey: rec.MCPKey, LoginHint: rec.LoginHint, DexVerifier: dexVerifier, Binding: bindingHash(binding)}
 	if err := d.Store.Put(r.Context(), "pending", pendingID, p, oauthPendingTTL); err != nil {
 		d.htmlError(w, 500, "store unavailable")
 		return
 	}
 	http.SetCookie(w, bindingCookie(pendingID, binding, d.Auth.InsecureCookie, int(oauthPendingTTL.Seconds())))
-	http.Redirect(w, r, d.dexLogin(pendingID, dexVerifier), http.StatusFound)
+	http.Redirect(w, r, dexURL, http.StatusFound)
 }
 
 // sameOrigin reports whether the request's Origin (or, absent that,

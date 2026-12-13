@@ -174,8 +174,8 @@ empty `fits` or an empty rule.
 
 ## With the switch off
 
-- The Enterprise pages of the console are marked "Enterprise only", and their
-  API routes answer 403 `enterprise_only`.
+- The console's sidebar tags the sections that hold Enterprise pages "Enterprise"
+  and lists those pages disabled; their API routes answer 403 `enterprise_only`.
 - The classifier is not deployed.
 - platform-api does not start if `ACH_OBSERVABILITY_CLICKHOUSE_URL`,
   `ACH_OBSERVABILITY_THANOS_URL` or `ACH_CLASSIFIER_TAXONOMY_FILE` is set
@@ -189,7 +189,7 @@ kubectl -n ach logs deploy/ach-classifier --tail=20     # the taxonomy version a
 ```
 
 Open the console at `https://ach.example.com/console/`: Traces lists your own sessions,
-and the pages are no longer marked "Enterprise only".
+and the sidebar no longer carries an "Enterprise" tag.
 
 ## Related
 

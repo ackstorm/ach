@@ -1781,14 +1781,17 @@ Flags:
 ```text
 Print the credential and nothing else. -o json prints {token, type, expires_at}
 (type jwt or ek; expires_at is null for a key). -o headers prints {"x-ach-key": token},
-the header map an OpenTelemetry headers helper returns.
+the header map an OpenTelemetry headers helper returns. -o oauth prints
+{access_token, expires_in, token_type}, the OAuth token response other tools'
+credential helpers read: expires_in is the seconds left on the token, absent
+for a key.
 
 Usage:
   ach-cli token [flags]
 
 Flags:
   -h, --help             help for token
-  -o, --output string    Output format: table|json|headers (default "table")
+  -o, --output string    Output format: table|json|headers|oauth (default "table")
       --profile string   Use this profile instead of the active one
 ```
 

@@ -27,7 +27,13 @@ Reconciles ACH CRDs; `Environment.spec.budget` → the `environment:<name>` tag 
   While anything is unresolved (a runtime name missing from the LiteLLM
   snapshot, refreshed every 5 min, or context content not yet present) the
   Environment requeues every 30 s instead of 5 min, since neither enqueues it
-  when it lands: a model added in LiteLLM resolves within about 5.5 min.
+  when it lands. A missing runtime name also asks the Snapshotter for a
+  refresh ahead of its interval (`RequestRefresh`: at most one attempt per
+  25 s, whoever asks) for its next reconcile to read, during the
+  10 min after `ExecutionResourcesResolved` turned False: a model added in
+  LiteLLM then resolves within about 60 s, for at most 20 extra refreshes
+  (6 LiteLLM list calls each) per unresolved Environment. Past the 10 min
+  (a name that never appears) it resolves within about 5.5 min.
   `spec.runtime.{modelGroups,mcpServerGroups,agentGroups}` take LiteLLM
   access-group TAGS, all expanded by the operator from the LiteLLM snapshot
   into `runtime_*` (`status.expandedRuntime`), which hydrate and the

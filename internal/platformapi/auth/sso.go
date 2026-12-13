@@ -28,15 +28,19 @@ type Deps struct {
 	// follows the browser's light/dark preference.
 	Theme string
 
-	// IDTokenVerifier wraps oidc.Provider.Verifier(&oidc.Config{ClientID})
-	// so unit tests can substitute a fake. Production code (Plan 03-11)
-	// assigns deps.IDTokenVerifier = oidcProvider.Verifier(...).
+	// IDTokenVerifier verifies Dex's ID tokens; production wires the
+	// *DexDiscovery, unit tests a fake.
 	IDTokenVerifier IDTokenVerifier
 
-	// OAuth2Cfg is the Dex client config — ClientID, ClientSecret, Scopes,
-	// Endpoint. No RedirectURL: the AS derives its own callback from the
-	// issuer (oauth_authorize.go dexConfig).
+	// OAuth2Cfg is the Dex client config — ClientID, ClientSecret, Scopes.
+	// No RedirectURL: the AS derives its own callback from the issuer
+	// (oauth_authorize.go dexConfig).
 	OAuth2Cfg *oauth2.Config
+
+	// DexEndpoint resolves Dex's authorization and token endpoints
+	// (DexDiscovery.Endpoint); it fails with ErrIdPUnreachable while Dex does
+	// not answer. nil → OAuth2Cfg.Endpoint as given.
+	DexEndpoint func() (oauth2.Endpoint, error)
 
 	// LiteLLM is the (cached) LiteLLM REST client: UserInfoByEmail / UserNew
 	// / TeamMemberAdd (provisionUser), CreateTeam / KeyGenerate / RevokeKey

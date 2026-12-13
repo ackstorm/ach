@@ -3,11 +3,12 @@
 // Analytics group (Observability's, Organization's) is collapsed by default (chevron);
 // visiting one of its pages opens it. In the icon-only sidebar (`collapsed`)
 // every link is named by aria-label/title and the Analytics children show
-// directly as icons (no toggle, no Coming-soon or Enterprise-only rows). Without
-// Enterprise the Analytics and Traces entries are marked "Enterprise only".
+// directly as icons (no toggle, no disabled rows). Without Enterprise the
+// Observability and Organization headings carry an "Enterprise" tag and their
+// Enterprise entries are listed disabled.
 import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
-import { House, ChartNoAxesCombined, Box, Network, Workflow, KeyRound, BookOpen, Terminal, Layers, ChevronDown, FlaskConical, LayoutGrid } from 'lucide-react';
+import { House, ChartNoAxesCombined, Box, Network, Workflow, KeyRound, BookOpen, Terminal, Layers, ChevronDown, LayoutGrid } from 'lucide-react';
 import { eeAdminNav, eeBudgetsNav, eeNav } from '@ee/routes';
 import { useEnterprise } from '@/lib/edition';
 import { useSessionStore } from '@/stores/session';
@@ -36,24 +37,23 @@ export function ConsoleNavigation({ onNavigate, collapsed = false }: { onNavigat
   const [open, setOpen] = useGroupOpen('console.analytics.open', location.pathname.startsWith('/analytics/') && location.pathname !== TRACES_ITEM?.to);
   const [orgOpen, setOrgOpen] = useGroupOpen('console.org.analytics.open', location.pathname.startsWith('/organization') && location.pathname !== eeBudgetsNav.to);
   const link = (to: string, label: string, Icon: typeof House, className?: string) => <NavLink key={to} to={to} end={to === '/' || to === '/howto' || to === '/organization'} className={className} onClick={onNavigate} aria-label={collapsed ? label : undefined} title={collapsed ? label : undefined}><Icon aria-hidden="true" /><span>{label}</span></NavLink>;
-  const disabled = (item: { to: string; label: string }, className: string) => <span key={item.to} className={className} aria-disabled="true">{item.label} · Enterprise only</span>;
+  const disabled = (item: { to: string; label: string }, className: string) => <span key={item.to} className={className} aria-disabled="true">{item.label}</span>;
   return <>
     <nav className="nav" aria-label="Overview">{link('/', 'Overview', House)}</nav>
     <div className="nav-label">Access</div>
     <nav className="nav" aria-label="Access">{link('/keys', 'Keys', KeyRound)}{link('/environments', 'Environments', Layers)}</nav>
     <div className="nav-label">Runtime</div>
     <nav className="nav" aria-label="Runtime">{link('/models', 'Models', Box)}{link('/mcp', 'MCPs', Network)}{link('/a2a', 'A2A', Workflow)}</nav>
-    <div className="nav-label">Observability</div>
+    <div className="nav-label">Observability{!enterprise && <> <span className="nav-tag">Enterprise</span></>}</div>
     <nav className="nav" aria-label="Observability">
       {!collapsed && <button type="button" className="nav-toggle" aria-expanded={open} aria-controls="analytics-navigation" onClick={() => setOpen(!open)}><ChartNoAxesCombined aria-hidden="true" />Analytics<ChevronDown className="chevron" aria-hidden="true" /></button>}
       {(open || collapsed) && <div id="analytics-navigation">
         {ANALYTICS.map((item) => enterprise ? link(item.to, item.label, item.Icon, 'nav-child') : !collapsed && disabled(item, 'nav-disabled nav-child'))}
       </div>}
-      {!collapsed && <span className="nav-disabled nav-soon" aria-disabled="true"><FlaskConical aria-hidden="true" />Evals · Coming soon</span>}
       {TRACES_ITEM && (enterprise ? link(TRACES_ITEM.to, TRACES_ITEM.label, TRACES_ITEM.Icon) : !collapsed && disabled(TRACES_ITEM, 'nav-disabled'))}
     </nav>
     {isAdmin && <>
-      <div className="nav-label">Organization <span className="nav-tag">Admin</span></div>
+      <div className="nav-label">Organization <span className="nav-tag">{enterprise ? 'Admin' : 'Enterprise'}</span></div>
       <nav className="nav" aria-label="Organization">
         {enterprise ? link(eeBudgetsNav.to, eeBudgetsNav.label, eeBudgetsNav.Icon) : !collapsed && disabled(eeBudgetsNav, 'nav-disabled')}
         {!collapsed && <button type="button" className="nav-toggle" aria-expanded={orgOpen} aria-controls="organization-analytics-navigation" onClick={() => setOrgOpen(!orgOpen)}><ChartNoAxesCombined aria-hidden="true" />Analytics<ChevronDown className="chevron" aria-hidden="true" /></button>}

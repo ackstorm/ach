@@ -48,7 +48,7 @@ StringSlice (comma OR repeat), ONE parser (`parseTargets`, pkgcmd.go) shared by
 ach-cli --skill
 
 # session + profiles
-ach-cli login [url] [--profile p] [--no-browser] | logout | whoami | token [-o json|headers]
+ach-cli login [url] [--profile p] [--no-browser] | logout | whoami | token [-o json|headers|oauth]
 ach-cli profile list | show [name] [--reveal] | use <name> | add <name> --url U --key ek-… | rename | remove
 
 # shell access to granted remote tools and agents

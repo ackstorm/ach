@@ -481,14 +481,14 @@ func buildPlatformAPIDeps(ctx context.Context, cfg *platformAPIConfig, logger *s
 	liteLLM := litellm.NewRESTClient(cfg.LiteLLMBaseURL, cfg.LiteLLMMasterKey, ctrl.Log.WithName("litellm"))
 	auditLog := audit.NewLogger(os.Stdout)
 
-	oidcProvider, err := oidc.NewProvider(ctx, cfg.DexIssuerURL)
-	if err != nil {
-		return out, fmt.Errorf("oidc.NewProvider: %w", err)
-	}
+	// An issuer that does not answer yet (Dex still starting, its DNS record
+	// not created) never stops the process: login answers 503 until it does.
+	// The first attempt runs here so the log says at once why.
+	dex := auth.NewDexDiscovery(cfg.DexIssuerURL, cfg.DexClientID, logger)
+	go func() { _, _ = dex.Endpoint() }()
 	oauth2Cfg := &oauth2.Config{
 		ClientID:     cfg.DexClientID,
 		ClientSecret: cfg.DexClientSecret,
-		Endpoint:     oidcProvider.Endpoint(),
 		// offline_access: Dex hands ACH a refresh token, and every ACH
 		// refresh asks Dex (and through it the IdP) again — a user disabled
 		// at the IdP is out at the next refresh, not 30 days later.
@@ -496,7 +496,6 @@ func buildPlatformAPIDeps(ctx context.Context, cfg *platformAPIConfig, logger *s
 		// emits it when the upstream connector supplies groups.
 		Scopes: []string{oidc.ScopeOpenID, "email", "profile", oidc.ScopeOfflineAccess, "groups"},
 	}
-	idTokenVerifier := oidcProvider.Verifier(&oidc.Config{ClientID: cfg.DexClientID})
 
 	allowlist, err := admin.LoadAllowlist(cfg.AllowlistPath, logger)
 	if err != nil {
@@ -618,8 +617,9 @@ func buildPlatformAPIDeps(ctx context.Context, cfg *platformAPIConfig, logger *s
 		Pepper:             cfg.Pepper,
 		KeyEncryptionKey:   cfg.KeyEncryptionKey,
 		Allowlist:          allowlist,
-		IDTokenVerifier:    idTokenVerifier,
+		IDTokenVerifier:    dex,
 		OAuth2Cfg:          oauth2Cfg,
+		DexEndpoint:        dex.Endpoint,
 		Store:              platformStore,
 		Resolver:           cachedResolver,
 		Audit:              auditLog,

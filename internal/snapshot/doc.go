@@ -7,7 +7,8 @@
 // The single exported type Snapshotter is a controller-runtime
 // manager.Runnable that refreshes ListModels + ListMCPServers +
 // ListA2AAgents from the LiteLLM REST API every 5 minutes (D-13,
-// tuned to align with Hub §6.4 Environment requeue cadence).
+// tuned to align with Hub §6.4 Environment requeue cadence), and ahead of
+// that when an Environment with a missing runtime name asks (RequestRefresh).
 //
 // Reads are lock-free via atomic.Pointer[LiteLLMSnapshot]; writes are
 // single-writer (the Runnable's own goroutine via the ticker loop).

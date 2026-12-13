@@ -8,10 +8,21 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 - A new budget written without a reset period is monthly (`30d`), where it never reset, and `none` is the period of a budget that never resets. This covers `--budget-duration` of `ach-cli keys create`, `keys budget`, `admin users budget` and `admin teams budget`, `budget_duration` of the budget routes, and the Helm value `platformApi.userDefaults.budgetDuration`, whose `""` meant a budget that never resets. An existing budget keeps its period when its amount is changed without naming one, as before. `spec.budget.budgetDuration` of an Environment defaults to `30d`: an Environment whose budget has no `budgetDuration` gets a monthly reset at its next reconcile. Operator's step: where a budget must never reset, write `none` (`--budget-duration none`, `budgetDuration: none`).
 
+### Added
+
+- `ach-cli token -o oauth` prints `{"access_token", "expires_in", "token_type"}`, the OAuth token response: a tool that runs a command for its bearer token reads the seconds left from `expires_in` and asks again before the token expires, where the bare token left it to guess (Hermes Agent kept a token for a fixed 15 minutes, up to 9 minutes past its expiry). An environment key has no `expires_in`.
+
 ### Changed
 
+- Console without Enterprise: the sidebar's Observability and Organization headings carry an "Enterprise" tag, and the pages under them are listed disabled by name alone, where each of the 14 entries read "· Enterprise only" and the longer ones wrapped. On Organization the tag takes the place of "Admin". With Enterprise nothing changes.
+- An Environment that names a model, MCP server, agent or guardrail LiteLLM does not have yet becomes Available within about a minute of LiteLLM getting it, where it took up to 5.5 minutes. During the 10 minutes after the Environment turned unresolved, the operator reads LiteLLM's lists again every 30 seconds (6 calls each time) instead of waiting for its 5-minute refresh; after that, and while every name resolves, it reads them every 5 minutes as before.
+- platform-api starts while Dex does not answer, where it exited (`oidc.NewProvider: …`): under `ach lite` that restarted every service in a loop, and a new install needed Dex's DNS record before its first boot. It reads Dex's issuer once at start and then on each sign-in, at most every 5 s; until Dex answers, the sign-in pages answer 503 "the identity provider is not answering" and a token refresh answers 503 `temporarily_unavailable`, and no restart is needed afterwards. An issuer URL that is wrong no longer stops the start either: the platform-api log line `dex: discovery failed` gives the reason.
 - Enterprise console: Organization > Budgets marks the team a person is charged to only when an admin fixed it ("fixed"); a team chosen by the rule carries no label, where every such row read "automatic".
 - Enterprise console: Budgets sits above Analytics in the sidebar's Organization section.
+
+### Removed
+
+- Console: the "Evals · Coming soon" entry of the sidebar.
 
 ### Fixed
 

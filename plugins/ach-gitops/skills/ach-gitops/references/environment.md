@@ -83,7 +83,9 @@ models immediately). Prefer explicit names when you need the Git history to be t
 record of who can reach what.
 
 An explicit name LiteLLM does not have yet leaves `ExecutionResourcesResolved=False`
-until the operator sees it: within about 5 minutes of it appearing in LiteLLM.
+until the operator sees it: within about a minute of it appearing in LiteLLM when
+the Environment turned unresolved less than 10 minutes before, else within about
+5 minutes.
 
 A LiteLLM `model_group_alias` is not a model in LiteLLM's catalog. Listing an alias in
 `models` works for inference but leaves `ExecutionResourcesResolved=False` forever, so
