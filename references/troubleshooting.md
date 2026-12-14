@@ -364,7 +364,8 @@ reconciler converts names → IDs on-demand each reconcile (no
 Snapshotter cache), so the condition reflects fresh upstream state —
 at most `operatorReadCacheTTL` (10 s) old: the operator's LiteLLM client
 caches master-key GETs that long so the Environments sharing one resync
-tick read each catalog once, and any write drops the cache.
+tick read each catalog once, and any write drops the cache, as does an
+`environment/<name>` refresh signal (a login's new shell team or membership).
 
 ### ❌ Environment declaring guardrails stuck with a 403 on the shell team — no Enterprise licence
 
@@ -476,15 +477,19 @@ key is minted into `ach-env-<env>` and capped correctly. To find them:
       "SELECT key_id, environment, owner_email, created_at FROM environment_keys
         WHERE status='active' AND created_at < '2026-07-21' ORDER BY created_at"
 
-### ℹ️ A fresh `pk_` reaches nothing for up to a few minutes after first login
+### ℹ️ A fresh `pk_` reaches nothing for a few seconds after first login
 
 Expected. `MintPK` (behind the OAuth token endpoint) provisions the caller's
 `ach-user-<email>` shell and mints the key into it immediately, but the shell carries NO grants of its
 own — the operator is the sole writer of `assigned_team_ids` and only attaches
 the shell to an entitled Environment's access group on that Environment's
 NEXT reconcile pass. A brand-new pk_ is therefore briefly fail-closed (reaches
-nothing), not fail-open. One-time per user; resolves itself on the next
-Environment reconcile (well under the default `wait-*` timeouts).
+nothing), not fail-open. `MintPK` asks for that reconcile when it creates the
+shell (`NOTIFY ach_refresh 'environment/<name>'` for every CR Environment), so
+`/v1/models` lists the models within seconds. A wait of minutes means the
+signal was lost and the resync (≤ 5 min) did the work: platform-api logs
+`login: environment refresh signal failed`, the operator `refresh-signal:
+channel full; dropping signal` (more than 64 Environments).
 
 Even once attached, LiteLLM's `/model_group/info` for that key (what
 `/clients/opencode/config` lists) keeps answering from its in-memory
@@ -1181,7 +1186,7 @@ claim: the Dex upstream connector must emit it (Google needs the groups config,
 Azure the groups claim); ACH already requests the `groups` scope. Keys match
 case-insensitively, but the value must otherwise equal the claim. (3) Joined but
 no access yet → the operator attaches the user's shell team at the Environment's
-next reconcile (same fail-closed delay as a brand-new shell). Removing a mapping
+next reconcile, which the login asks for (same fail-closed delay as a brand-new shell). Removing a mapping
 never detaches the user; remove them from the LiteLLM team by hand.
 `ACH_TEAMS_DEFAULT: at least one default team required` at start → set
 `platformApi.teams.default`.

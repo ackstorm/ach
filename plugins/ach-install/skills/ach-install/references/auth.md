@@ -158,7 +158,9 @@ these teams, except that the operator bootstraps the alias `default` itself.
   team by hand.
 - Keys match case-insensitively.
 - Access to an Environment follows at that Environment's next reconcile (its
-  `authorizedTeams` lists team aliases).
+  `authorizedTeams` lists team aliases), which a login that adds a team or
+  creates the user's own team asks for at once: seconds, not the 5-minute
+  resync. A membership changed in LiteLLM directly waits for the resync.
 
 ## User defaults: budget and key limit
 

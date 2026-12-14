@@ -1696,8 +1696,8 @@ Ask the Hub to re-read your identity at the identity provider and join the
 teams your current SSO groups map to, without a browser. Run it after being
 added to a group, instead of logging in again.
 
-Environments follow at their next reconcile (a few minutes). Teams are only
-added, never removed. Needs a login session (ach-cli login), not a key.
+Environments follow within seconds (a few minutes on an older Hub). Teams are
+only added, never removed. Needs a login session (ach-cli login), not a key.
 
 Exit codes: 0 success, 3 not authorized (log in again), 6 network error.
 

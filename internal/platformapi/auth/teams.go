@@ -47,6 +47,7 @@ func (p TeamPolicy) extra(email string, groups []string) []string {
 // enrollExtraTeams never fails the login: what is missing is an entitlement,
 // not a credential, and the next login or POST /platform/refresh retries.
 func enrollExtraTeams(ctx context.Context, deps Deps, userID, email string, groups []string) {
+	added := false
 	for _, alias := range deps.Teams.extra(email, groups) {
 		teams, err := deps.LiteLLM.ListTeamsByAlias(ctx, alias)
 		if err != nil {
@@ -57,8 +58,13 @@ func enrollExtraTeams(ctx context.Context, deps Deps, userID, email string, grou
 			deps.Logger.Info("login: team does not exist; skipped", "team", alias, "user", email)
 			continue
 		}
-		if err := deps.LiteLLM.TeamMemberAdd(ctx, teams[0].TeamID, userID, "user"); err != nil && !litellm.IsHTTPBadRequest(err) {
+		err = deps.LiteLLM.TeamMemberAdd(ctx, teams[0].TeamID, userID, "user")
+		if err != nil && !litellm.IsHTTPBadRequest(err) {
 			deps.Logger.Warn("login: team enrolment failed", "team", alias, "user", email, "err", err)
 		}
+		added = added || err == nil
+	}
+	if added {
+		deps.refreshEnvironments(ctx)
 	}
 }

@@ -99,6 +99,31 @@ func TestHandle_DropsMalformed(t *testing.T) {
 	}
 }
 
+// A login signals every Environment by name; each must reach the
+// Environment controller's channel.
+func TestHandle_PushesAnEnvironment(t *testing.T) {
+	c := fake.NewClientBuilder().WithScheme(testScheme(t)).WithObjects(
+		&achv1alpha1.Environment{ObjectMeta: metav1.ObjectMeta{Namespace: "ach-system", Name: "starter"}},
+	).Build()
+	ch := make(chan event.GenericEvent, 1)
+	dropped := false
+	l := &Listener{Namespace: "ach-system", Log: logr.Discard(), Client: c,
+		Channels:         map[string]chan<- event.GenericEvent{"environment": ch},
+		DropLiteLLMReads: func() { dropped = len(ch) == 0 }}
+	l.handle(context.Background())("environment/starter")
+	select {
+	case ev := <-ch:
+		if _, ok := ev.Object.(*achv1alpha1.Environment); !ok || ev.Object.GetName() != "starter" {
+			t.Fatalf("event = %T %q", ev.Object, ev.Object.GetName())
+		}
+		if !dropped {
+			t.Fatal("LiteLLM reads not dropped before the event")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no event for environment/starter")
+	}
+}
+
 func TestHandle_DropsUnknownKind(t *testing.T) {
 	s := testScheme(t)
 	c := fake.NewClientBuilder().WithScheme(s).Build()
@@ -110,7 +135,7 @@ func TestHandle_DropsUnknownKind(t *testing.T) {
 		Channels:  map[string]chan<- event.GenericEvent{"plugin": ch},
 	}
 	ctx := context.Background()
-	l.handle(ctx)("environment/demo") // not in allowedKinds
+	l.handle(ctx)("keygrant/demo") // not in allowedKinds
 	select {
 	case <-ch:
 		t.Fatal("unknown kind should not enqueue")

@@ -424,6 +424,9 @@ func authDepsFrom(deps Deps) auth.Deps {
 		Namespace:        deps.Namespace,
 		Issuer:           deps.BaseURL,
 		InsecureCookie:   deps.InsecureCookie,
+		RefreshEnvironments: func(ctx context.Context) error {
+			return db.RefreshEnvironments(ctx, deps.Pool)
+		},
 	}
 }
 

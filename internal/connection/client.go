@@ -35,6 +35,14 @@ func (c *Client) current() (litellm.Client, error) {
 	return snap.Client, nil
 }
 
+// DropReadCache drops the current connection's GET cache
+// (litellm.RESTClient.DropReadCache).
+func (c *Client) DropReadCache() {
+	if d, ok := c.cache.Snapshot().Client.(interface{ DropReadCache() }); ok {
+		d.DropReadCache()
+	}
+}
+
 func (c *Client) DeleteAccessGroup(ctx context.Context, name string) error {
 	client, err := c.current()
 	if err != nil {

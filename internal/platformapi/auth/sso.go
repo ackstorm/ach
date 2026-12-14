@@ -94,6 +94,10 @@ type Deps struct {
 	// db.InsertPersonalKey" at runtime — see callbackInsertPK below.
 	InsertPKFn func(ctx context.Context, row db.PkInsertRow) error
 
+	// RefreshEnvironments asks the operator to reconcile every Environment
+	// (db.RefreshEnvironments on the Pool). nil sends no signal.
+	RefreshEnvironments func(ctx context.Context) error
+
 	// NowFn returns the current time. Production wiring leaves it nil
 	// (defaulting to time.Now); tests inject a fixed clock so the
 	// expires_at column value is deterministic.
@@ -119,6 +123,18 @@ func (deps Deps) callbackInsertPK(ctx context.Context, row db.PkInsertRow) error
 		return deps.InsertPKFn(ctx, row)
 	}
 	return db.InsertPersonalKey(ctx, deps.Pool, row)
+}
+
+// refreshEnvironments has the operator attach the person's shell team to the
+// Environments their teams reach, which only an Environment reconcile does.
+// It never fails the login: the operator's resync attaches them without it.
+func (deps Deps) refreshEnvironments(ctx context.Context) {
+	if deps.RefreshEnvironments == nil {
+		return
+	}
+	if err := deps.RefreshEnvironments(ctx); err != nil {
+		deps.Logger.Warn("login: environment refresh signal failed", "err", err)
+	}
 }
 
 // callbackNow resolves the clock seam in Deps. Defaults to time.Now.
@@ -202,6 +218,7 @@ func provisionUser(ctx context.Context, deps Deps, email, name string, groups []
 	// cannot reach here, because every alias resolved above. A 404 or a
 	// transport error surfaces as default_team_missing.
 	enrolDefaults := func(userID, branch string) error {
+		added := false
 		for _, teamID := range defaultTeamIDs {
 			if tmaErr := deps.LiteLLM.TeamMemberAdd(ctx, teamID, userID, "user"); tmaErr != nil {
 				if !litellm.IsHTTPBadRequest(tmaErr) {
@@ -211,7 +228,12 @@ func provisionUser(ctx context.Context, deps Deps, email, name string, groups []
 				}
 				deps.Logger.Info("sso.callback: TeamMemberAdd duplicate-add swallowed",
 					"user_id", userID, "branch", branch)
+			} else {
+				added = true
 			}
+		}
+		if added {
+			deps.refreshEnvironments(ctx)
 		}
 		return nil
 	}

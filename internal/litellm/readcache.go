@@ -42,6 +42,14 @@ func (c *RESTClient) EnableReadCache(ttl time.Duration) {
 	c.cache = &readCache{ttl: ttl, m: map[string]cachedBody{}}
 }
 
+// DropReadCache empties the GET cache, so the next reads see what another
+// process wrote to LiteLLM. A no-op without EnableReadCache.
+func (c *RESTClient) DropReadCache() {
+	if c.cache != nil {
+		c.cache.drop()
+	}
+}
+
 func (rc *readCache) get(path string) ([]byte, uint64, bool) {
 	rc.mu.Lock()
 	defer rc.mu.Unlock()

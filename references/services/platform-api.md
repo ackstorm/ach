@@ -128,7 +128,15 @@ additive: a team absent from LiteLLM is skipped (log `login: team does not
 exist`) and retried at the next login, a LiteLLM error never blocks the login, a
 removed mapping never detaches. LiteLLM is the source of truth — ACH never
 creates these teams. The `ek_`-create fallback that provisions a user LiteLLM does not know uses the same default list. Keys match case-insensitively. Access to an Environment
-follows at its next reconcile (the operator attaches the user's shell team).
+follows at its next reconcile (the operator attaches the user's shell team), which
+platform-api asks for at once: the token issue that creates the shell team, and
+a login or `POST /platform/refresh` that adds a membership, fire `NOTIFY
+ach_refresh 'environment/<name>'` for every CR Environment
+(`db.RefreshEnvironments`; a failed signal is logged, never fatal to the login).
+The operator drops its LiteLLM read cache before it enqueues them, so the
+reconcile sees the new team.
+A membership changed in LiteLLM directly waits for the operator's resync (up to
+5 min).
 `ach-cli refresh` → `POST /platform/refresh` (pk_ only, else 401
 `invalid_key_type`) re-runs the `users`/`sso` enrolment on demand without a
 browser: it replays the user's shared Dex refresh token (the same IdP
