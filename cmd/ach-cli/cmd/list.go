@@ -80,7 +80,7 @@ loads in every session: the instructions in full, and the name and description
 of each skill (a skill's body loads only when used). An Environment hydrated
 for several tools counts as the one that loads the most. The folder view ends
 with the total of a session started there, global Environments included: the
-figure of the tool that loads the most, named on the line, each file once.
+figure of the tool that loads the most, each file once.
 
 It then asks the server whether each Environment changed since that hydrate:
 "up to date", or + added to the Environment, - removed from it, ~ new content.

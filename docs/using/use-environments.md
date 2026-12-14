@@ -220,7 +220,7 @@ before you type anything.
              ✓ plugin  git
              ✓ mcp     gitlab
              ◦ context ~900 tokens (skill descriptions 900)
-     Context ~9.5k tokens in every claude-code session started here
+     Context ~9.5k tokens in every session started here
              900 this folder + 8.6k global (ackstorm 5.4k, team-run 3.2k)
 * Note: a skill counts by its name and description; its body loads only when used
 ```
@@ -232,8 +232,8 @@ for several tools shows the figure of the one that loads the most.
 
 The last lines add up a session started in this folder, global Environments
 included. A session runs one tool, so the total is the figure of the tool
-that loads the most, named on the line, and a file two Environments install
-counts once. To lower it, uninstall an Environment you do not use here.
+that loads the most, and a file two Environments install counts once. To
+lower it, uninstall an Environment you do not use here.
 
 `-o json` prints what the text shows as one object:
 

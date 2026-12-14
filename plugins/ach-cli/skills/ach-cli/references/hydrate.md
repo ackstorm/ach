@@ -172,8 +172,7 @@ Each Environment also gets a `◦ context ~N tokens` line: an estimate of what i
 adds to every session (its instructions in full, and the name and description of
 each skill; a skill's body loads only when used, and MCP servers are not counted).
 In a folder, the closing `Context` line is the total of a session started there,
-global Environments included, for the tool that loads the most (named on the
-line), each file once.
+global Environments included, for the tool that loads the most, each file once.
 
 ## Remove it
 

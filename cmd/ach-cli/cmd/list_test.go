@@ -351,7 +351,7 @@ func TestStatus_ContextCost(t *testing.T) {
 	}
 	for _, want := range []string{
 		"             ◦ context ~2.1k tokens (instructions 2.0k, skill descriptions 100)\n",
-		"     Context ~3.1k tokens in every claude-code session started here\n",
+		"     Context ~3.1k tokens in every session started here\n",
 		"             2.1k this folder + 1.0k global (company 1.0k)\n",
 		"* Note: a skill counts by its name and description; its body loads only when used\n",
 	} {

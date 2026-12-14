@@ -222,11 +222,7 @@ func renderContextTotal(u *ui, t *statusContext) {
 	if t == nil || t.Tokens == 0 {
 		return
 	}
-	session := "session"
-	if t.Target != "" {
-		session = t.Target + " session"
-	}
-	u.verb("Context", "~%s tokens in every %s started here", tokens(t.Tokens), session)
+	u.verb("Context", "~%s tokens in every session started here", tokens(t.Tokens))
 	var names []string
 	for name, n := range t.Global {
 		if n > 0 {

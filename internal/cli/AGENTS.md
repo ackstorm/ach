@@ -172,9 +172,11 @@ the cost of the most expensive tool for what it describes, each file once. An
 Environment's figure is its most expensive target (`environmentCosts`); the
 folder total (`contextTotal`) is, per target, the union of the files of every
 Environment, folder and global, keyed by absolute path, and the largest target
-wins and is named (`context.target`). The split under the total is for that
-target, a shared file counting for the first Environment by name, so it can be
-lower than the sum of the Environments' own figures. In the home folder the
+wins; the JSON names it (`context.target`), the text does not, since tools
+load nearly the same and the name reads as a tool the user may not run. The
+split under the total is for that target, a shared file counting for the first
+Environment by name, so it can be lower than the sum of the Environments' own
+figures. In the home folder the
 folder's Environments are the global ones (`sameDir`). Plugin commands and
 subagents are not counted.
 
