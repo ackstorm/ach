@@ -11,6 +11,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 ### Added
 
 - `ach-cli environment status` shows the context cost of what is hydrated: per Environment, an estimate of the tokens its instructions and skill descriptions add to every session, and, in a folder, the total of a session started there, global Environments included, for the tool that loads the most. A skill counts by its name and description, since its body loads only when used. `-o json` carries the same figures as whole tokens, and what changed on the server since the last hydrate.
+- `ach-cli tui` opens a full-screen terminal view with four tabs: Installed (what is hydrated in the folder and globally, what changed on the server, the files you edited; `u` updates one Environment, `U` all), Add (filter the Environments you may use, tick one or several, choose folder or global and the tools), MCP servers (the tools of each server; `l` signs in) and Context (the context cost of each Environment and what makes it). Every screen names the `ach-cli` command it ran or is about to run. It needs a terminal; a script or an agent keeps using `ach-cli environment status`.
 
 ### Changed
 

@@ -1249,7 +1249,7 @@ func newPkgOutdatedCmd(kind pkgKind) *cobra.Command {
 					if e.Ref != ref || e.Kind != kindStr {
 						continue
 					}
-					status := "up to date"
+					status := upToDate
 					if rr.ResolvedSHA != e.ResolvedSHA {
 						status = "outdated"
 					}
