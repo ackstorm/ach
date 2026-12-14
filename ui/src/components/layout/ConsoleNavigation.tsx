@@ -37,7 +37,7 @@ export function ConsoleNavigation({ onNavigate, collapsed = false }: { onNavigat
   const [open, setOpen] = useGroupOpen('console.analytics.open', location.pathname.startsWith('/analytics/') && location.pathname !== TRACES_ITEM?.to);
   const [orgOpen, setOrgOpen] = useGroupOpen('console.org.analytics.open', location.pathname.startsWith('/organization') && location.pathname !== eeBudgetsNav.to);
   const link = (to: string, label: string, Icon: typeof House, className?: string) => <NavLink key={to} to={to} end={to === '/' || to === '/howto' || to === '/organization'} className={className} onClick={onNavigate} aria-label={collapsed ? label : undefined} title={collapsed ? label : undefined}><Icon aria-hidden="true" /><span>{label}</span></NavLink>;
-  const disabled = (item: { to: string; label: string }, className: string) => <span key={item.to} className={className} aria-disabled="true">{item.label}</span>;
+  const disabled = (item: { to: string; label: string; Icon: typeof House }, className: string) => <span key={item.to} className={className} aria-disabled="true"><item.Icon aria-hidden="true" />{item.label}</span>;
   return <>
     <nav className="nav" aria-label="Overview">{link('/', 'Overview', House)}</nav>
     <div className="nav-label">Access</div>

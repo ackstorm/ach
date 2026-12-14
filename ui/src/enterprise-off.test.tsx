@@ -80,6 +80,8 @@ describe('Enterprise disabled', () => {
     fireEvent.click(screen.getByRole('button', { name: /Analytics/ }));
     expect(screen.getByText('Observability')).toContainElement(screen.getByText('Enterprise'));
     for (const label of ['Cost', 'Workloads', 'Skills & context', 'Traces']) expect(screen.getByText(label)).toHaveAttribute('aria-disabled', 'true');
+    for (const label of ['Cost', 'Traces']) expect(screen.getByText(label).querySelector('svg')).not.toBeNull();
+    expect(screen.getByText('Traces')).not.toHaveClass('nav-child');
     expect(screen.queryByText(/Enterprise only/)).toBeNull();
     expect(analyticsLinks()).toEqual([]);
   });
