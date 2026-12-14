@@ -873,7 +873,7 @@ func targetSummary(r hydrate.Result) string {
 	case r.FirstRun:
 		return countNoun(len(r.Changes), "item", "items") + ", " + countNoun(r.FilesWritten, "file", "files")
 	case len(r.Changes) == 0:
-		return "up to date"
+		return upToDate
 	default:
 		return fmt.Sprintf("%d changed, %d unchanged", len(r.Changes), r.Unchanged)
 	}

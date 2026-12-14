@@ -260,6 +260,27 @@ server could not be asked at all (no login); `server` is `null` only with
 with `-g`, which describes no folder. `--files` adds `files` to each Environment, one
 `{kind, target, environment, source}` per file.
 
+## Do it from a full-screen view
+
+```bash
+ach-cli tui
+```
+
+`tui` shows the folder you are in, in four tabs. Move between them with `1` to
+`4` or `tab`, reload with `r`, leave with `q`.
+
+| Tab | Shows | Keys |
+|-----|-------|------|
+| Installed | The Environments hydrated globally and in this folder, their tools, context cost and whether the server changed them | `enter` opens one: its items per tool, the pending changes, the files you edited (`f` lists its files). `u` updates it, `U` updates all |
+| Add | The Environments you may use, with what each holds | `/` filters, `space` ticks one or several, `enter` asks for this folder or global and for the tools, then hydrates |
+| MCP servers | The servers a session started here gets, and the ones not hydrated here, with their tools | `l` signs in to the selected server |
+| Context | The context cost of each Environment and the items that make it | |
+
+The bottom line names the `ach-cli` command the view ran or is about to run,
+and updating and adding run `ach-cli environment hydrate` for you, with its
+output shown when it ends. The view needs a terminal: in a script, use
+`ach-cli environment status`.
+
 ## Remove
 
 ```bash

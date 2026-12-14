@@ -29,6 +29,7 @@ Available Commands:
   refresh      Re-read your identity provider groups and update your access
   subscription Connect your own ChatGPT subscription
   token        Print the active profile's token, or its key (credential helper)
+  tui          Browse, hydrate and update Environments in a full-screen terminal view
   upgrade      Replace this ach-cli with the latest release
   whoami       Show who you are signed in as, your budget and your key allowance
 
@@ -1802,6 +1803,25 @@ Flags:
   -h, --help             help for token
   -o, --output string    Output format: table|json|headers|oauth (default "table")
       --profile string   Use this profile instead of the active one
+```
+
+## ach-cli tui
+
+```text
+Open a full-screen terminal view of this folder: the Environments hydrated
+here and globally, whether the server changed them, the Environments you may
+add, the MCP servers a session gets and the context cost of it all.
+
+Every screen names the ach-cli command it ran or is about to run. Updating
+and hydrating run "ach-cli environment hydrate" for you.
+
+It needs a terminal. In a script use "ach-cli environment status".
+
+Usage:
+  ach-cli tui [flags]
+
+Flags:
+  -h, --help   help for tui
 ```
 
 ## ach-cli upgrade

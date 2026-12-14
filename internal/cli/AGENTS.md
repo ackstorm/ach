@@ -63,6 +63,7 @@ ach-cli environment list [-o] | search <text> [--admin] [-o] | describe <env> | 
 ach-cli environment hydrate [env] [--only plugin|skill|mcp|a2a/<name>] [--dir d] [-g] [--target a,b] [--only-runtime] [--sync] [--dry-run] [--models] [--telemetry]
 ach-cli environment clone <env> [dir] --target a,b [--only-runtime] [--models]   # git-clone shape: mkdir ./<env>, refuse non-empty, hydrate; rm the dir it created on failure. Bare `environment hydrate` updates every env recorded under .ach/
 ach-cli environment status [env] [-g] [--dir d] [--files] [--offline] [-o] | uninstall <env> [--only kind/name] [--dir d] [-g] [--only-runtime]
+ach-cli tui   # full-screen view of the folder (bubbletea): tabs Installed, Add, MCP servers, Context; needs a terminal on stdin and stdout
 ach-cli launch <agy|claude|codex|opencode|pi> [--environment <env> | --update-environments] [hydrate flags] [-- tool args]   # runHydrate for that one target only when --environment/ACH_ENVIRONMENT (that env) or --update-environments/--update-envs (hidden alias, same var) (every env recorded under the folder's .ach/, or ~/.ach/ with -g, like bare environment hydrate); then exec.Command the tool in --dir with this terminal; exits with the tool's code, 128+signal when a signal killed it (silent: empty CodedError Msg). On Linux and macOS, when stdin is a terminal ach-cli holds in the foreground, the tool runs as a job (`runJob`, launch_unix.go): its own process group, made the terminal's foreground group, so the tool and not ach-cli leads it (pane UIs such as Ovis find the agent session from that process); Ctrl-C reaches the tool's group only; when the tool stops (Ctrl-Z) ach-cli stops its own group and waits for the terminal before continuing the tool. Otherwise, and on Windows, the tool shares ach-cli's group. Tool looked up on PATH BEFORE hydrating (`agy` starts Antigravity). Shares flags with environment hydrate via hydrateFlags (hydrate.go); no --dry-run/--only/--allow-symlinks/--target. Neither = no hydrate, the tool starts as the folder is (an alias claude='ach-cli launch claude --' must not rewrite the folder on every start). claude, and codex without --models: a loopback reverse proxy (launch_proxy.go) to the profile URL for the tool's lifetime, ANTHROPIC_BASE_URL → it; it sets x-ach-key from resolveCred (refresh under token.lock, JWT cached until 6 min before exp) and drops any other ek-/pk- header, Authorization (the Claude subscription) passes untouched; shell ANTHROPIC_BASE_URL/ANTHROPIC_CUSTOM_HEADERS warned + removed; a Claude settings env.ANTHROPIC_BASE_URL refuses (Claude Code applies it over the process env); --models refused for claude; codex gets `-c openai_base_url="<proxy>/v1" -c model_provider="openai" -c features.enable_request_compression=false` (ACH refuses compressed /v1 bodies) before its own args (its auth.json ChatGPT login passes untouched, OpenAI-shaped proxy errors), codex --models skips the proxy; warns (`claudeTrustWarning`, claude only) when the folder holds native Claude Code plugins and Claude Code does not trust it
 ach-cli upgrade [--version X.Y.Z]   # GitHub release (latest by default), sha256 vs checksums.txt, renamed over os.Executable(); Windows renames the running .exe to .old first
 ach-cli keys create <env> --name n [--expires 90d] [--max-budget X] [-o] | list [--environment e] [--status …] [-o]
@@ -179,6 +180,18 @@ Environment by name, so it can be lower than the sum of the Environments' own
 figures. In the home folder the
 folder's Environments are the global ones (`sameDir`). Plugin commands and
 subagents are not counted.
+
+`ach-cli tui` (`cmd/ach-cli/cmd/tui.go` the model and keys, `tui_data.go` what
+it reads and runs, `tui_view.go` the rendering) is a view over the commands,
+with no logic of its own. It reads through the same values the commands print:
+`buildStatus` and `checkServer` for the home folder and the folder, the
+Environment list and describe calls, the MCP catalog. Every change runs this
+binary as a subprocess (`tuiCommand`: `environment hydrate`, `mcp login`), with
+`ACH_ENVIRONMENT` and `ACH_TARGET` removed from its environment because the
+view names the Environment and the targets itself. A load asks the server in
+turn (environments, check, MCP servers) and stops at the first failure. Every
+screen names the command it ran or will run on its last line. `tuiDeps` is the
+seam the tests replace.
 
 ## Architecture: the UNIFIED projection engine
 
