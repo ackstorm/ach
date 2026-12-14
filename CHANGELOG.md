@@ -4,6 +4,12 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Fixed
+
+- Console without Enterprise: in the sidebar, the disabled Traces and Budgets entries are the size of the Analytics entry beside them and carry their icon, where they were small and indented like its children; the "Enterprise" tag stays on the Observability heading's line in a browser with a minimum font size.
+- `ach-cli tui`: while it reads what is hydrated, the Installed and Context tabs say so; before, they said "Nothing is hydrated here or globally" until the list arrived.
+- `ach-cli tui`: when the server is not reached, the keys at the bottom list `s` (sign in) on every tab; before, only the top right corner named it.
+
 ## [1.3.32] - 2026-12-14
 
 ### Breaking
@@ -21,7 +27,6 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ### Fixed
 
-- Console without Enterprise: in the sidebar, the disabled Traces and Budgets entries are the size of the Analytics entry beside them and carry their icon, where they were small and indented like its children; the "Enterprise" tag stays on the Observability heading's line in a browser with a minimum font size.
 - Console: on a phone, a page whose table has an actions column (Organization > Budgets, Keys) was wider than the screen: it could be dragged sideways and zoomed out, and a dialog opened off-centre. The page now fits the screen and the table scrolls inside its panel.
 
 ## [1.3.31] - 2026-12-13

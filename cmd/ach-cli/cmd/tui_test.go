@@ -199,6 +199,16 @@ func TestTUI_Installed(t *testing.T) {
 	}
 }
 
+func TestTUI_SaysItIsReadingBeforeTheFirstLoad(t *testing.T) {
+	m := tuiDrain(newTUIModel((&tuiFake{}).deps()), tea.WindowSizeMsg{Width: 120, Height: 40})
+	for _, tab := range []string{"1", "4"} {
+		screen := tuiScreen(tuiPress(m, tab))
+		if !strings.Contains(screen, "reading what is hydrated…") || strings.Contains(screen, "Nothing is hydrated") {
+			t.Errorf("tab %s before the first load:\n%s", tab, screen)
+		}
+	}
+}
+
 func TestTUI_OpenAndUpdate(t *testing.T) {
 	f := &tuiFake{}
 	m := tuiPress(tuiStart(t, f), "enter")
@@ -330,6 +340,14 @@ func TestTUI_ServerNotReachedKeepsLocalState(t *testing.T) {
 	m := tuiStart(t, f)
 	tuiWant(t, m, "server not reached · s sign in", "· ackstorm", "not checked", "! tools-k8s-ro", "1 file edited here")
 	tuiWant(t, tuiPress(m, "2"), "no profile configured; run `ach-cli login`")
+	for _, tab := range []string{"1", "2", "3", "4"} {
+		if keys, _ := tuiPress(m, tab).footer(); !strings.Contains(ansi.Strip(keys), "s sign in") {
+			t.Errorf("tab %s: the keys lack the sign-in key: %q", tab, ansi.Strip(keys))
+		}
+	}
+	if keys, _ := tuiStart(t, &tuiFake{}).footer(); strings.Contains(ansi.Strip(keys), "sign in") {
+		t.Errorf("the keys offer a sign-in with the server reached: %q", ansi.Strip(keys))
+	}
 	if !reflect.DeepEqual(f.asked, []string{"environments"}) {
 		t.Errorf("asked %v after the first request failed", f.asked)
 	}
