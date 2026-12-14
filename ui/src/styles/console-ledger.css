@@ -74,7 +74,7 @@ button,input{font:inherit}button{color:inherit}a{color:inherit;text-decoration:n
 .console-ledger button,.console-ledger select { cursor:pointer; }
 /* `button{color:inherit}` above beats the Tailwind utility; restore the skin's on-accent ink. */
 .console-ledger button.bg-primary { color:var(--primary-foreground); }
-.console-ledger .nav-label { padding:10px 8px 6px; color:var(--faint); font:700 9px var(--mono); letter-spacing:.15em; text-transform:uppercase; border-top:1px solid var(--line); margin-top:7px; }
+.console-ledger .nav-label { display:flex; align-items:center; padding:10px 8px 6px; color:var(--faint); font:700 9px var(--mono); letter-spacing:.15em; text-transform:uppercase; border-top:1px solid var(--line); margin-top:7px; }
 .console-ledger .nav svg { width:17px; height:14px; }
 .console-ledger .nav-standalone { border-top:1px solid var(--line); margin-top:7px; padding-top:7px; }
 /* Apps page. --app is the tile's own color, set inline from the glyph's hue (lib/app-icons.ts). */
@@ -99,7 +99,7 @@ button,input{font:inherit}button{color:inherit}a{color:inherit;text-decoration:n
 .console-ledger .nav .nav-child { padding-left:34px; font-size:11px; }
 .console-ledger .nav .nav-toggle .chevron { width:12px; margin-left:auto; transition:transform .15s; }
 .console-ledger .nav .nav-toggle[aria-expanded=false] .chevron { transform:rotate(-90deg); }
-.console-ledger .nav-disabled { display:block; padding:8px 34px; color:var(--faint); font-size:11px; }
+.console-ledger .nav-disabled { display:flex; align-items:center; gap:10px; padding:8px; color:var(--faint); }
 .console-ledger .brand-text { display:flex; flex-direction:column; line-height:1.2; white-space:nowrap; }
 .console-ledger .brand-text>span { font-weight:700; }
 .console-ledger .brand-text small { color:var(--faint); font:400 10.5px var(--sans); }
