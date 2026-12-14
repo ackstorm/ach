@@ -195,3 +195,16 @@ func setForceRefreshMarketplaceTable(ctx context.Context, pool *pgxpool.Pool, ta
 	}
 	return nil
 }
+
+// RefreshEnvironments fires NOTIFY ach_refresh 'environment/<name>' for every
+// CR Environment, so the operator reconciles them without waiting for its
+// resync: a reconcile is what attaches a person's shell team to the
+// Environments their teams reach.
+func RefreshEnvironments(ctx context.Context, pool *pgxpool.Pool) error {
+	if _, err := pool.Exec(ctx,
+		`SELECT pg_notify($1, 'environment/' || name) FROM environments WHERE origin = 'cr'`,
+		refreshSignalChannel); err != nil {
+		return fmt.Errorf("db: RefreshEnvironments: %w", err)
+	}
+	return nil
+}

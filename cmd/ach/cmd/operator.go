@@ -611,22 +611,25 @@ func newOperatorRunnables(c client.Client, d operatorDeps, ch operatorChannels) 
 			},
 		},
 		// ─── Issue #34 A11: refreshsignal listener (LISTEN ach_refresh). ───
-		// platform-api's /admin/refresh (db.SetForceRefresh) names a CR; the
-		// listener pushes it into its kind's channel. Only the external-ref
-		// kinds receive signals.
+		// platform-api names a CR (db.SetForceRefresh from /admin/refresh,
+		// db.RefreshEnvironments from a login); the listener pushes it into
+		// its kind's channel.
 		&refreshsignal.Listener{
 			Pool:      d.pool,
 			Namespace: d.namespace,
 			Log:       ctrl.Log.WithName("refresh-signal"),
 			Client:    c,
-			Channels:  refreshChannels(ch.plugin, ch.prompt, ch.instruction, ch.artifact, ch.skill, ch.mp, ch.smp),
+			Channels:  refreshChannels(ch.env, ch.plugin, ch.prompt, ch.instruction, ch.artifact, ch.skill, ch.mp, ch.smp),
+
+			DropLiteLLMReads: connection.NewClient(d.connCache).DropReadCache,
 		},
 	}
 }
 
 // refreshChannels builds the refresh-signal kind→channel map.
-func refreshChannels(pluginCh, promptCh, instructionCh, artifactCh, skillCh, mpCh, smpCh chan event.GenericEvent) map[string]chan<- event.GenericEvent {
+func refreshChannels(envCh, pluginCh, promptCh, instructionCh, artifactCh, skillCh, mpCh, smpCh chan event.GenericEvent) map[string]chan<- event.GenericEvent {
 	return map[string]chan<- event.GenericEvent{
+		"environment":       envCh,
 		"plugin":            pluginCh,
 		"prompt":            promptCh,
 		"instruction":       instructionCh,

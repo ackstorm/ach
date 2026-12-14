@@ -18,14 +18,17 @@ import (
 	"github.com/ackstorm/ach/internal/db"
 )
 
-// refreshChannel is the Postgres NOTIFY channel the platform-api's
-// /admin/refresh handler fires on. Payload format: "<kind>/<name>".
-// Allowed kinds: plugin, prompt, instruction, artifact, skill, pluginmarketplace, skillmarketplace.
+// refreshChannel is the Postgres NOTIFY channel platform-api fires on: its
+// /admin/refresh handler for the external-reference kinds, a login that
+// creates a person's shell team or adds them to a team for every Environment.
+// Payload format: "<kind>/<name>".
+// Allowed kinds: environment, plugin, prompt, instruction, artifact, skill, pluginmarketplace, skillmarketplace.
 const refreshChannel = "ach_refresh"
 
 // allowed kinds and their canonical names. The listener resolves the
 // payload kind verbatim against this map.
 var allowedKinds = map[string]struct{}{
+	"environment":       {},
 	"plugin":            {},
 	"prompt":            {},
 	"instruction":       {},
@@ -66,6 +69,12 @@ type Listener struct {
 	// chan<- event.GenericEvent. Nil-tolerant per-kind: a missing
 	// channel silently drops the signal (still logged at V(1)).
 	Channels map[string]chan<- event.GenericEvent
+
+	// DropLiteLLMReads runs before an environment signal is enqueued. The
+	// signal reports a LiteLLM change another process made (a login's new
+	// shell team or membership), which the operator's cached LiteLLM reads
+	// would hide from the reconcile for up to their TTL. Nil skips it.
+	DropLiteLLMReads func()
 }
 
 // Start implements manager.Runnable. It blocks until ctx is cancelled and
@@ -122,6 +131,9 @@ func (l *Listener) handle(parentCtx context.Context) db.Handler {
 				"kind", kind, "name", name)
 			return
 		}
+		if kind == "environment" && l.DropLiteLLMReads != nil {
+			l.DropLiteLLMReads()
+		}
 		select {
 		case ch <- event.GenericEvent{Object: obj}:
 		case <-parentCtx.Done():
@@ -138,6 +150,12 @@ func (l *Listener) handle(parentCtx context.Context) db.Handler {
 func (l *Listener) fetch(ctx context.Context, kind, name string) (client.Object, error) {
 	key := types.NamespacedName{Namespace: l.Namespace, Name: name}
 	switch kind {
+	case "environment":
+		var cr achv1alpha1.Environment
+		if err := l.Client.Get(ctx, key, &cr); err != nil {
+			return nil, err
+		}
+		return &cr, nil
 	case "plugin":
 		var cr achv1alpha1.Plugin
 		if err := l.Client.Get(ctx, key, &cr); err != nil {

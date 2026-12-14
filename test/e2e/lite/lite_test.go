@@ -40,7 +40,7 @@ var client = &http.Client{Timeout: 30 * time.Second,
 
 func TestLite(t *testing.T) {
 	waitFor(t, "ACH healthy", 3*time.Minute, healthy)
-	token := login(t)
+	token := login(t, "dev@example.com")
 	// ACH starts once LiteLLM is ready, usually before alitellm-operator-lite
 	// adds gpt-4.1-mini. The unresolved Environment asks for LiteLLM's models
 	// again every 30 s; the steady refresh alone would take 5 minutes.
@@ -53,22 +53,22 @@ func TestLite(t *testing.T) {
 		map[string]string{"environment": "starter", "name": "e2e-lite"}, http.StatusOK, &key)
 	ek := key.Plaintext
 
-	var models struct {
-		Data []struct {
-			ID string `json:"id"`
-		} `json:"data"`
-	}
-	call(t, http.MethodGet, "/v1/models", "x-ach-key", ek, nil, http.StatusOK, &models)
-	ids := make([]string, 0, len(models.Data))
-	for _, m := range models.Data {
-		ids = append(ids, m.ID)
-	}
+	ids := modelIDs(t, "x-ach-key", ek)
 	// gpt-4o-mini is in litellm.yaml; gpt-4.1-mini is a LiteLLMModel that
 	// alitellm-operator-lite writes into LiteLLM.
 	if !slices.Contains(ids, "gpt-4o-mini") || !slices.Contains(ids, "gpt-4.1-mini") {
 		t.Fatalf("/v1/models = %v, want gpt-4o-mini and gpt-4.1-mini", ids)
 	}
 	chat(t, ek)
+
+	// The Environment is settled: nothing but the sign-in itself brings the
+	// models to this person's session.
+	t.Run("a first sign-in lists the models at once", func(t *testing.T) {
+		session := login(t, "new@example.com")
+		waitFor(t, "the models of new@example.com", 10*time.Second, func() bool {
+			return len(modelIDs(t, "Authorization", "Bearer "+session)) > 0
+		})
+	})
 
 	t.Run("a key budget is enforced without a LiteLLM license", func(t *testing.T) {
 		var capped struct {
@@ -164,10 +164,10 @@ func refused(t *testing.T, ek, tag string) {
 	t.Fatalf("%s never refused: 20 calls served, %g spent by LiteLLM's x-litellm-response-cost", tag, spent)
 }
 
-// login signs dev@example.com in the way a browser would: DCR, /authorize,
+// login signs email in the way a browser would: DCR, /authorize,
 // Dex's password form, back to the loopback redirect, then /token. Dex is
 // published on localhost:5556 but named dex:5556 in ACH's redirects.
-func login(t *testing.T) string {
+func login(t *testing.T, email string) string {
 	t.Helper()
 	var reg struct {
 		ClientID string `json:"client_id"`
@@ -220,7 +220,7 @@ func login(t *testing.T) string {
 		}
 		if m := formAction.FindSubmatch(page); resp.StatusCode == 200 && m != nil && bytes.Contains(page, []byte(`name="password"`)) {
 			u, _ := req.URL.Parse(html.UnescapeString(string(m[1])))
-			next, form = u.String(), url.Values{"login": {"dev@example.com"}, "password": {"password"}}
+			next, form = u.String(), url.Values{"login": {email}, "password": {"password"}}
 			continue
 		}
 		t.Fatalf("login hop %d %s: %d\n%.600s", hop, req.URL, resp.StatusCode, page)
@@ -240,6 +240,22 @@ func login(t *testing.T) string {
 		t.Fatalf("token: %d %v", resp.StatusCode, err)
 	}
 	return tok.Access
+}
+
+// modelIDs lists /v1/models with one credential header.
+func modelIDs(t *testing.T, header, value string) []string {
+	t.Helper()
+	var models struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	call(t, http.MethodGet, "/v1/models", header, value, nil, http.StatusOK, &models)
+	ids := make([]string, 0, len(models.Data))
+	for _, m := range models.Data {
+		ids = append(ids, m.ID)
+	}
+	return ids
 }
 
 type envView struct {

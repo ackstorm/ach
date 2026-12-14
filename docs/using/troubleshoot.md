@@ -44,7 +44,7 @@ A session ends when your organisation's single sign-on stops accepting it.
 
 You do not have access to it; a platform admin grants it by adding one of
 your teams to the Environment. If you were just added to a single sign-on
-group, run `ach-cli refresh` and wait a few minutes.
+group, run `ach-cli refresh` and wait a few seconds.
 
 ## `ach-cli X is older than the server (Y)`
 

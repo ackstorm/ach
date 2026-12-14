@@ -38,7 +38,9 @@ func TestReadCache(t *testing.T) {
 	get() // still a hit: /tag/info only reads
 	_, _ = c.makeRequest(ctx, "POST", "/v1/access_group", nil)
 	get() // miss: the write dropped the cache
-	want := "/v1/access_group,/tag/info,/v1/access_group,/v1/access_group"
+	c.DropReadCache()
+	get() // miss: dropped on demand
+	want := "/v1/access_group,/tag/info,/v1/access_group,/v1/access_group,/v1/access_group"
 	if got := strings.Join(paths(captured), ","); got != want {
 		t.Fatalf("requests = %s, want %s", got, want)
 	}

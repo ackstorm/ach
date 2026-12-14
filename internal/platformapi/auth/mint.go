@@ -125,6 +125,8 @@ func (deps Deps) MintPK(ctx context.Context, email, userID, purpose string) (str
 				"litellm user shell provision failed", "", fmt.Errorf("%w: %v", ErrMintLiteLLM, tErr))
 		}
 		deps.repairUserShell(ctx, email, shellID)
+	} else {
+		deps.refreshEnvironments(ctx)
 	}
 
 	// LiteLLM key registration. ACH does NOT supply req.Key — LiteLLM owns

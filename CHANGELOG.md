@@ -4,6 +4,10 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Fixed
+
+- A person's first sign-in lists their models within seconds. Before, `/v1/models` answered an empty list for up to 5 minutes, until the operator's next pass attached their access. The same holds for a person who gains a team at sign-in or with `ach-cli refresh`.
+
 ## [1.3.33] - 2026-12-14
 
 ### Fixed

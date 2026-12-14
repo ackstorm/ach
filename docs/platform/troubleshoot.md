@@ -160,7 +160,7 @@ keys, installs and requests keep the last grants that worked.
 |---|---|
 | `ach-cli environment list` does not show an Environment | The user is in none of its `authorizedTeams`, or a team name there does not match LiteLLM |
 | Access is lost after a team was renamed in LiteLLM | `authorizedTeams` holds team aliases: change both together. Never rename `default` |
-| A new user reaches nothing for a few minutes | Their access is attached when the Environment is next processed |
+| A new user reaches nothing for a few seconds after signing in | Their access is attached right after their first sign-in. A wait of up to 5 minutes means that step was missed and the periodic pass attached it |
 | An environment key answers 403 `unauthorized_team` | The key's owner left every authorized team. The key no longer works |
 | A plugin or skill is missing after an install | It is listed without `@marketplace`, or the user has not updated since the change |
 
