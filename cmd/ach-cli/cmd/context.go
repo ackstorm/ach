@@ -60,16 +60,44 @@ func tokens(n int) string {
 	return fmt.Sprintf("%.1fk", float64(n)/1000)
 }
 
-// targetCost is the context cost of the files one target's state records
-// under root.
-func targetCost(f *state.File, root string) contextCost {
-	var instructions, skillBytes int
+// loaded is what a tool loads from one file in every session: an instruction
+// or a rule in full, or the name and description of a skill.
+type loaded struct {
+	bytes int
+	skill bool
+}
+
+// targetFiles returns, by absolute path, what the tool of one target's state
+// loads in every session from the files the state records under root.
+func targetFiles(f *state.File, root string) map[string]loaded {
+	out := map[string]loaded{}
+	abs := func(p string) string {
+		if a, err := filepath.Abs(p); err == nil {
+			return a
+		}
+		return p
+	}
+	full := func(p string) {
+		if info, err := os.Stat(p); err == nil {
+			out[abs(p)] = loaded{bytes: int(info.Size())}
+		}
+	}
 	for _, e := range f.Instructions {
-		if info, err := os.Stat(adapter.ResolveDest(root, e.Target)); err == nil {
-			instructions += int(info.Size())
+		full(adapter.ResolveDest(root, e.Target))
+	}
+	// Claude Code loads every Markdown file under its rules folder, and a
+	// plugin's rules land there.
+	var rules []string
+	if f.Adapter.ID == claudeCodeID {
+		for _, dir := range []string{".claude/rules", adapter.RemapGlobalPath(claudeCodeID, root, ".claude/rules")} {
+			rules = append(rules, adapter.ResolveDest(root, dir)+string(filepath.Separator))
 		}
 	}
 	var skills []string
+	isRule := func(p string) bool {
+		under := func(dir string) bool { return strings.HasPrefix(p, dir) }
+		return filepath.Ext(p) == ".md" && slices.ContainsFunc(rules, under)
+	}
 	for _, e := range slices.Concat(f.Skills, f.Plugins) {
 		p := adapter.ResolveDest(root, e.Target)
 		switch {
@@ -78,6 +106,8 @@ func targetCost(f *state.File, root string) contextCost {
 			skills = append(skills, found...)
 		case filepath.Base(p) == "SKILL.md":
 			skills = append(skills, p)
+		case isRule(p):
+			full(p)
 		}
 	}
 	for _, p := range skills {
@@ -86,11 +116,35 @@ func targetCost(f *state.File, root string) contextCost {
 			continue
 		}
 		if fm, err := contentkit.ParseSkillFrontmatter(body); err == nil {
-			skillBytes += len(fm.Name) + len(fm.Description)
+			out[abs(p)] = loaded{bytes: len(fm.Name) + len(fm.Description), skill: true}
+		}
+	}
+	return out
+}
+
+// costOf adds up files, skipping and recording the paths in seen so a file
+// several Environments record counts once.
+func costOf(files map[string]loaded, seen map[string]bool) contextCost {
+	var instructions, skills int
+	for p, l := range files {
+		if seen[p] {
+			continue
+		}
+		seen[p] = true
+		if l.skill {
+			skills += l.bytes
+		} else {
+			instructions += l.bytes
 		}
 	}
 	estimate := func(bytes int) int { return int(math.Round(float64(bytes) / bytesPerToken)) }
-	return contextCost{estimate(instructions), estimate(skillBytes)}
+	return contextCost{estimate(instructions), estimate(skills)}
+}
+
+// targetCost is the context cost of the files one target's state records
+// under root.
+func targetCost(f *state.File, root string) contextCost {
+	return costOf(targetFiles(f, root), map[string]bool{})
 }
 
 // environmentCosts returns the context cost of each Environment in files. A
@@ -106,9 +160,11 @@ func environmentCosts(files []*state.File, root string) map[string]contextCost {
 	return out
 }
 
-// statusContext is what every session started in a folder loads, in
-// estimated tokens: the folder's Environments plus the global ones.
+// statusContext is what a session started in a folder loads, in estimated
+// tokens, for the tool that loads the most: the folder's Environments plus the
+// global ones, each file once.
 type statusContext struct {
+	Target  string         `json:"target"`
 	Tokens  int            `json:"tokens"`
 	Project int            `json:"project"`
 	Global  map[string]int `json:"global"`
@@ -116,19 +172,49 @@ type statusContext struct {
 	skills bool
 }
 
-func contextTotal(project, global map[string]contextCost) *statusContext {
-	t := &statusContext{Global: map[string]int{}}
-	var all contextCost
-	for _, c := range project {
-		t.Project += c.total()
-		all = all.add(c)
+// contextTotal returns the statusContext of the states recorded under root
+// (project) and under home (global).
+func contextTotal(project, global []*state.File, root, home string) *statusContext {
+	best := &statusContext{Global: map[string]int{}}
+	var targets []string
+	for _, f := range slices.Concat(project, global) {
+		if !slices.Contains(targets, f.Adapter.ID) {
+			targets = append(targets, f.Adapter.ID)
+		}
 	}
-	for name, c := range global {
-		t.Global[name] = c.total()
-		all = all.add(c)
+	sort.Strings(targets)
+	for _, target := range targets {
+		t := &statusContext{Target: target, Global: map[string]int{}}
+		seen := map[string]bool{}
+		for _, c := range targetCosts(project, root, target, seen) {
+			t.Project += c.total()
+			t.skills = t.skills || c.skills > 0
+		}
+		t.Tokens = t.Project
+		for name, c := range targetCosts(global, home, target, seen) {
+			t.Global[name] = c.total()
+			t.Tokens += c.total()
+			t.skills = t.skills || c.skills > 0
+		}
+		if t.Tokens > best.Tokens {
+			best = t
+		}
 	}
-	t.Tokens, t.skills = all.total(), all.skills > 0
-	return t
+	return best
+}
+
+// targetCosts returns what target loads from each Environment in files. A
+// file several Environments record counts for the first of them by name.
+func targetCosts(files []*state.File, root, target string, seen map[string]bool) map[string]contextCost {
+	files = slices.Clone(files)
+	sort.SliceStable(files, func(i, j int) bool { return files[i].Environment < files[j].Environment })
+	out := map[string]contextCost{}
+	for _, f := range files {
+		if f.Adapter.ID == target {
+			out[f.Environment] = out[f.Environment].add(costOf(targetFiles(f, root), seen))
+		}
+	}
+	return out
 }
 
 // renderContextTotal prints t; nothing when it is nil or empty.
@@ -136,7 +222,11 @@ func renderContextTotal(u *ui, t *statusContext) {
 	if t == nil || t.Tokens == 0 {
 		return
 	}
-	u.verb("Context", "~%s tokens in every session started here", tokens(t.Tokens))
+	session := "session"
+	if t.Target != "" {
+		session = t.Target + " session"
+	}
+	u.verb("Context", "~%s tokens in every %s started here", tokens(t.Tokens), session)
 	var names []string
 	for name, n := range t.Global {
 		if n > 0 {

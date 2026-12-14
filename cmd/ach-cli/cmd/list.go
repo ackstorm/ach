@@ -77,8 +77,10 @@ By default it prints, per Environment, its targets and scope, the installed
 items grouped by kind, its context cost, and every projected file you edited
 since the last hydrate. The context cost is an estimate of the tokens a tool
 loads in every session: the instructions in full, and the name and description
-of each skill (a skill's body loads only when used). The folder view ends with
-the total of a session started there, global Environments included.
+of each skill (a skill's body loads only when used). An Environment hydrated
+for several tools counts as the one that loads the most. The folder view ends
+with the total of a session started there, global Environments included: the
+figure of the tool that loads the most, named on the line, each file once.
 
 It then asks the server whether each Environment changed since that hydrate:
 "up to date", or + added to the Environment, - removed from it, ~ new content.
@@ -168,8 +170,10 @@ empty "environments" list under -o json) and exits 0.`,
 				renderStatus(u, report, cwd, flagGlobal)
 			}
 			var serr error
+			asked := false
 			if !flagOffline && len(report.Environments) > 0 {
 				serr = checkServer(cmd, cred, report.Environments, func() {
+					asked = true
 					if !asJSON {
 						u.verb("Checking", "%s against the server",
 							countNoun(len(report.Environments), "environment", "environments"))
@@ -177,7 +181,9 @@ empty "environments" list under -o json) and exits 0.`,
 				})
 			}
 			if !asJSON {
-				renderServer(u, report.Environments)
+				if asked {
+					renderServer(u, report.Environments)
+				}
 				return serr
 			}
 			js, jerr := json.MarshalIndent(report, "", "  ")
@@ -206,15 +212,21 @@ const (
 )
 
 // checkServer asks the server what changed in each Environment since its last
-// hydrate and records the answer on it. begin runs once the credential is
-// resolved, before the first request.
+// hydrate and records the answer on it; every Environment records the error
+// when no request can be made. begin runs once the credential is resolved,
+// before the first request.
 func checkServer(cmd *cobra.Command, cred credFlags, envs []*statusEnv, begin func()) error {
 	c, err := resolveCred(cmd.Context(), cred)
-	if err != nil {
-		return err
+	if err == nil {
+		if uerr := config.ValidateSecureURL(c.BaseURL, config.InsecureFromEnv()); uerr != nil {
+			err = &exit.CodedError{Code: exit.General, Msg: uerr.Error(), Wrapped: uerr}
+		}
 	}
-	if err := config.ValidateSecureURL(c.BaseURL, config.InsecureFromEnv()); err != nil {
-		return &exit.CodedError{Code: exit.General, Msg: err.Error(), Wrapped: err}
+	if err != nil {
+		for _, e := range envs {
+			e.Server = &statusServer{State: serverError, Changes: []statusChange{}, Error: err.Error()}
+		}
+		return err
 	}
 	hc := newAPIClient(c.BaseURL, c.Bearer, hydrateHTTPClient, cred.Verbose, cmd.ErrOrStderr())
 	begin()
@@ -476,14 +488,21 @@ func buildStatus(files []*state.File, cwd string, global, withFiles bool) (*stat
 		}
 	}
 	if !global {
-		var globalCosts map[string]contextCost
-		if home, err := os.UserHomeDir(); err == nil && home != toolRoot {
-			states, _ := loadAllWorkspaceStates(home)
-			globalCosts = environmentCosts(states, home)
+		// In the home folder, the folder's Environments are the global ones.
+		var globalStates []*state.File
+		home, err := os.UserHomeDir()
+		if err == nil && !sameDir(home, toolRoot) {
+			globalStates, _ = loadAllWorkspaceStates(home)
 		}
-		report.Context = contextTotal(costs, globalCosts)
+		report.Context = contextTotal(folder, globalStates, toolRoot, home)
 	}
 	return report, nil
+}
+
+func sameDir(a, b string) bool {
+	ia, errA := os.Stat(a)
+	ib, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(ia, ib)
 }
 
 // renderStatus prints the local part of a report: per Environment, its

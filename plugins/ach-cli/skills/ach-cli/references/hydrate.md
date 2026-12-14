@@ -161,16 +161,19 @@ hydrate. Only `--offline` skips the server.
 (`project` or `global`), `targets`, `items[]` (`kind`, `name`, `targets`),
 `edited[]`, `context` (`tokens`, `instructions`, `skills`) and `server`
 (`state`: `up_to_date`, `changed`, `unknown` or `error`; `changes[]` with `op`,
-`kind`, `name`; `error`), plus the folder total `context` (`tokens`, `project`,
-`global` by Environment name). `server` is `null` with `--offline`, the
-top-level `context` is `null` with `-g`, and `--files` adds `files[]` (`kind`,
+`kind`, `name`; `error`), plus the folder total `context` (`target`, the tool it
+is for, `tokens`, `project`, `global` by Environment name). `server` is `null`
+only with `--offline`; when the server cannot be asked (no login), every
+Environment has `state: "error"` and the command exits 1. The top-level
+`context` is `null` with `-g`, and `--files` adds `files[]` (`kind`,
 `target`, `environment`, `source`) to each Environment.
 
 Each Environment also gets a `◦ context ~N tokens` line: an estimate of what it
 adds to every session (its instructions in full, and the name and description of
 each skill; a skill's body loads only when used, and MCP servers are not counted).
 In a folder, the closing `Context` line is the total of a session started there,
-global Environments included.
+global Environments included, for the tool that loads the most (named on the
+line), each file once.
 
 ## Remove it
 

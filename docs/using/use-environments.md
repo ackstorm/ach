@@ -220,15 +220,20 @@ before you type anything.
              ✓ plugin  git
              ✓ mcp     gitlab
              ◦ context ~900 tokens (skill descriptions 900)
-     Context ~9.5k tokens in every session started here
+     Context ~9.5k tokens in every claude-code session started here
              900 this folder + 8.6k global (ackstorm 5.4k, team-run 3.2k)
 * Note: a skill counts by its name and description; its body loads only when used
 ```
 
-An instruction counts in full. A skill counts by its name and description:
-its body loads only when the skill is used. MCP servers are not counted. The
-last lines add up a session started in this folder, global Environments
-included; to lower the figure, uninstall an Environment you do not use here.
+An instruction counts in full, and so does a rule a plugin installs for
+Claude Code. A skill counts by its name and description: its body loads only
+when the skill is used. MCP servers are not counted. An Environment hydrated
+for several tools shows the figure of the one that loads the most.
+
+The last lines add up a session started in this folder, global Environments
+included. A session runs one tool, so the total is the figure of the tool
+that loads the most, named on the line, and a file two Environments install
+counts once. To lower it, uninstall an Environment you do not use here.
 
 `-o json` prints what the text shows as one object:
 
@@ -243,14 +248,16 @@ included; to lower the figure, uninstall an Environment you do not use here.
     "context": {"tokens": 900, "instructions": 0, "skills": 900},
     "server": {"state": "changed", "changes": [{"op": "+", "kind": "mcp", "name": "gitlab"}], "error": ""}
   }],
-  "context": {"tokens": 9500, "project": 900, "global": {"ackstorm": 5400, "team-run": 3200}}
+  "context": {"target": "claude-code", "tokens": 9500, "project": 900,
+              "global": {"ackstorm": 5400, "team-run": 3200}}
 }
 ```
 
 `scope` is `project` or `global`. `server.state` is `up_to_date`, `changed`,
-`unknown` (hydrated before versions were recorded) or `error`; `server` is
-`null` with `--offline`. The top-level `context` is `null` with `-g`, which
-describes no folder. `--files` adds `files` to each Environment, one
+`unknown` (hydrated before versions were recorded) or `error`, also when the
+server could not be asked at all (no login); `server` is `null` only with
+`--offline`. The top-level `context` is for the tool in `target` and is `null`
+with `-g`, which describes no folder. `--files` adds `files` to each Environment, one
 `{kind, target, environment, source}` per file.
 
 ## Remove

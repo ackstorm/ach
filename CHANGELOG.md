@@ -10,7 +10,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ### Added
 
-- `ach-cli environment status` shows the context cost of what is hydrated: per Environment, an estimate of the tokens its instructions and skill descriptions add to every session, and, in a folder, the total of a session started there, global Environments included. A skill counts by its name and description, since its body loads only when used. `-o json` carries the same figures as whole tokens, and what changed on the server since the last hydrate.
+- `ach-cli environment status` shows the context cost of what is hydrated: per Environment, an estimate of the tokens its instructions and skill descriptions add to every session, and, in a folder, the total of a session started there, global Environments included, for the tool that loads the most. A skill counts by its name and description, since its body loads only when used. `-o json` carries the same figures as whole tokens, and what changed on the server since the last hydrate.
 
 ### Changed
 

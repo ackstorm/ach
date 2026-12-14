@@ -142,6 +142,7 @@ type statusJSON struct {
 		Files []render.StateEntryView `json:"files"`
 	} `json:"environments"`
 	Context *struct {
+		Target          string
 		Tokens, Project int
 		Global          map[string]int
 	} `json:"context"`
@@ -311,6 +312,17 @@ func TestStatus_DefaultView(t *testing.T) {
 	}
 }
 
+func writeUnder(t *testing.T, root, rel, body string) {
+	t.Helper()
+	p := filepath.Join(root, rel)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // The context cost counts an instruction in full and a skill by its name and
 // description, counts an Environment hydrated for two targets once, and adds
 // the global Environments to the folder total.
@@ -318,16 +330,7 @@ func TestStatus_ContextCost(t *testing.T) {
 	dir := writeListState(t, `{"schemaVersion":"3","environment":"prod","adapter":{"id":"claude-code"},
   "instructions":[{"target":".claude/rules/ach-team.md","hash":"h","source":"team"}],
   "skills":[{"target":".claude/skills/triage/SKILL.md","hash":"h","source":"triage"}]}`)
-	write := func(root, rel, body string) {
-		t.Helper()
-		p := filepath.Join(root, rel)
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	write := func(root, rel, body string) { writeUnder(t, root, rel, body) }
 	skill := "---\nname: triage\ndescription: " + strings.Repeat("d", 264) + "\n---\n" + strings.Repeat("body ", 5000)
 	write(dir, ".claude/rules/ach-team.md", strings.Repeat("i", 5400))
 	write(dir, ".claude/skills/triage/SKILL.md", skill)
@@ -348,7 +351,7 @@ func TestStatus_ContextCost(t *testing.T) {
 	}
 	for _, want := range []string{
 		"             ◦ context ~2.1k tokens (instructions 2.0k, skill descriptions 100)\n",
-		"     Context ~3.1k tokens in every session started here\n",
+		"     Context ~3.1k tokens in every claude-code session started here\n",
 		"             2.1k this folder + 1.0k global (company 1.0k)\n",
 		"* Note: a skill counts by its name and description; its body loads only when used\n",
 	} {
@@ -366,8 +369,67 @@ func TestStatus_ContextCost(t *testing.T) {
 	if c := got.Environments[0].Context; c.Tokens != 2100 || c.Instructions != 2000 || c.Skills != 100 {
 		t.Errorf("environment context = %+v", c)
 	}
-	if c := got.Context; c.Tokens != 3100 || c.Project != 2100 || c.Global["company"] != 1000 {
+	c := got.Context
+	if c.Target != "claude-code" || c.Tokens != 3100 || c.Project != 2100 || c.Global["company"] != 1000 {
 		t.Errorf("context = %+v", c)
+	}
+}
+
+// The total is what the tool that loads the most loads, each file once: two
+// Environments recording one file do not double it, and another tool's files
+// are not added to it.
+func TestStatus_ContextTotalOneToolEachFileOnce(t *testing.T) {
+	dir := writeListState(t, `{"schemaVersion":"3","environment":"a","adapter":{"id":"claude-code"},
+  "instructions":[{"target":".claude/rules/ach-shared.md","hash":"h","source":"shared"}]}`)
+	writeUnder(t, dir, ".ach/b/state-claude-code.json", `{"schemaVersion":"3","environment":"b",
+  "adapter":{"id":"claude-code"},
+  "instructions":[{"target":".claude/rules/ach-shared.md","hash":"h","source":"shared"}]}`)
+	writeUnder(t, dir, ".claude/rules/ach-shared.md", strings.Repeat("i", 5400))
+	writeUnder(t, dir, ".ach/c/state-codex.json", `{"schemaVersion":"3","environment":"c","adapter":{"id":"codex"},
+  "instructions":[{"target":".codex/ach/big.md","hash":"h","source":"big"}]}`)
+	writeUnder(t, dir, ".codex/ach/big.md", strings.Repeat("i", 4050))
+
+	out, _, err := executeList(t, dir, "-o", "json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := decodeStatus(t, out).Context; c.Target != "claude-code" || c.Tokens != 2000 || c.Project != 2000 {
+		t.Errorf("context = %+v, want claude-code 2000", c)
+	}
+}
+
+// A plugin's rules load in every Claude Code session, like an instruction.
+func TestStatus_ContextCountsPluginRules(t *testing.T) {
+	dir := writeListState(t, `{"schemaVersion":"3","environment":"prod","adapter":{"id":"claude-code"},
+  "plugins":[{"target":".claude/rules/style.md","hash":"h","source":"lint"},
+             {"target":".claude/commands/lint/run.md","hash":"h","source":"lint"}]}`)
+	writeUnder(t, dir, ".claude/rules/style.md", strings.Repeat("r", 2700))
+	writeUnder(t, dir, ".claude/commands/lint/run.md", strings.Repeat("c", 2700))
+
+	out, _, err := executeList(t, dir, "-o", "json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := decodeStatus(t, out).Environments[0].Context; c.Instructions != 1000 || c.Tokens != 1000 {
+		t.Errorf("context = %+v, want the rule alone, 1000", c)
+	}
+}
+
+// In the home folder, however it is spelled, its Environments count once.
+func TestStatus_ContextHomeFolderCountsOnce(t *testing.T) {
+	dir := t.TempDir()
+	home := filepath.Join(dir, testHome)
+	writeUnder(t, home, ".ach/company/state-claude-code.json", `{"schemaVersion":"3","environment":"company",
+  "adapter":{"id":"claude-code"},
+  "instructions":[{"target":".claude/rules/ach-company.md","hash":"h","source":"company"}]}`)
+	writeUnder(t, home, ".claude/rules/ach-company.md", strings.Repeat("i", 2700))
+
+	out, _, err := executeList(t, dir, "-o", "json", "--dir", home+string(filepath.Separator))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := decodeStatus(t, out).Context; c.Tokens != 1000 || len(c.Global) != 0 {
+		t.Errorf("context = %+v, want 1000 and no global", c)
 	}
 }
 
@@ -516,6 +578,25 @@ func TestStatus_OfflineNeverCallsServer(t *testing.T) {
 	}
 	if calls != 0 {
 		t.Errorf("--offline called the server %d times", calls)
+	}
+}
+
+// A check that cannot start is an error on every Environment, not the null of
+// a server that was not asked.
+func TestStatus_JSONServerErrorWithoutCredential(t *testing.T) {
+	dir := writeListState(t, recordedState)
+	credTestEnv(t)
+	out, err := runStatus(t, dir, "-o", "json")
+	if err == nil {
+		t.Fatalf("want an error without a credential, got:\n%s", out)
+	}
+	// Outside the root command, cobra prints the usage after the JSON.
+	var got statusJSON
+	if derr := json.NewDecoder(strings.NewReader(out)).Decode(&got); derr != nil {
+		t.Fatalf("not JSON: %v\n%s", derr, out)
+	}
+	if s := got.Environments[0].Server; s == nil || s.State != "error" || s.Error == "" {
+		t.Errorf("server = %+v in:\n%s", s, out)
 	}
 }
 
