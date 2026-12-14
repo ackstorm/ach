@@ -203,13 +203,55 @@ Environment only.
 ```bash
 ach-cli environment status                    # this folder
 ach-cli environment status <environment> -g   # the global install
-ach-cli environment status --files            # every file hydrate wrote
+ach-cli environment status --files            # also every file hydrate wrote
 ach-cli environment status --offline          # without asking the server
+ach-cli environment status -o json            # the same report, for a script or an agent
 ```
 
 `status` lists what is installed and the files you edited, then asks the
 server whether each Environment changed since you hydrated it: `up to date`,
 or `+` added, `-` removed, `~` new content. It downloads nothing.
+
+It also estimates the context cost: the tokens a tool loads in every session
+before you type anything.
+
+```text
+ Environment tools-gitlab-rw (claude-code, opencode · project)
+             ✓ plugin  git
+             ✓ mcp     gitlab
+             ◦ context ~900 tokens (skill descriptions 900)
+     Context ~9.5k tokens in every session started here
+             900 this folder + 8.6k global (ackstorm 5.4k, team-run 3.2k)
+* Note: a skill counts by its name and description; its body loads only when used
+```
+
+An instruction counts in full. A skill counts by its name and description:
+its body loads only when the skill is used. MCP servers are not counted. The
+last lines add up a session started in this folder, global Environments
+included; to lower the figure, uninstall an Environment you do not use here.
+
+`-o json` prints what the text shows as one object:
+
+```json
+{
+  "environments": [{
+    "name": "tools-gitlab-rw",
+    "scope": "project",
+    "targets": ["claude-code", "opencode"],
+    "items": [{"kind": "plugin", "name": "git", "targets": ["claude-code", "opencode"]}],
+    "edited": [],
+    "context": {"tokens": 900, "instructions": 0, "skills": 900},
+    "server": {"state": "changed", "changes": [{"op": "+", "kind": "mcp", "name": "gitlab"}], "error": ""}
+  }],
+  "context": {"tokens": 9500, "project": 900, "global": {"ackstorm": 5400, "team-run": 3200}}
+}
+```
+
+`scope` is `project` or `global`. `server.state` is `up_to_date`, `changed`,
+`unknown` (hydrated before versions were recorded) or `error`; `server` is
+`null` with `--offline`. The top-level `context` is `null` with `-g`, which
+describes no folder. `--files` adds `files` to each Environment, one
+`{kind, target, environment, source}` per file.
 
 ## Remove
 

@@ -3,7 +3,6 @@
 package render_test
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 
@@ -56,42 +55,6 @@ func TestFormatStateList_Table(t *testing.T) {
 	}
 }
 
-// TestFormatStateListJSON_Deterministic asserts the --json renderer is
-// byte-identical across two calls with the same logical set, regardless
-// of input order (sorted before marshalling).
-func TestFormatStateListJSON_Deterministic(t *testing.T) {
-	a := []render.StateEntryView{
-		{Kind: "plugin", Target: "b", Environment: "prod"},
-		{Kind: "instruction", Target: "a", Environment: "prod"},
-	}
-	// Same set, reversed order.
-	b := []render.StateEntryView{
-		{Kind: "instruction", Target: "a", Environment: "prod"},
-		{Kind: "plugin", Target: "b", Environment: "prod"},
-	}
-
-	out1, err := render.FormatStateListJSON(a)
-	if err != nil {
-		t.Fatalf("FormatStateListJSON(a): %v", err)
-	}
-	out2, err := render.FormatStateListJSON(b)
-	if err != nil {
-		t.Fatalf("FormatStateListJSON(b): %v", err)
-	}
-	if out1 != out2 {
-		t.Fatalf("JSON not deterministic across input orders:\n a=%q\n b=%q", out1, out2)
-	}
-
-	// Output decodes back to the full entry set.
-	var decoded []render.StateEntryView
-	if err := json.Unmarshal([]byte(out1), &decoded); err != nil {
-		t.Fatalf("unmarshal JSON output: %v\n%s", err, out1)
-	}
-	if len(decoded) != len(a) {
-		t.Fatalf("round-trip count: want %d, got %d", len(a), len(decoded))
-	}
-}
-
 // TestFormatStateList_DedupesIdenticalRows asserts that rows identical across
 // (Kind, Target, Environment) are collapsed to a single display row while
 // preserving first-seen order and leaving unique rows untouched (detailed=true).
@@ -108,18 +71,6 @@ func TestFormatStateList_DedupesIdenticalRows(t *testing.T) {
 	}
 	if got := strings.Count(out, "CLAUDE.md"); got != 1 {
 		t.Errorf("CLAUDE.md appears %d times, want 1:\n%s", got, out)
-	}
-}
-
-// TestFormatStateListJSON_EmptyIsArray asserts nil input yields a stable
-// empty JSON array (never "null").
-func TestFormatStateListJSON_EmptyIsArray(t *testing.T) {
-	out, err := render.FormatStateListJSON(nil)
-	if err != nil {
-		t.Fatalf("FormatStateListJSON(nil): %v", err)
-	}
-	if strings.TrimSpace(out) != "[]" {
-		t.Fatalf("nil input: want %q, got %q", "[]", strings.TrimSpace(out))
 	}
 }
 

@@ -63,7 +63,8 @@ func StageSkillBody(body io.Reader, sizeCap int64) ([]byte, error) {
 // separately in validateSkillName).
 var skillNameRe = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
-type skillFrontmatter struct {
+// SkillFrontmatter is the part of a SKILL.md a tool lists in every session.
+type SkillFrontmatter struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 }
@@ -138,7 +139,7 @@ func VerifySkillContents(r io.Reader) error {
 		if err != nil {
 			return fmt.Errorf("skill: read SKILL.md: %w", errors.Join(err, sourceserr.ErrUpstreamInvalid))
 		}
-		fm, err := parseSkillFrontmatter(body)
+		fm, err := ParseSkillFrontmatter(body)
 		if err != nil {
 			return err // already wraps ErrUpstreamInvalid
 		}
@@ -156,8 +157,9 @@ func VerifySkillContents(r io.Reader) error {
 	return nil
 }
 
-func parseSkillFrontmatter(body []byte) (skillFrontmatter, error) {
-	var fm skillFrontmatter
+// ParseSkillFrontmatter reads the frontmatter of a SKILL.md.
+func ParseSkillFrontmatter(body []byte) (SkillFrontmatter, error) {
+	var fm SkillFrontmatter
 	s := strings.TrimLeft(string(body), "\ufeff \t\r\n")
 	if !strings.HasPrefix(s, "---") {
 		return fm, fmt.Errorf("skill: SKILL.md missing frontmatter: %w", sourceserr.ErrUpstreamInvalid)

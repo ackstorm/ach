@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -40,6 +41,10 @@ func writeListState(t *testing.T, body string) string {
 	return dir
 }
 
+// testHome is the home folder of a status test, under its workspace, so the
+// global Environments it sees are the ones the test wrote there.
+const testHome = ".home"
+
 // executeList runs newEnvStatusCmd against a fixed workspace cwd (via the
 // listWorkspaceCwd seam) and returns stdout, exit code, raw error.
 func executeList(t *testing.T, workspaceCwd string, args ...string) (string, exit.Code, error) {
@@ -47,6 +52,7 @@ func executeList(t *testing.T, workspaceCwd string, args ...string) (string, exi
 	prev := listWorkspaceCwd
 	listWorkspaceCwd = func() (string, error) { return workspaceCwd, nil }
 	t.Cleanup(func() { listWorkspaceCwd = prev })
+	t.Setenv("HOME", filepath.Join(workspaceCwd, testHome))
 
 	cmd := newEnvStatusCmd()
 	var outBuf, errBuf bytes.Buffer
@@ -116,50 +122,92 @@ func TestList_MissingState(t *testing.T) {
 	}
 }
 
-// TestList_JSON asserts -o json emits valid JSON the test can unmarshal
-// back to the entry set, with the correct derived kinds + targets.
+// statusJSON is the shape `environment status -o json` prints.
+type statusJSON struct {
+	Environments []struct {
+		Name    string   `json:"name"`
+		Scope   string   `json:"scope"`
+		Targets []string `json:"targets"`
+		Items   []struct {
+			Kind, Name string
+			Targets    []string
+		} `json:"items"`
+		Edited  []string `json:"edited"`
+		Context struct{ Tokens, Instructions, Skills int }
+		Server  *struct {
+			State   string
+			Changes []struct{ Op, Kind, Name string }
+			Error   string
+		} `json:"server"`
+		Files []render.StateEntryView `json:"files"`
+	} `json:"environments"`
+	Context *struct {
+		Tokens, Project int
+		Global          map[string]int
+	} `json:"context"`
+}
+
+func decodeStatus(t *testing.T, out string) statusJSON {
+	t.Helper()
+	var got statusJSON
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, out)
+	}
+	return got
+}
+
+// TestList_JSON asserts -o json carries each Environment with its items, and
+// its file rows only with --files.
 func TestList_JSON(t *testing.T) {
-	body := `{
-  "schemaVersion": "3",
-  "environment": "stg",
-  "profile": "default",
-  "plugins": [
-    {"target": ".claude/plugins/a", "hash": "xxh3:1", "sourceHash": "xxh3:1"},
-    {"target": ".claude/plugins/b", "hash": "xxh3:2", "sourceHash": "xxh3:2"}
-  ],
-  "artifacts": [
-    {"target": ".ach/artifacts/data", "hash": "xxh3:3", "sourceHash": "xxh3:3"}
-  ]
-}`
-	dir := writeListState(t, body)
+	dir := writeListState(t, `{"schemaVersion":"3","environment":"stg","adapter":{"id":"claude-code"},
+  "plugins":[{"target":".claude/plugins/a","hash":"xxh3:1","sourceHash":"xxh3:1","source":"a"}],
+  "artifacts":[{"target":".ach/artifacts/data","hash":"xxh3:3","sourceHash":"xxh3:3","source":"data"}]}`)
 	out, code, err := executeList(t, dir, "-o", "json")
-	if err != nil {
-		t.Fatalf("status -o json: unexpected error: %v", err)
+	if err != nil || code != exit.OK {
+		t.Fatalf("status -o json: code=%d err=%v", code, err)
 	}
-	if code != exit.OK {
-		t.Fatalf("status -o json: want exit OK, got %d", code)
+	got := decodeStatus(t, out)
+	if len(got.Environments) != 1 {
+		t.Fatalf("want one environment, got:\n%s", out)
 	}
-
-	var decoded []render.StateEntryView
-	if uerr := json.Unmarshal([]byte(out), &decoded); uerr != nil {
-		t.Fatalf("status -o json: output not valid JSON: %v\n%s", uerr, out)
+	e := got.Environments[0]
+	if e.Name != "stg" || e.Scope != "project" || !slices.Equal(e.Targets, []string{"claude-code"}) {
+		t.Errorf("environment = %+v", e)
 	}
-	if len(decoded) != 3 {
-		t.Fatalf("status -o json: want 3 entries, got %d:\n%s", len(decoded), out)
+	if len(e.Items) != 2 || e.Items[0].Kind != "plugin" || e.Items[0].Name != "a" ||
+		!slices.Equal(e.Items[0].Targets, []string{"claude-code"}) || e.Items[1].Kind != "artifact" {
+		t.Errorf("items = %+v", e.Items)
 	}
-
-	byTarget := map[string]string{}
-	for _, e := range decoded {
-		byTarget[e.Target] = e.Kind
-		if e.Environment != "stg" {
-			t.Errorf("entry %q: want env stg, got %q", e.Target, e.Environment)
+	if e.Server != nil || e.Files != nil {
+		t.Errorf("--offline without --files: server = %+v, files = %+v", e.Server, e.Files)
+	}
+	// Every key is present, also when it holds nothing.
+	for _, want := range []string{`"edited": []`, `"server": null`, `"global": {}`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s in:\n%s", want, out)
 		}
 	}
-	if byTarget[".claude/plugins/a"] != "plugin" {
-		t.Errorf("derived kind for plugin a: want plugin, got %q", byTarget[".claude/plugins/a"])
+
+	out, _, err = executeList(t, dir, "-o", "json", "--files")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if byTarget[".ach/artifacts/data"] != "artifact" {
-		t.Errorf("derived kind for artifact: want artifact, got %q", byTarget[".ach/artifacts/data"])
+	files := decodeStatus(t, out).Environments[0].Files
+	want := render.StateEntryView{Kind: "plugin", Target: ".claude/plugins/a", Environment: "stg", Source: "a"}
+	if len(files) != 2 || files[0] != want {
+		t.Errorf("files = %+v", files)
+	}
+}
+
+// Nothing hydrated is an empty list, not an error.
+func TestStatus_JSONNothingHydrated(t *testing.T) {
+	out, _, err := executeList(t, t.TempDir(), "-o", "json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := decodeStatus(t, out)
+	if !strings.Contains(out, `"environments": []`) || got.Context == nil || got.Context.Tokens != 0 {
+		t.Errorf("got:\n%s", out)
 	}
 }
 
@@ -181,12 +229,13 @@ func TestList_OutToBuffer(t *testing.T) {
 	prev := listWorkspaceCwd
 	listWorkspaceCwd = func() (string, error) { return dir, nil }
 	t.Cleanup(func() { listWorkspaceCwd = prev })
+	t.Setenv("HOME", filepath.Join(dir, testHome))
 
 	cmd := newEnvStatusCmd()
 	var outBuf bytes.Buffer
 	cmd.SetOut(&outBuf)
 	// --files: use detailed view so the individual path appears.
-	cmd.SetArgs([]string{"--files"})
+	cmd.SetArgs([]string{"--files", "--offline"})
 	if err := cmd.ExecuteContext(context.Background()); err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -214,12 +263,8 @@ func TestStatus_PositionalEnvJSON(t *testing.T) {
 	if err != nil || code != exit.OK {
 		t.Fatalf("status demo -o json: code=%d err=%v", code, err)
 	}
-	var decoded []render.StateEntryView
-	if uerr := json.Unmarshal([]byte(out), &decoded); uerr != nil {
-		t.Fatalf("not JSON: %v\n%s", uerr, out)
-	}
-	if len(decoded) != 1 || decoded[0].Target != ".claude/plugins/a" || decoded[0].Environment != "demo" {
-		t.Fatalf("want only demo's row, got %+v", decoded)
+	if got := decodeStatus(t, out).Environments; len(got) != 1 || got[0].Name != "demo" {
+		t.Fatalf("want only demo, got:\n%s", out)
 	}
 }
 
@@ -266,6 +311,66 @@ func TestStatus_DefaultView(t *testing.T) {
 	}
 }
 
+// The context cost counts an instruction in full and a skill by its name and
+// description, counts an Environment hydrated for two targets once, and adds
+// the global Environments to the folder total.
+func TestStatus_ContextCost(t *testing.T) {
+	dir := writeListState(t, `{"schemaVersion":"3","environment":"prod","adapter":{"id":"claude-code"},
+  "instructions":[{"target":".claude/rules/ach-team.md","hash":"h","source":"team"}],
+  "skills":[{"target":".claude/skills/triage/SKILL.md","hash":"h","source":"triage"}]}`)
+	write := func(root, rel, body string) {
+		t.Helper()
+		p := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	skill := "---\nname: triage\ndescription: " + strings.Repeat("d", 264) + "\n---\n" + strings.Repeat("body ", 5000)
+	write(dir, ".claude/rules/ach-team.md", strings.Repeat("i", 5400))
+	write(dir, ".claude/skills/triage/SKILL.md", skill)
+	// The same Environment for a second target, with the same content.
+	write(dir, ".ach/prod/state-opencode.json", `{"schemaVersion":"3","environment":"prod","adapter":{"id":"opencode"},
+  "instructions":[{"target":".opencode/ach/team.md","hash":"h","source":"team"}]}`)
+	write(dir, ".opencode/ach/team.md", strings.Repeat("i", 5400))
+
+	home := filepath.Join(dir, testHome)
+	write(home, ".ach/company/state-claude-code.json", `{"schemaVersion":"3","environment":"company",
+  "adapter":{"id":"claude-code"},
+  "instructions":[{"target":".claude/rules/ach-company.md","hash":"h","source":"company"}]}`)
+	write(home, ".claude/rules/ach-company.md", strings.Repeat("i", 2700))
+
+	out, _, err := executeList(t, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"             ◦ context ~2.1k tokens (instructions 2.0k, skill descriptions 100)\n",
+		"     Context ~3.1k tokens in every session started here\n",
+		"             2.1k this folder + 1.0k global (company 1.0k)\n",
+		"* Note: a skill counts by its name and description; its body loads only when used\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+
+	// The JSON carries the same figures, as whole tokens.
+	out, _, err = executeList(t, dir, "-o", "json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := decodeStatus(t, out)
+	if c := got.Environments[0].Context; c.Tokens != 2100 || c.Instructions != 2000 || c.Skills != 100 {
+		t.Errorf("environment context = %+v", c)
+	}
+	if c := got.Context; c.Tokens != 3100 || c.Project != 2100 || c.Global["company"] != 1000 {
+		t.Errorf("context = %+v", c)
+	}
+}
+
 // versionServer serves POST /platform/hydrate/version with the given items per
 // environment and points the synthetic profile at it.
 func versionServer(t *testing.T, items map[string][]map[string]string, calls *int) {
@@ -291,6 +396,7 @@ func runStatus(t *testing.T, dir string, args ...string) (string, error) {
 	prev := listWorkspaceCwd
 	listWorkspaceCwd = func() (string, error) { return dir, nil }
 	t.Cleanup(func() { listWorkspaceCwd = prev })
+	t.Setenv("HOME", filepath.Join(dir, testHome))
 	cmd := newEnvStatusCmd()
 	var out bytes.Buffer
 	cmd.SetOut(&out)
@@ -397,16 +503,43 @@ func TestStatus_NoRecordedVersion(t *testing.T) {
 	}
 }
 
-func TestStatus_LocalModesNeverCallServer(t *testing.T) {
+// --offline is the one switch that keeps status off the server, whatever the
+// output.
+func TestStatus_OfflineNeverCallsServer(t *testing.T) {
 	dir := writeListState(t, recordedState)
 	var calls int
 	versionServer(t, nil, &calls)
-	for _, args := range [][]string{{"--offline"}, {"-o", "json"}, {"--files"}} {
+	for _, args := range [][]string{{"--offline"}, {"--offline", "-o", "json"}, {"--offline", "--files"}} {
 		if _, err := runStatus(t, dir, args...); err != nil {
 			t.Fatalf("%v: %v", args, err)
 		}
 	}
 	if calls != 0 {
-		t.Errorf("local modes called the server %d times", calls)
+		t.Errorf("--offline called the server %d times", calls)
+	}
+}
+
+// -o json asks the server like the text does, and carries its answer.
+func TestStatus_JSONCarriesServerChanges(t *testing.T) {
+	dir := writeListState(t, recordedState)
+	var calls int
+	versionServer(t, map[string][]map[string]string{"prod": {
+		{"kind": "plugin", "name": "keep", "rev": "1"},
+		{"kind": "mcp", "name": "new-mcp"},
+	}}, &calls)
+	out, err := runStatus(t, dir, "-o", "json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := decodeStatus(t, out).Environments[0].Server
+	if calls != 1 || s == nil || s.State != "changed" {
+		t.Fatalf("calls = %d, server = %+v in:\n%s", calls, s, out)
+	}
+	got := make([]string, 0, len(s.Changes))
+	for _, ch := range s.Changes {
+		got = append(got, ch.Op+" "+ch.Kind+"/"+ch.Name)
+	}
+	if want := []string{"+ mcp/new-mcp", "- plugin/moved", "- skill/gone"}; !slices.Equal(got, want) {
+		t.Errorf("changes = %v, want %v", got, want)
 	}
 }
