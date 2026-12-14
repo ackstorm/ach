@@ -107,29 +107,34 @@ func (m tuiModel) footer() (keys, ran string) {
 		return tuiKeys("u", "update", "f", other, "↑↓", "scroll", "esc", "back", "q", "quit"),
 			"u runs  ach-cli " + strings.Join(tuiUpdateArgs(e), " ")
 	}
+	var pairs []string
 	switch m.tab {
 	case tabInstalled:
 		ran = "ran  ach-cli environment status"
-		if !hasEnv {
-			return tuiKeys("2", "add an Environment", "r", "reload", "q", "quit"), ran
+		pairs = []string{"2", "add an Environment"}
+		if hasEnv {
+			pairs = []string{"↑↓", "move", "enter", "open", "u", "update this one", "U", "update all"}
 		}
-		return tuiKeys("↑↓", "move", "enter", "open", "u", "update this one", "U", "update all",
-			"r", "reload", "q", "quit"), ran
 	case tabAdd:
 		ran = "ran  ach-cli environment list"
 		if rows := m.filtered(); len(rows) > 0 {
 			ran += "  ·  ach-cli environment describe " + rows[m.cur[tabAdd]].Name
 		}
-		return tuiKeys("/", "filter", "↑↓", "move", "space", "choose", "enter", "hydrate", "r", "reload", "q", "quit"), ran
+		pairs = []string{"/", "filter", "↑↓", "move", "space", "choose", "enter", "hydrate"}
 	case tabMCP:
 		ran = "ran  ach-cli mcp list"
 		if rows := m.serverRows(); len(rows) > 0 {
 			ran += "  ·  ach-cli mcp describe " + rows[m.cur[tabMCP]].name
 		}
-		return tuiKeys("↑↓", "move", "l", "sign in to the server", "r", "reload", "q", "quit"), ran
+		pairs = []string{"↑↓", "move", "l", "sign in to the server"}
 	default:
-		return tuiKeys("↑↓", "move", "r", "reload", "q", "quit"), "ran  ach-cli environment status"
+		ran = "ran  ach-cli environment status"
+		pairs = []string{"↑↓", "move"}
 	}
+	if m.serverErr != nil {
+		pairs = append(pairs, "s", "sign in")
+	}
+	return tuiKeys(append(pairs, "r", "reload", "q", "quit")...), ran
 }
 
 // working is the turning mark of a running command and how long it has run.
@@ -325,6 +330,8 @@ func tuiEnvTitle(e tuiEnv) string {
 
 func (m tuiModel) installedLines(w, h int) []string {
 	switch {
+	case !m.loaded:
+		return []string{tuiPaint(dim, "reading what is hydrated…")}
 	case m.loadErr != nil:
 		return []string{tuiPaint(red, m.loadErr.Error())}
 	case len(m.envs) == 0:
@@ -679,7 +686,10 @@ func (m tuiModel) toolLines(w int) (title string, lines []string) {
 }
 
 func (m tuiModel) contextLines(w, h int) []string {
-	if len(m.envs) == 0 {
+	switch {
+	case !m.loaded:
+		return []string{tuiPaint(dim, "reading what is hydrated…")}
+	case len(m.envs) == 0:
 		return []string{"Nothing is hydrated here or globally."}
 	}
 	names := make([]string, 0, len(m.envs))

@@ -85,6 +85,7 @@ type tuiModel struct {
 
 	envs      []tuiEnv
 	context   *statusContext // what a session started in the folder loads
+	loaded    bool           // the hydrated Environments were read
 	loadErr   error
 	profile   string
 	notice    string // the server's version warning
@@ -200,7 +201,7 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 	case tuiInstalledMsg:
-		m.envs, m.context, m.loadErr = msg.envs, msg.context, msg.err
+		m.envs, m.context, m.loadErr, m.loaded = msg.envs, msg.context, msg.err, true
 		m.open = m.open && len(m.envs) > 0
 		m.clamp()
 		// A load asks the server in turn: the Environments the user may use,

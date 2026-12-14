@@ -4,6 +4,11 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Fixed
+
+- `ach-cli tui`: while it reads what is hydrated, the Installed and Context tabs say so; before, they said "Nothing is hydrated here or globally" until the list arrived.
+- `ach-cli tui`: when the server is not reached, the keys at the bottom list `s` (sign in) on every tab; before, only the top right corner named it.
+
 ## [1.3.32] - 2026-12-14
 
 ### Breaking
