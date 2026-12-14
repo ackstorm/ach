@@ -146,15 +146,33 @@ with the whole Environment only.
 ```bash
 ach-cli environment status                          # this folder: every hydrated Environment
 ach-cli environment status <environment> -g         # the global install
-ach-cli environment status --files                  # every file hydrate wrote, with its path
+ach-cli environment status --files                  # also every file hydrate wrote, with its path
 ach-cli environment status --offline                # local state only, no server
+ach-cli environment status -o json                  # the same report as one JSON object
 ```
 
 `environment status` shows what is installed, then asks the server whether
 each Environment changed since its last hydrate: `up to date`, or `+` added
 to the Environment, `-` removed, `~` new content. It downloads nothing. A
 folder hydrated by an older ach-cli says `version unknown` until its next
-hydrate. `--offline` skips the server; `--files` and `-o json` are local only.
+hydrate. Only `--offline` skips the server.
+
+`-o json` carries what the text shows: `environments[]` with `name`, `scope`
+(`project` or `global`), `targets`, `items[]` (`kind`, `name`, `targets`),
+`edited[]`, `context` (`tokens`, `instructions`, `skills`) and `server`
+(`state`: `up_to_date`, `changed`, `unknown` or `error`; `changes[]` with `op`,
+`kind`, `name`; `error`), plus the folder total `context` (`target`, the tool it
+is for, `tokens`, `project`, `global` by Environment name). `server` is `null`
+only with `--offline`; when the server cannot be asked (no login), every
+Environment has `state: "error"` and the command exits 1. The top-level
+`context` is `null` with `-g`, and `--files` adds `files[]` (`kind`,
+`target`, `environment`, `source`) to each Environment.
+
+Each Environment also gets a `◦ context ~N tokens` line: an estimate of what it
+adds to every session (its instructions in full, and the name and description of
+each skill; a skill's body loads only when used, and MCP servers are not counted).
+In a folder, the closing `Context` line is the total of a session started there,
+global Environments included, for the tool that loads the most, each file once.
 
 ## Remove it
 

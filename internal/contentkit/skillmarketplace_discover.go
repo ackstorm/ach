@@ -135,7 +135,7 @@ func DiscoverSkillsInTree(tarball []byte, subPath string) (archiveRoot string, s
 		if e != nil {
 			return "", nil, fmt.Errorf("skillmkt: read %s: %w", rel, e)
 		}
-		fm, e := parseSkillFrontmatter(body)
+		fm, e := ParseSkillFrontmatter(body)
 		if e != nil {
 			continue // malformed → not a valid skill
 		}

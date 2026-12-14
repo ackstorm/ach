@@ -3,15 +3,14 @@
 package render
 
 import (
-	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
 	"text/tabwriter"
 )
 
-// StateEntryView is the per-row shape rendered by FormatStateList +
-// FormatStateListJSON for `ach-cli environment status` (LIFE-03 / D-31). It is a lean,
+// StateEntryView is the per-row shape rendered by FormatStateList and carried
+// by `ach-cli environment status -o json --files`. It is a lean,
 // plain-data local view — the cmd layer (cmd/ach-cli/cmd/list.go) builds
 // these by walking the state.File buckets, deriving Kind from the owning
 // bucket (state.FileEntry carries no kind field) and Environment from
@@ -20,8 +19,7 @@ import (
 // Defining the view here (rather than importing internal/cli/state) keeps
 // the render package free of any state-package coupling beyond this plain
 // struct — mirroring the EnvView lean-copy convention so render stays
-// dependency-light (no k8s.io/* either). json tags are present so the
-// --json renderer produces a stable wire shape.
+// dependency-light (no k8s.io/* either).
 type StateEntryView struct {
 	Kind        string `json:"kind"`
 	Target      string `json:"target"`
@@ -89,32 +87,4 @@ func FormatStateList(entries []StateEntryView, detailed bool) string {
 	}
 	_ = tw.Flush()
 	return sb.String()
-}
-
-// FormatStateListJSON emits the machine-readable inventory for
-// `ach-cli environment status -o json`. Output is deterministic: entries are sorted by
-// (Kind, Target, Environment) before marshalling so two calls with the
-// same logical set produce byte-identical output regardless of the
-// caller's iteration order. Empty/nil input marshals to "[]\n" (a stable
-// empty-state machine document, never "null"). The trailing newline keeps
-// terminal output tidy and matches the table renderer's shape.
-func FormatStateListJSON(entries []StateEntryView) (string, error) {
-	// Copy so we never reorder the caller's slice; normalise nil → empty
-	// so json.Marshal yields "[]" rather than "null".
-	sorted := make([]StateEntryView, len(entries))
-	copy(sorted, entries)
-	sort.Slice(sorted, func(i, j int) bool {
-		if sorted[i].Kind != sorted[j].Kind {
-			return sorted[i].Kind < sorted[j].Kind
-		}
-		if sorted[i].Target != sorted[j].Target {
-			return sorted[i].Target < sorted[j].Target
-		}
-		return sorted[i].Environment < sorted[j].Environment
-	})
-	b, err := json.MarshalIndent(sorted, "", "  ")
-	if err != nil {
-		return "", err
-	}
-	return string(b) + "\n", nil
 }

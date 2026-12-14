@@ -19,6 +19,8 @@
 package cmd
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -33,6 +35,7 @@ import (
 	"github.com/ackstorm/ach/internal/cli/config"
 	"github.com/ackstorm/ach/internal/cli/exit"
 	"github.com/ackstorm/ach/internal/cli/hash"
+	"github.com/ackstorm/ach/internal/cli/httpclient"
 	"github.com/ackstorm/ach/internal/cli/hydrate"
 	"github.com/ackstorm/ach/internal/cli/render"
 	"github.com/ackstorm/ach/internal/cli/state"
@@ -52,10 +55,9 @@ func resolveListWorkspaceCwd() (string, error) {
 	return os.Getwd()
 }
 
-// newEnvStatusCmd returns the `ach-cli environment status` leaf — a thin,
-// static-read cobra command. All formatting lives in the render package
-// (env-list convention); RunE only resolves the state path, loads, walks
-// the buckets into []render.StateEntryView, and delegates rendering.
+// newEnvStatusCmd returns the `ach-cli environment status` leaf: RunE loads
+// the state files, builds one statusReport, asks the server unless --offline,
+// and renders the report as text or JSON.
 func newEnvStatusCmd() *cobra.Command {
 	var (
 		out         outputFlag
@@ -72,19 +74,28 @@ func newEnvStatusCmd() *cobra.Command {
 each Environment changed since it was hydrated.
 
 By default it prints, per Environment, its targets and scope, the installed
-items grouped by kind, and every projected file you edited since the last
-hydrate. It then asks the server whether each Environment changed since that
-hydrate: "up to date", or + added to the Environment, - removed from it,
-~ new content. It downloads nothing. --offline skips the server.
+items grouped by kind, its context cost, and every projected file you edited
+since the last hydrate. The context cost is an estimate of the tokens a tool
+loads in every session: the instructions in full, and the name and description
+of each skill (a skill's body loads only when used). An Environment hydrated
+for several tools counts as the one that loads the most. The folder view ends
+with the total of a session started there, global Environments included: the
+figure of the tool that loads the most, each file once.
 
-Use --files (-f) to list every projected file with its on-disk TARGET path,
-or -o json for machine-readable output; both are local only.
+It then asks the server whether each Environment changed since that hydrate:
+"up to date", or + added to the Environment, - removed from it, ~ new content.
+It downloads nothing. --offline skips the server.
+
+--files (-f) adds every projected file with its on-disk TARGET path. -o json
+prints the same report as one object: "environments" (name, scope, targets,
+items, edited, context, server, and files with --files) and "context", the
+folder total. "server" is null with --offline, "context" is null with -g.
 
 Without [env] (project scope) it lists every hydrated environment; -g
 (global scope) requires [env].
 
 An empty or missing state.json prints "No resources installed" (or an
-empty JSON array under -o json) and exits 0.`,
+empty "environments" list under -o json) and exits 0.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			env := ""
@@ -148,115 +159,93 @@ empty JSON array under -o json) and exits 0.`,
 				}
 			}
 
-			var entries []render.StateEntryView
-			for _, f := range files {
-				entries = append(entries, buildStateEntryViews(f)...)
-			}
-
-			if out.v == outputJSON {
-				js, jerr := render.FormatStateListJSON(entries)
-				if jerr != nil {
-					return &exit.CodedError{
-						Code:    exit.General,
-						Msg:     fmt.Sprintf("list: render JSON: %v", jerr),
-						Wrapped: jerr,
-					}
-				}
-				_, _ = fmt.Fprint(cmd.OutOrStdout(), js)
-				return nil
-			}
-
-			if len(entries) == 0 {
-				where := filepath.Join(cwd, ".ach")
-				if flagGlobal {
-					where = "the global scope ($HOME/.ach)"
-				}
-				_, _ = fmt.Fprintf(cmd.OutOrStdout(),
-					"No resources installed in %s; run `ach-cli environment hydrate <env>` (see `ach-cli environment list`)\n", where)
-				return nil
-			}
-			if flagFiles {
-				_, _ = fmt.Fprint(cmd.OutOrStdout(), render.FormatStateList(entries, true))
-				return nil
-			}
-			if err := renderStatus(newUI(cmd.OutOrStdout(), false), files, cwd, flagGlobal); err != nil {
+			report, err := buildStatus(files, cwd, flagGlobal, flagFiles)
+			if err != nil {
 				return err
 			}
-			if flagOffline {
-				return nil
+			w := cmd.OutOrStdout()
+			u := newUI(w, cred.Verbose)
+			asJSON := out.v == outputJSON
+			if !asJSON {
+				renderStatus(u, report, cwd, flagGlobal)
 			}
-			return checkVersions(cmd, cred, files)
+			var serr error
+			asked := false
+			if !flagOffline && len(report.Environments) > 0 {
+				serr = checkServer(cmd, cred, report.Environments, func() {
+					asked = true
+					if !asJSON {
+						u.verb("Checking", "%s against the server",
+							countNoun(len(report.Environments), "environment", "environments"))
+					}
+				})
+			}
+			if !asJSON {
+				if asked {
+					renderServer(u, report.Environments)
+				}
+				return serr
+			}
+			js, jerr := json.MarshalIndent(report, "", "  ")
+			if jerr != nil {
+				return &exit.CodedError{Code: exit.General, Msg: fmt.Sprintf("list: render JSON: %v", jerr), Wrapped: jerr}
+			}
+			_, _ = fmt.Fprintln(w, string(js))
+			return serr
 		},
 	}
 	registerOutputFlag(c, &out, "table", "json")
 	c.Flags().BoolVarP(&flagGlobal, "global", "g", false, "Use $HOME/.ach/<env> scope instead of cwd/.ach")
-	c.Flags().BoolVarP(&flagFiles, "files", "f", false, "List every projected file instead of a per-resource summary")
+	c.Flags().BoolVarP(&flagFiles, "files", "f", false, "Also list every projected file")
 	c.Flags().StringVar(&flagDir, "dir", "", "Workspace root override (default: cwd)")
 	c.Flags().BoolVar(&flagOffline, "offline", false, "Show local state only; do not ask the server what changed")
 	registerCredFlags(c, &cred)
 	return c
 }
 
-// checkVersions asks the server for each Environment's version and prints
-// "up to date", or what changed since the version recorded at the last
-// hydrate of each target.
-func checkVersions(cmd *cobra.Command, cred credFlags, files []*state.File) error {
+// Server states of an Environment, as `server.state` carries them.
+const (
+	serverUpToDate = "up_to_date"
+	serverChanged  = "changed"
+	serverUnknown  = "unknown"
+	serverError    = "error"
+)
+
+// checkServer asks the server what changed in each Environment since its last
+// hydrate and records the answer on it; every Environment records the error
+// when no request can be made. begin runs once the credential is resolved,
+// before the first request.
+func checkServer(cmd *cobra.Command, cred credFlags, envs []*statusEnv, begin func()) error {
 	c, err := resolveCred(cmd.Context(), cred)
+	if err == nil {
+		if uerr := config.ValidateSecureURL(c.BaseURL, config.InsecureFromEnv()); uerr != nil {
+			err = &exit.CodedError{Code: exit.General, Msg: uerr.Error(), Wrapped: uerr}
+		}
+	}
 	if err != nil {
+		for _, e := range envs {
+			e.Server = &statusServer{State: serverError, Changes: []statusChange{}, Error: err.Error()}
+		}
 		return err
 	}
-	if err := config.ValidateSecureURL(c.BaseURL, config.InsecureFromEnv()); err != nil {
-		return &exit.CodedError{Code: exit.General, Msg: err.Error(), Wrapped: err}
-	}
 	hc := newAPIClient(c.BaseURL, c.Bearer, hydrateHTTPClient, cred.Verbose, cmd.ErrOrStderr())
-
-	byEnv := map[string][]*state.File{}
-	var envs []string
-	for _, f := range files {
-		if byEnv[f.Environment] == nil {
-			envs = append(envs, f.Environment)
-		}
-		byEnv[f.Environment] = append(byEnv[f.Environment], f)
-	}
-	sort.Strings(envs)
-
-	u := newUI(cmd.OutOrStdout(), cred.Verbose)
-	u.verb("Checking", "%s against the server", countNoun(len(envs), "environment", "environments"))
+	begin()
 	failed := 0
-	for _, env := range envs {
-		current, err := fetchEnvVersion(cmd.Context(), hc, env)
-		if err != nil {
-			failed++
-			u.verb(env, "%s %s", u.paint(red, "error"), err)
-			continue
-		}
-		var changes []hydrate.ItemChange
-		seen := map[hydrate.ItemChange]bool{}
-		unrecorded := false
-		for _, f := range byEnv[env] {
-			if f.EnvVersion == nil {
-				unrecorded = true
-				break
-			}
-			for _, ch := range versionChanges(f.EnvVersion, current) {
-				// A folder holding picked items (hydrate --only) follows those alone.
-				if len(f.Only) > 0 && !slices.Contains(f.Only, ch.Kind+"/"+ch.Name) {
-					continue
-				}
-				if !seen[ch] {
-					seen[ch] = true
-					changes = append(changes, ch)
-				}
-			}
-		}
-		sortChanges(changes)
+	for _, e := range envs {
+		changes, unrecorded, err := pendingChanges(cmd.Context(), hc, e.Name, e.states)
+		e.Server = &statusServer{State: serverUpToDate, Changes: []statusChange{}}
 		switch {
+		case err != nil:
+			failed++
+			e.Server.State, e.Server.Error = serverError, err.Error()
 		case unrecorded:
-			u.verb(env, "version unknown: hydrate once to record its version")
-		case len(changes) == 0:
-			u.verb(env, "up to date")
-		default:
-			u.items(env, changes)
+			e.Server.State = serverUnknown
+		case len(changes) > 0:
+			e.Server.State = serverChanged
+			for _, ch := range changes {
+				e.Server.Changes = append(e.Server.Changes,
+					statusChange{Op: string(rune(ch.Op)), Kind: ch.Kind, Name: ch.Name})
+			}
 		}
 	}
 	if failed > 0 {
@@ -266,6 +255,58 @@ func checkVersions(cmd *cobra.Command, cred credFlags, files []*state.File) erro
 		}
 	}
 	return nil
+}
+
+// renderServer prints the server's answer for each Environment that has one.
+func renderServer(u *ui, envs []*statusEnv) {
+	for _, e := range envs {
+		if e.Server == nil {
+			continue
+		}
+		switch e.Server.State {
+		case serverError:
+			u.verb(e.Name, "%s %s", u.paint(red, "error"), e.Server.Error)
+		case serverUnknown:
+			u.verb(e.Name, "version unknown: hydrate once to record its version")
+		case serverUpToDate:
+			u.verb(e.Name, "up to date")
+		default:
+			changes := make([]hydrate.ItemChange, len(e.Server.Changes))
+			for i, ch := range e.Server.Changes {
+				changes[i] = hydrate.ItemChange{Op: hydrate.Op(ch.Op[0]), Kind: ch.Kind, Name: ch.Name}
+			}
+			u.items(e.Name, changes)
+		}
+	}
+}
+
+// pendingChanges lists what changed in env on the server since each of its
+// targets in files was hydrated. unrecorded reports a target hydrated before
+// versions were recorded.
+func pendingChanges(ctx context.Context, hc *httpclient.Client, env string, files []*state.File) (
+	changes []hydrate.ItemChange, unrecorded bool, err error) {
+	current, err := fetchEnvVersion(ctx, hc, env)
+	if err != nil {
+		return nil, false, err
+	}
+	seen := map[hydrate.ItemChange]bool{}
+	for _, f := range files {
+		if f.EnvVersion == nil {
+			return nil, true, nil
+		}
+		for _, ch := range versionChanges(f.EnvVersion, current) {
+			// A folder holding picked items (hydrate --only) follows those alone.
+			if len(f.Only) > 0 && !slices.Contains(f.Only, ch.Kind+"/"+ch.Name) {
+				continue
+			}
+			if !seen[ch] {
+				seen[ch] = true
+				changes = append(changes, ch)
+			}
+		}
+	}
+	sortChanges(changes)
+	return changes, false, nil
 }
 
 // loadAllWorkspaceStates enumerates <cwd>/.ach/<env>/state-<platform>.json
@@ -336,16 +377,58 @@ func buildStateEntryViews(f *state.File) []render.StateEntryView {
 	return out
 }
 
-// renderStatus is the default `environment status` view: per Environment, its targets
-// and scope, the installed items grouped by kind, and every projected file the
-// user edited since the last hydrate (a missing file is not "edited": the next
-// hydrate re-creates it).
-func renderStatus(u *ui, files []*state.File, cwd string, global bool) error {
+// statusReport is what `environment status` shows. The text and the JSON
+// both render from it.
+type statusReport struct {
+	Environments []*statusEnv `json:"environments"`
+	// Context is nil in the global view, which describes no folder.
+	Context *statusContext `json:"context"`
+}
+
+// statusEnv is one hydrated Environment.
+type statusEnv struct {
+	Name    string       `json:"name"`
+	Scope   string       `json:"scope"`
+	Targets []string     `json:"targets"`
+	Items   []statusItem `json:"items"`
+	// Edited lists the projected files changed since the last hydrate (a
+	// missing file is not edited: the next hydrate re-creates it).
+	Edited  []string    `json:"edited"`
+	Context contextCost `json:"context"`
+	// Server is nil until the server is asked.
+	Server *statusServer           `json:"server"`
+	Files  []render.StateEntryView `json:"files,omitempty"`
+	states []*state.File
+}
+
+type statusItem struct {
+	Kind    string   `json:"kind"`
+	Name    string   `json:"name"`
+	Targets []string `json:"targets"`
+}
+
+// statusServer is what changed in an Environment on the server since its last
+// hydrate.
+type statusServer struct {
+	State   string         `json:"state"`
+	Changes []statusChange `json:"changes"`
+	Error   string         `json:"error"`
+}
+
+type statusChange struct {
+	Op   string `json:"op"`
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+}
+
+// buildStatus reads what files record under cwd (or the home folder when
+// global) into a report, with each Environment's file rows when withFiles.
+func buildStatus(files []*state.File, cwd string, global, withFiles bool) (*statusReport, error) {
 	toolRoot, scope := cwd, scopeProject
 	if global {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return &exit.CodedError{Code: exit.General, Msg: fmt.Sprintf("resolve $HOME: %v", err), Wrapped: err}
+			return nil, &exit.CodedError{Code: exit.General, Msg: fmt.Sprintf("resolve $HOME: %v", err), Wrapped: err}
 		}
 		toolRoot, scope = home, scopeGlobal
 	}
@@ -353,44 +436,101 @@ func renderStatus(u *ui, files []*state.File, cwd string, global bool) error {
 	// reconcile-vs-disk step.
 	wsRoot := filepath.Join(toolRoot, ".ach")
 
-	byEnv := map[string][]*state.File{}
-	var envs []string
-	for _, f := range files {
-		if byEnv[f.Environment] == nil {
-			envs = append(envs, f.Environment)
-		}
-		byEnv[f.Environment] = append(byEnv[f.Environment], f)
+	// The context total covers the whole folder, also when one Environment is shown.
+	folder := files
+	if !global {
+		folder, _ = loadAllWorkspaceStates(cwd)
 	}
-	sort.Strings(envs)
+	costs := environmentCosts(folder, toolRoot)
 
+	report := &statusReport{Environments: []*statusEnv{}}
+	byName := map[string]*statusEnv{}
+	for _, f := range files {
+		e := byName[f.Environment]
+		if e == nil {
+			e = &statusEnv{Name: f.Environment, Scope: scope, Targets: []string{}, Items: []statusItem{},
+				Edited: []string{}, Context: costs[f.Environment]}
+			byName[f.Environment] = e
+			report.Environments = append(report.Environments, e)
+		}
+		e.states = append(e.states, f)
+		if f.Adapter.ID != "" {
+			e.Targets = append(e.Targets, f.Adapter.ID)
+		}
+		for _, it := range hydrate.ItemsOf(f) {
+			i := slices.IndexFunc(e.Items, func(x statusItem) bool { return x.Kind == it.Kind && x.Name == it.Name })
+			if i < 0 {
+				i = len(e.Items)
+				e.Items = append(e.Items, statusItem{Kind: it.Kind, Name: it.Name, Targets: []string{}})
+			}
+			if f.Adapter.ID != "" {
+				e.Items[i].Targets = append(e.Items[i].Targets, f.Adapter.ID)
+			}
+		}
+		edited := slices.Concat(editedFiles(f.Plugins, toolRoot), editedFiles(f.Skills, toolRoot),
+			editedFiles(f.Instructions, toolRoot), editedFiles(f.Artifacts, wsRoot))
+		for _, p := range edited {
+			if rel, err := filepath.Rel(cwd, p); err == nil && !strings.HasPrefix(rel, "..") {
+				p = rel
+			}
+			e.Edited = append(e.Edited, p)
+		}
+		if withFiles {
+			e.Files = append(e.Files, buildStateEntryViews(f)...)
+		}
+	}
+	envs := report.Environments
+	sort.Slice(envs, func(i, j int) bool { return envs[i].Name < envs[j].Name })
+	for _, e := range envs {
+		sort.Strings(e.Targets)
+		for i := range e.Items {
+			sort.Strings(e.Items[i].Targets)
+		}
+	}
+	if !global {
+		// In the home folder, the folder's Environments are the global ones.
+		var globalStates []*state.File
+		home, err := os.UserHomeDir()
+		if err == nil && !sameDir(home, toolRoot) {
+			globalStates, _ = loadAllWorkspaceStates(home)
+		}
+		report.Context = contextTotal(folder, globalStates, toolRoot, home)
+	}
+	return report, nil
+}
+
+func sameDir(a, b string) bool {
+	ia, errA := os.Stat(a)
+	ib, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(ia, ib)
+}
+
+// renderStatus prints the local part of a report: per Environment, its
+// targets and scope, the installed items grouped by kind, its context cost and
+// the files edited since the last hydrate; then the context cost of a session
+// started in the folder, and every file row the report carries.
+func renderStatus(u *ui, report *statusReport, cwd string, global bool) {
+	if len(report.Environments) == 0 {
+		where := filepath.Join(cwd, ".ach")
+		if global {
+			where = "the global scope ($HOME/.ach)"
+		}
+		_, _ = fmt.Fprintf(u.w,
+			"No resources installed in %s; run `ach-cli environment hydrate <env>` (see `ach-cli environment list`)\n", where)
+	}
 	anyEdited := false
-	for _, env := range envs {
-		var targets []string
+	var states []*state.File
+	var files []render.StateEntryView
+	for _, e := range report.Environments {
+		u.verb("Environment", "%s (%s · %s)", e.Name, strings.Join(e.Targets, ", "), e.Scope)
 		names := map[string][]string{}
 		var kinds []string
-		seen := map[[2]string]bool{}
-		var edited []string
-		for _, f := range byEnv[env] {
-			if f.Adapter.ID != "" {
-				targets = append(targets, f.Adapter.ID)
+		for _, it := range e.Items {
+			if names[it.Kind] == nil {
+				kinds = append(kinds, it.Kind)
 			}
-			for _, it := range hydrate.ItemsOf(f) {
-				if seen[[2]string{it.Kind, it.Name}] {
-					continue
-				}
-				seen[[2]string{it.Kind, it.Name}] = true
-				if names[it.Kind] == nil {
-					kinds = append(kinds, it.Kind)
-				}
-				names[it.Kind] = append(names[it.Kind], it.Name)
-			}
-			edited = append(edited, editedFiles(f.Plugins, toolRoot)...)
-			edited = append(edited, editedFiles(f.Skills, toolRoot)...)
-			edited = append(edited, editedFiles(f.Instructions, toolRoot)...)
-			edited = append(edited, editedFiles(f.Artifacts, wsRoot)...)
+			names[it.Kind] = append(names[it.Kind], it.Name)
 		}
-		sort.Strings(targets)
-		u.verb("Environment", "%s (%s · %s)", env, strings.Join(targets, ", "), scope)
 		for _, k := range kinds {
 			ns := names[k]
 			more := ""
@@ -400,23 +540,28 @@ func renderStatus(u *ui, files []*state.File, cwd string, global bool) error {
 			}
 			u.verb("", "%s %-7s %s%s", u.paint(green, "✓"), k, strings.Join(ns, ", "), more)
 		}
-		for _, p := range edited {
-			if rel, err := filepath.Rel(cwd, p); err == nil && !strings.HasPrefix(rel, "..") {
-				p = rel
-			}
+		if c := e.Context; c.total() > 0 {
+			u.verb("", "%s %-7s ~%s tokens (%s)", u.paint(dim, "◦"), "context", tokens(c.total()), c.split())
+		}
+		for _, p := range e.Edited {
 			u.verb("", "%s %-7s %s", u.paint(red, "!"), "edited", p)
 		}
-		anyEdited = anyEdited || len(edited) > 0
+		anyEdited = anyEdited || len(e.Edited) > 0
+		states = append(states, e.states...)
+		files = append(files, e.Files...)
 	}
+	renderContextTotal(u, report.Context)
 	if !global {
-		if w := claudeTrustWarning(toolRoot, files); w != "" {
+		if w := claudeTrustWarning(cwd, states); w != "" {
 			u.verb("Warning", "%s", w)
 		}
 	}
 	if anyEdited {
 		u.verb("hint", "ach-cli environment hydrate --force  — discards local edits")
 	}
-	return nil
+	if len(files) > 0 {
+		_, _ = fmt.Fprint(u.w, render.FormatStateList(files, true))
+	}
 }
 
 // claudeTrustWarning names the native Claude Code plugins hydrated into dir

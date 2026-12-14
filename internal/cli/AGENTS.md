@@ -151,6 +151,35 @@ its name unless all are identical (`ui.targetItems`, shared by hydrate and
 `environment uninstall`, #204); a target with no change gets its own row (`up to date`,
 or `nothing to remove` on uninstall), so the others stay labelled.
 
+`environment status` builds one value, `statusReport` (`buildStatus`, list.go),
+and renders it as text (`renderStatus`, then `renderServer`) or as JSON (the
+value marshalled as is): a field added to it reaches both. Rule: the JSON
+carries what the text shows. `--offline` alone decides whether the server is
+asked (`checkServer` fills each Environment's `Server`); `--files` adds the
+file rows to the report. Keys are always present: `server` is `null` when the
+server was not asked (`--offline`) and `state: "error"` on every Environment
+when it could not be asked; the top-level `context` is `null` with `-g`.
+
+The report carries the context cost (`cmd/ach-cli/cmd/context.go`), in whole
+estimated tokens: per Environment (`◦ context ~N tokens`) and, in the folder
+view, the total of the folder's Environments plus the global ones (`Context`;
+the folder view reads `~/.ach` for this). An instruction counts by its size on
+disk, a skill by the `name` and `description` of its `SKILL.md` (rows of the
+`skills` and `plugins` buckets, and `skills/*/SKILL.md` inside a native
+plugin), at 2.7 bytes per token; a plugin's Markdown rows under Claude Code's
+rules folder count in full, as instructions. One rule for every figure: it is
+the cost of the most expensive tool for what it describes, each file once. An
+Environment's figure is its most expensive target (`environmentCosts`); the
+folder total (`contextTotal`) is, per target, the union of the files of every
+Environment, folder and global, keyed by absolute path, and the largest target
+wins; the JSON names it (`context.target`), the text does not, since tools
+load nearly the same and the name reads as a tool the user may not run. The
+split under the total is for that target, a shared file counting for the first
+Environment by name, so it can be lower than the sum of the Environments' own
+figures. In the home folder the
+folder's Environments are the global ones (`sameDir`). Plugin commands and
+subagents are not counted.
+
 ## Architecture: the UNIFIED projection engine
 
 **Both** paths converge on `route.Project`:

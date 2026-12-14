@@ -779,26 +779,35 @@ Show the installed/projected resources recorded in state.json, and whether
 each Environment changed since it was hydrated.
 
 By default it prints, per Environment, its targets and scope, the installed
-items grouped by kind, and every projected file you edited since the last
-hydrate. It then asks the server whether each Environment changed since that
-hydrate: "up to date", or + added to the Environment, - removed from it,
-~ new content. It downloads nothing. --offline skips the server.
+items grouped by kind, its context cost, and every projected file you edited
+since the last hydrate. The context cost is an estimate of the tokens a tool
+loads in every session: the instructions in full, and the name and description
+of each skill (a skill's body loads only when used). An Environment hydrated
+for several tools counts as the one that loads the most. The folder view ends
+with the total of a session started there, global Environments included: the
+figure of the tool that loads the most, each file once.
 
-Use --files (-f) to list every projected file with its on-disk TARGET path,
-or -o json for machine-readable output; both are local only.
+It then asks the server whether each Environment changed since that hydrate:
+"up to date", or + added to the Environment, - removed from it, ~ new content.
+It downloads nothing. --offline skips the server.
+
+--files (-f) adds every projected file with its on-disk TARGET path. -o json
+prints the same report as one object: "environments" (name, scope, targets,
+items, edited, context, server, and files with --files) and "context", the
+folder total. "server" is null with --offline, "context" is null with -g.
 
 Without [env] (project scope) it lists every hydrated environment; -g
 (global scope) requires [env].
 
 An empty or missing state.json prints "No resources installed" (or an
-empty JSON array under -o json) and exits 0.
+empty "environments" list under -o json) and exits 0.
 
 Usage:
   ach-cli environment status [env] [flags]
 
 Flags:
       --dir string       Workspace root override (default: cwd)
-  -f, --files            List every projected file instead of a per-resource summary
+  -f, --files            Also list every projected file
   -g, --global           Use $HOME/.ach/<env> scope instead of cwd/.ach
   -h, --help             help for status
       --key string       Authenticate with an environment key (ek-…)
