@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.3.33] - 2026-12-14
+
 ### Fixed
 
 - Console without Enterprise: in the sidebar, the disabled Traces and Budgets entries are the size of the Analytics entry beside them and carry their icon, where they were small and indented like its children; the "Enterprise" tag stays on the Observability heading's line in a browser with a minimum font size.
