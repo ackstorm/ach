@@ -89,7 +89,8 @@
    Footer: .report-foot = note left, pager right. Pinned rows (totals) lead. */
 .console-ledger { --fs-th: 12px; --row-pad: 10px; }
 .console-ledger .table { display: block; }
-.console-ledger .table .table-scroll { overflow-x: auto; }
+/* Positioned, so an absolutely positioned child (the .sr-only actions header) scrolls and clips with the table. */
+.console-ledger .table .table-scroll { position: relative; overflow-x: auto; }
 /* A table with no panel head starts at the panel's top edge: clip the grey header to its corners. */
 .console-ledger .table > .table-scroll:first-child { border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0; }
 .console-ledger .table table { width: 100%; min-width: 660px; border-collapse: collapse; }

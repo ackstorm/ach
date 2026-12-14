@@ -19,7 +19,7 @@ const used = (b: BudgetState) => b.max_budget == null ? null : b.max_budget > 0 
 function Spent({ b }: { b: BudgetState }) {
   const share = used(b);
   const since = `since ${formatShortDay(b.spend_since)}`;
-  if (share == null) return <span title={since}>{formatCurrency(b.spend)} <span className="faint">· no budget</span></span>;
+  if (share == null) return <span title={since}>{formatCurrency(b.spend)}</span>;
   const tone = share >= 1 ? ' red' : share >= 0.8 ? ' amber' : '';
   return <span className="budget-spent" title={since}>
     <span>{formatCurrency(b.spend)} <span className="muted">of {formatCurrency(b.max_budget)}</span></span>
