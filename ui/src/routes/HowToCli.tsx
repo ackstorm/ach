@@ -205,6 +205,7 @@ ach-cli environment hydrate <environment> --sync           # also remove what th
 ach-cli environment hydrate <environment> --dry-run        # preview the diff, write nothing
 ach-cli environment hydrate <environment> --only mcp/<name> # one server only (or a2a/, plugin/, skill/); later hydrates keep to what you picked
 ach-cli environment status                                 # what is installed here, and whether it is up to date
+ach-cli tui                                                # the same in a full-screen view: update, add, MCP servers, context cost
 ach-cli environment uninstall <environment>                # remove what hydrate wrote`}
               />
               <Step

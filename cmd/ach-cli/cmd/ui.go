@@ -34,6 +34,8 @@ func newUI(w io.Writer, verbose bool) *ui {
 		color: ok && term.IsTerminal(int(f.Fd())) && os.Getenv("NO_COLOR") == ""}
 }
 
+const upToDate = "up to date"
+
 const (
 	green  = "32"
 	yellow = "33"

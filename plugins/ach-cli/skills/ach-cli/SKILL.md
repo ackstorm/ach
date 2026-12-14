@@ -43,6 +43,10 @@ ach-cli whoami          # profile, URL, user, auth (session or ek- key), budget,
 ach-cli environment status      # what is installed here, and whether it is up to date (-g <env> for global)
 ```
 
+`ach-cli tui` shows the same to a person in a full-screen view (Installed, Add, MCP servers,
+Context). It needs a terminal, so do not run it yourself: keep to the commands, and
+mention it when the user wants to browse or update Environments by hand.
+
 Then ask once whether the user is setting up THIS machine (where you run) or another
 one (their laptop, a server, CI). On this machine, run each step yourself and ask for a
 go-ahead before every command that changes something (install, login, hydrate,
