@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.3.32] - 2026-12-14
+
 ### Breaking
 
 - `ach-cli environment status -o json` prints one object where it printed a flat list of files: `environments` (each with `name`, `scope`, `targets`, `items`, `edited`, `context` and `server`) and `context`, the folder total. It carries what the text shows, so it asks the server unless `--offline` (`server` is then `null`), where it never did. `--files` adds the file list to the report, in the text after the summary and in the JSON as `files` on each Environment, and no longer keeps status off the server: only `--offline` does. Operator's step: a script that read the old list runs `ach-cli environment status --offline --files -o json` and reads `.environments[].files[]`, whose rows are unchanged; a script that parsed the `--files` table adds `--offline` and skips the lines before the `KIND` header, or reads the JSON.
