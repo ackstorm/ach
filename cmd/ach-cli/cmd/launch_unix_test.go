@@ -155,6 +155,16 @@ func startJob(t *testing.T, role, tool string) *jobRun {
 	return j
 }
 
+// needJobControl skips the test on a pty without job control, such as
+// gVisor's, where the weekly Go tests run: the master answers no TIOCGPGRP
+// and Ctrl-Z reaches the tool as a plain byte.
+func (j *jobRun) needJobControl() {
+	j.t.Helper()
+	if _, err := unix.IoctlGetInt(int(j.master.Fd()), unix.TIOCGPGRP); err != nil {
+		j.t.Skipf("this pty has no job control: %v", err)
+	}
+}
+
 // expect reads the pty until needle shows up and returns the text after it.
 func (j *jobRun) expect(needle string) string {
 	j.t.Helper()
@@ -202,6 +212,7 @@ func (j *jobRun) exit() (int, string) {
 // and ach-cli's group holds the terminal again afterwards.
 func TestLaunchJob_ToolLeadsForegroundGroup(t *testing.T) {
 	j := startJob(t, "launch", "echo READY $$; read x; exit 7")
+	j.needJobControl()
 	tool, _ := strconv.Atoi(strings.Fields(j.expect("READY "))[0])
 	fg, err := unix.IoctlGetInt(int(j.master.Fd()), unix.TIOCGPGRP)
 	if err != nil || fg != tool || fg == j.cmd.Process.Pid {
@@ -240,6 +251,7 @@ func TestLaunchJob_CtrlZ(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			j := startJob(t, tc.role, "echo READY; read x; echo GOT $x; exit 7")
+			j.needJobControl()
 			j.expect("READY")
 			j.send("\x1a")
 			j.send("hello\n")
