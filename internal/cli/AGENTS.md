@@ -447,7 +447,9 @@ byte-identical file). It ignores **whole hydrated dirs** (`.claude/`, …), not
 just credential files, so e.g. `.claude/skills/` is also covered. Best-effort:
 a write failure warns but never fails the command. `TopLevelEntry` maps a
 written path to its pattern (`.claude/agents/x.md` → `.claude/`; `.mcp.json` →
-`.mcp.json`). NOT removed on uninstall (an ignored absent dir is harmless;
+`.mcp.json`); the block writes each anchored to the folder's root
+(`/.claude/`, `/.mcp.json`), entries of an existing block included, so a
+nested `.mcp.json` (a plugin's) stays visible to git. NOT removed on uninstall (an ignored absent dir is harmless;
 removal would need cross-env reference counting). The hydrate engine guards
 `toolRoot == ""` so direct-struct unit tests never pollute cwd.
 

@@ -45,7 +45,7 @@ func TestEnsure_CreatesBlockWhenAbsent(t *testing.T) {
 	if !wrote {
 		t.Fatal("Ensure: want wrote=true on first call")
 	}
-	want := beginMarker + "\n.ach/\n.claude/\n.mcp.json\n" + endMarker + "\n"
+	want := beginMarker + "\n/.ach/\n/.claude/\n/.mcp.json\n" + endMarker + "\n"
 	if got := readGI(t, dir); got != want {
 		t.Errorf("gitignore = %q\nwant %q", got, want)
 	}
@@ -86,7 +86,7 @@ func TestEnsure_AccumulatesUnion(t *testing.T) {
 	if !wrote {
 		t.Fatal("want wrote=true when adding a new entry")
 	}
-	want := beginMarker + "\n.claude/\n.codex/\n.mcp.json\n" + endMarker + "\n"
+	want := beginMarker + "\n/.claude/\n/.codex/\n/.mcp.json\n" + endMarker + "\n"
 	if got := readGI(t, dir); got != want {
 		t.Errorf("gitignore = %q\nwant %q", got, want)
 	}
@@ -101,7 +101,7 @@ func TestEnsure_PreservesExistingContent(t *testing.T) {
 	if _, err := Ensure(dir, []string{".claude/"}); err != nil {
 		t.Fatal(err)
 	}
-	want := existing + "\n" + beginMarker + "\n.claude/\n" + endMarker + "\n"
+	want := existing + "\n" + beginMarker + "\n/.claude/\n" + endMarker + "\n"
 	if got := readGI(t, dir); got != want {
 		t.Errorf("gitignore = %q\nwant %q", got, want)
 	}
@@ -111,14 +111,36 @@ func TestEnsure_PreservesExistingContent(t *testing.T) {
 // follow our block untouched and re-merges in place (no duplicate block).
 func TestEnsure_PreservesContentAfterBlock(t *testing.T) {
 	dir := t.TempDir()
-	seed := "top.txt\n" + beginMarker + "\n.claude/\n" + endMarker + "\nbottom.txt\n"
+	seed := "top.txt\n" + beginMarker + "\n/.claude/\n" + endMarker + "\nbottom.txt\n"
 	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte(seed), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Ensure(dir, []string{".codex/"}); err != nil {
 		t.Fatal(err)
 	}
-	want := "top.txt\n" + beginMarker + "\n.claude/\n.codex/\n" + endMarker + "\nbottom.txt\n"
+	want := "top.txt\n" + beginMarker + "\n/.claude/\n/.codex/\n" + endMarker + "\nbottom.txt\n"
+	if got := readGI(t, dir); got != want {
+		t.Errorf("gitignore = %q\nwant %q", got, want)
+	}
+}
+
+// TestEnsure_AnchorsAnUnanchoredBlock proves a block written without the
+// leading slash is anchored on the next run, each entry once, so a nested
+// .mcp.json (a plugin's) is no longer ignored.
+func TestEnsure_AnchorsAnUnanchoredBlock(t *testing.T) {
+	dir := t.TempDir()
+	seed := beginMarker + "\n.ach/\n.mcp.json\n" + endMarker + "\n"
+	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte(seed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wrote, err := Ensure(dir, []string{".mcp.json"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !wrote {
+		t.Fatal("want wrote=true when anchoring an unanchored block")
+	}
+	want := beginMarker + "\n/.ach/\n/.mcp.json\n" + endMarker + "\n"
 	if got := readGI(t, dir); got != want {
 		t.Errorf("gitignore = %q\nwant %q", got, want)
 	}

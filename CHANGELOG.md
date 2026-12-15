@@ -4,6 +4,10 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Fixed
+
+- The `.gitignore` block that `ach-cli environment hydrate` and `ach-cli local plugin|skill install` write ignores their folders and files only at the folder's root (`/.claude/`, `/.mcp.json`). Before, it also hid files of the same name in subfolders, such as a plugin's own `.mcp.json`, from `git add`. An existing block is anchored on the next hydrate or install.
+
 ## [1.3.34] - 2026-12-15
 
 ### Fixed

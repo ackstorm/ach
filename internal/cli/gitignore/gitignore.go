@@ -90,7 +90,14 @@ func render(orig []byte, want map[string]struct{}) ([]byte, bool) {
 	if len(want) == 0 {
 		return nil, false
 	}
-	merged := slices.Sorted(maps.Keys(want))
+	// Every entry is anchored to the folder's root, where ach-cli writes: an
+	// unanchored `.mcp.json` would also hide a nested one (a plugin's).
+	merged := make([]string, 0, len(want))
+	for e := range want {
+		merged = append(merged, "/"+strings.TrimPrefix(e, "/"))
+	}
+	slices.Sort(merged)
+	merged = slices.Compact(merged)
 
 	var out []string
 	if hadBlock {
