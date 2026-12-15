@@ -10,9 +10,10 @@
 // The block coexists with any pre-existing .gitignore: every line outside the
 // markers is preserved verbatim, and the block carries the sorted, deduped
 // union of its prior entries and the new ones, so successive hydrate/install
-// runs accumulate (a later `--target codex` adds .codex/ without dropping an
-// earlier .claude/). Ensure is idempotent — it never rewrites a byte-identical
-// file.
+// runs accumulate (a later `--target codex` adds /.codex/ without dropping an
+// earlier /.claude/). Every entry is anchored at the folder that holds the
+// .gitignore: a bare ".mcp.json" would also ignore that name in every
+// subfolder. Ensure is idempotent — it never rewrites a byte-identical file.
 package gitignore
 
 import (
@@ -33,10 +34,11 @@ const (
 )
 
 // TopLevelEntry maps a project-root-relative path ach-cli wrote to the single
-// .gitignore pattern that covers it: the first path segment with a trailing
+// top-level name that covers it: the first path segment with a trailing
 // slash for anything nested inside a directory (".claude/agents/x.md" ->
 // ".claude/"), or the bare name for a root-level file (".mcp.json"). Returns ""
-// for an empty or absolute path (nothing project-relative to ignore).
+// for an empty or absolute path (nothing project-relative to ignore). Ensure
+// anchors the name when it writes it.
 func TopLevelEntry(rel string) string {
 	if rel == "" || filepath.IsAbs(rel) {
 		return ""
@@ -55,14 +57,12 @@ func TopLevelEntry(rel string) string {
 // Ensure merges entries into the ach-cli managed block of <dir>/.gitignore,
 // creating the file when absent and preserving all content outside the markers.
 // It reports whether it wrote (false on a no-op idempotent call). Entries are
-// trimmed; empties are ignored. When the union of entries is empty, it is a
-// no-op.
+// trimmed and anchored; empties are ignored. When the union of entries is
+// empty, it is a no-op.
 func Ensure(dir string, entries []string) (bool, error) {
 	want := map[string]struct{}{}
 	for _, e := range entries {
-		if e = strings.TrimSpace(e); e != "" {
-			want[e] = struct{}{}
-		}
+		add(want, e)
 	}
 
 	path := filepath.Join(dir, ".gitignore")
@@ -75,6 +75,13 @@ func Ensure(dir string, entries []string) (bool, error) {
 	return wrote, err
 }
 
+// add puts e in set, trimmed and anchored at the .gitignore's folder.
+func add(set map[string]struct{}, e string) {
+	if e = strings.TrimSpace(e); e != "" {
+		set["/"+strings.TrimPrefix(e, "/")] = struct{}{}
+	}
+}
+
 // render returns orig with want merged into the managed block, and false
 // when nothing changes.
 func render(orig []byte, want map[string]struct{}) ([]byte, bool) {
@@ -83,9 +90,7 @@ func render(orig []byte, want map[string]struct{}) ([]byte, bool) {
 
 	// Fold any pre-existing block entries into the union so we accumulate.
 	for _, e := range inside {
-		if e = strings.TrimSpace(e); e != "" {
-			want[e] = struct{}{}
-		}
+		add(want, e)
 	}
 	if len(want) == 0 {
 		return nil, false

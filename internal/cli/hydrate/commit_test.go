@@ -1683,7 +1683,7 @@ func TestStep12bGitignore(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read .gitignore: %v", err)
 		}
-		for _, want := range []string{".ach/", ".claude/", ".mcp.json"} {
+		for _, want := range []string{"/.ach/", "/.claude/", "/.mcp.json"} {
 			if !strings.Contains(string(body), "\n"+want+"\n") {
 				t.Errorf(".gitignore missing %q; got:\n%s", want, body)
 			}

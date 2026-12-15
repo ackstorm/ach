@@ -17,6 +17,11 @@ bin/
 # stops `docker build` from shipping GBs of session/cache state to the daemon
 # on every build.
 .claude/
+# Agent config ach-cli writes into a workspace: it holds keys in plaintext.
+.ach/
+.codex/
+.opencode/
+.mcp.json
 # Build / release / coverage / log artifacts — outputs, never build inputs.
 dist/
 site/

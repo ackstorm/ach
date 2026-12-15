@@ -446,8 +446,11 @@ accumulating the sorted, deduped union across runs (idempotent — no rewrite of
 byte-identical file). It ignores **whole hydrated dirs** (`.claude/`, …), not
 just credential files, so e.g. `.claude/skills/` is also covered. Best-effort:
 a write failure warns but never fails the command. `TopLevelEntry` maps a
-written path to its pattern (`.claude/agents/x.md` → `.claude/`; `.mcp.json` →
-`.mcp.json`). NOT removed on uninstall (an ignored absent dir is harmless;
+written path to its top-level name (`.claude/agents/x.md` → `.claude/`; `.mcp.json` →
+`.mcp.json`), and `Ensure` writes every entry of the block anchored (`/.claude/`,
+`/.mcp.json`), entries an older ach-cli wrote bare included: a bare name also
+ignores it in every subfolder (a plugin's own `plugins/<name>/.mcp.json`).
+NOT removed on uninstall (an ignored absent dir is harmless;
 removal would need cross-env reference counting). The hydrate engine guards
 `toolRoot == ""` so direct-struct unit tests never pollute cwd.
 
