@@ -10,8 +10,8 @@
 # to consume the pre-built image instead of rebuilding from scratch.
 #
 # Fallback semantics:
-#   - If `docker pull` succeeds, the image is tagged as `ach-devtools:latest`
-#     and scripts/dev.sh skips its own build (existing image detection).
+#   - If `docker pull` succeeds, the image is tagged as `ach-devtools:<hash>`,
+#     the name scripts/dev.sh looks for, so it skips its own build.
 #   - If `docker pull` fails (hash not yet pushed, GHCR unavailable, fork PR
 #     without packages: read), scripts/dev.sh builds the image locally — slower
 #     but always correct.
@@ -50,7 +50,7 @@ runs:
       shell: bash
       run: |
         if docker pull "${{ steps.ref.outputs.image }}" 2>/dev/null; then
-          docker tag "${{ steps.ref.outputs.image }}" ach-devtools:latest
+          docker tag "${{ steps.ref.outputs.image }}" "ach-devtools:${{ steps.ref.outputs.hash }}"
           echo "::notice::Pulled pre-built devtools image ${{ steps.ref.outputs.hash }}"
         else
           # WARNING, not notice: a miss costs every downstream job a cold
