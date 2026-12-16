@@ -1,0 +1,7 @@
+apiVersion: ach.ackstorm.ai/v1alpha1
+kind: BackendQuota
+metadata:
+  name: invalid-no-limit
+  namespace: ach-system
+spec:
+  target: {kind: A2AAgent, name: codex}

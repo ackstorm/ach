@@ -173,6 +173,26 @@ func TestCELAdmission(t *testing.T) {
 			errMustContain: "forwardidentityjwt",
 		},
 		{
+			name:         "valid_backendquota",
+			fixturePath:  "../../../config/samples/ach_v1alpha1_backendquota.yaml",
+			shouldFail:   false,
+			apiVersion:   "ach.ackstorm.ai/v1alpha1",
+			kind:         "BackendQuota",
+			resourceName: "example-quota",
+		},
+		{
+			name:           "invalid_backendquota_no_limit",
+			fixturePath:    "../../../test/fixtures/invalid/backendquota_no_limit.yaml",
+			shouldFail:     true,
+			errMustContain: "set perUser, total or both",
+		},
+		{
+			name:           "invalid_backendquota_models_on_mcp",
+			fixturePath:    "../../../test/fixtures/invalid/backendquota_models_on_mcp.yaml",
+			shouldFail:     true,
+			errMustContain: "models is only valid for A2AAgent targets",
+		},
+		{
 			name:           "invalid_litellmconnection_non_default",
 			fixturePath:    "../../../test/fixtures/invalid/litellmconnection_non_default.yaml",
 			shouldFail:     true,

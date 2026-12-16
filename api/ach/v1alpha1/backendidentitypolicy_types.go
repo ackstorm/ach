@@ -6,8 +6,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// BackendTargetRef identifies the route a BackendIdentityPolicy applies to
-// (Hub §9.3).
+// BackendTargetRef identifies the route a BackendIdentityPolicy or BackendQuota
+// applies to (Hub §9.3).
 type BackendTargetRef struct {
 	// Kind is the routed backend type. CEL-enforced enum.
 	//
