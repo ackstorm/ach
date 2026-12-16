@@ -34,6 +34,7 @@ type Channels struct {
 	Marketplace       chan<- event.GenericEvent
 	SkillMarketplace  chan<- event.GenericEvent
 	BIP               chan<- event.GenericEvent
+	BackendQuota      chan<- event.GenericEvent
 	LiteLLMConnection chan<- event.GenericEvent
 	KeyGrant          chan<- event.GenericEvent
 }
@@ -110,6 +111,8 @@ func (r *Resync) sweepAll(ctx context.Context) {
 		func(l *achv1alpha1.SkillMarketplaceList) []client.Object { return toObjects(l.Items) })
 	sweepKind(ctx, r, r.Channels.BIP, &achv1alpha1.BackendIdentityPolicyList{}, "backendidentitypolicies",
 		func(l *achv1alpha1.BackendIdentityPolicyList) []client.Object { return toObjects(l.Items) })
+	sweepKind(ctx, r, r.Channels.BackendQuota, &achv1alpha1.BackendQuotaList{}, "backendquotas",
+		func(l *achv1alpha1.BackendQuotaList) []client.Object { return toObjects(l.Items) })
 	sweepKind(ctx, r, r.Channels.LiteLLMConnection, &achv1alpha1.LiteLLMConnectionList{}, "litellmconnections",
 		func(l *achv1alpha1.LiteLLMConnectionList) []client.Object { return toObjects(l.Items) })
 	sweepKind(ctx, r, r.Channels.KeyGrant, &achv1alpha1.KeyGrantList{}, "keygrants",
