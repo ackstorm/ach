@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package proxy
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/ackstorm/ach/internal/db"
+	"github.com/ackstorm/ach/internal/forwarder/metrics"
+	"github.com/ackstorm/ach/internal/forwarder/quota"
+	"github.com/ackstorm/ach/internal/platformapi/middleware"
+	"github.com/ackstorm/ach/internal/platformapi/render"
+)
+
+// QuotaResolver finds the BackendQuota that counts a target or a model.
+type QuotaResolver interface {
+	ForTarget(kind, name string) *db.BackendQuotaRow
+	ForModel(model string) *db.BackendQuotaRow
+}
+
+// admitTargetQuota counts a /mcp or /a2a request from an ACH caller that is a
+// quota call (an MCP tools/call, an A2A message) and answers it itself when
+// refused. A quota'd target only takes JSON bodies: LiteLLM parses what Go
+// cannot (NaN), and such a call would go uncounted.
+func admitTargetQuota(w http.ResponseWriter, r *http.Request, deps HandlerDeps, kc middleware.KeyContext, kind, name, routeLabel string) bool {
+	if deps.Quotas == nil {
+		return true
+	}
+	q := deps.Quotas.ForTarget(kind, name)
+	if q == nil {
+		return true
+	}
+	body, err := requestBody(r)
+	if err == nil && len(bytes.TrimSpace(body)) > 0 && !json.Valid(body) {
+		err = errInvalidBody
+	}
+	if err != nil {
+		code, status := "invalid_request", http.StatusBadRequest
+		if errors.Is(err, errBodyTooLarge) {
+			code, status = "request_too_large", http.StatusRequestEntityTooLarge
+		}
+		metrics.IncRequests(routeLabel, keyTypeFor(r.Context()), code)
+		render.Error(w, status, code, "request body is not valid", middleware.RequestIDFromCtx(r.Context()))
+		return false
+	}
+	if !quota.IsCall(kind, body) {
+		return true
+	}
+	return admitQuota(w, r, deps, kc, q, routeLabel)
+}
+
+// admitModelQuota counts a /v1 POST from an ACH caller whose body model a
+// quota lists.
+func admitModelQuota(w http.ResponseWriter, r *http.Request, deps HandlerDeps) bool {
+	kc, ok := middleware.KeyContextFromCtx(r.Context())
+	if !ok || deps.Quotas == nil || r.Method != http.MethodPost || r.GetBody == nil {
+		return true
+	}
+	body, err := requestBody(r)
+	if err != nil {
+		return true // stripBodyTags already read this body; it cannot fail here
+	}
+	q := deps.Quotas.ForModel(quota.Field(body, "model"))
+	if q == nil {
+		return true
+	}
+	return admitQuota(w, r, deps, kc, q, "/v1")
+}
+
+// admitQuota answers 429 when a daily limit is reached and 503 when Valkey
+// cannot answer: the quota fails closed.
+func admitQuota(w http.ResponseWriter, r *http.Request, deps HandlerDeps, kc middleware.KeyContext, q *db.BackendQuotaRow, routeLabel string) bool {
+	ctx := r.Context()
+	now := time.Now()
+	hit, err := deps.QuotaCounter.Take(ctx, *q, kc.OwnerEmail, now)
+	reqID := middleware.RequestIDFromCtx(ctx)
+	switch {
+	case err != nil:
+		if deps.Deps.Logger != nil {
+			deps.Deps.Logger.Warn("forwarder: quota counter unreachable; refusing", "quota", q.Name, "error", err, "request_id", reqID)
+		}
+		metrics.IncRequests(routeLabel, keyTypeFor(ctx), "quota_unavailable")
+		render.Error(w, http.StatusServiceUnavailable, "quota_unavailable", "the call quota cannot be checked; try again later", reqID)
+		return false
+	case hit != quota.Allowed:
+		metrics.IncRequests(routeLabel, keyTypeFor(ctx), "quota_exceeded")
+		w.Header().Set("Retry-After", strconv.Itoa(int(quota.NextMidnight(now).Sub(now).Seconds())+1))
+		render.Error(w, http.StatusTooManyRequests, "quota_exceeded",
+			"the daily "+hit+" call quota of BackendQuota/"+q.Name+" is reached", reqID)
+		return false
+	}
+	return true
+}
+
+// requestBody returns the request body and leaves it readable again. /a2a and
+// /v1 bodies are already buffered by the tag scan; /mcp bodies are read here.
+func requestBody(r *http.Request) ([]byte, error) {
+	if r.GetBody != nil {
+		rc, err := r.GetBody()
+		if err != nil {
+			return nil, err
+		}
+		return io.ReadAll(rc)
+	}
+	if r.Body == nil || r.Body == http.NoBody {
+		return nil, nil
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, maxTagScanBody+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) > maxTagScanBody {
+		return nil, errBodyTooLarge
+	}
+	r.Body = io.NopCloser(bytes.NewReader(raw))
+	r.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(raw)), nil }
+	return raw, nil
+}

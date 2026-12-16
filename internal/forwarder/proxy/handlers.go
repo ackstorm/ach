@@ -17,6 +17,7 @@ import (
 	"github.com/ackstorm/ach/internal/forwarder/jwt"
 	"github.com/ackstorm/ach/internal/forwarder/metrics"
 	"github.com/ackstorm/ach/internal/forwarder/precheck"
+	"github.com/ackstorm/ach/internal/forwarder/quota"
 	"github.com/ackstorm/ach/internal/keys"
 	"github.com/ackstorm/ach/internal/platformapi/middleware"
 	"github.com/ackstorm/ach/internal/platformapi/render"
@@ -53,6 +54,11 @@ type HandlerDeps struct {
 	// ChatGPT hands out the caller's ChatGPT login for /v1 requests to a
 	// chatgpt model (chatgpt.go). Nil: those requests pass unchanged.
 	ChatGPT ChatGPTTokens
+	// Quotas finds the BackendQuota counting a target or model (quota.Cache).
+	// Nil: no quotas.
+	Quotas QuotaResolver
+	// QuotaCounter counts quota calls in Valkey.
+	QuotaCounter *quota.Counter
 }
 
 // taggedPassthrough builds the no-precheck passthrough handler shared by
@@ -136,6 +142,9 @@ func HandlerModelInfo(deps HandlerDeps) http.HandlerFunc {
 // precheck and the identity JWT apply.
 func HandlerV1(deps HandlerDeps) http.HandlerFunc {
 	next := taggedPassthroughChecked(deps, "/v1", func(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
+		if !admitModelQuota(w, r, deps) {
+			return r, false
+		}
 		return admitChatGPT(w, r, deps)
 	})
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -291,6 +300,9 @@ func handlerNamed(deps HandlerDeps, kind string, check precheckFunc, audPrefix, 
 		//    and, when the policy asks, "teams" claims at the mint below.
 		teams, ok := precheckOrReject(w, r, deps, check, kc, name, routeLabel)
 		if !ok {
+			return
+		}
+		if !admitTargetQuota(w, r, deps, kc, kind, name, routeLabel) {
 			return
 		}
 

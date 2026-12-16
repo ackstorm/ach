@@ -93,7 +93,8 @@ func (c *ForwarderCollectors) PreInitZeroSeries() {
 //	key_type ∈ {pk, ek, none}
 //	outcome  ∈ {forwarded, unauthorized_resource, unauthorized_team,
 //	            expired_or_revoked, litellm_unreachable, internal_error,
-//	            invalid_key_format, invalid_key_type, https_required}
+//	            invalid_key_format, invalid_key_type, https_required,
+//	            quota_exceeded, quota_unavailable}
 //
 // Callers MUST pass only values from those enums; adding a new outcome
 // requires editing the §18.5 spec table first. T-05-01-04 (cardinality
