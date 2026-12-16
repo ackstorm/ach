@@ -1,0 +1,17 @@
+# BackendQuota — at most 10 calls per person and 200 in total per UTC day to the
+# codex A2A agent, counting its /a2a/codex route and its LiteLLM model agent.codex.
+# A refused call gets 429 quota_exceeded until 00:00 UTC.
+apiVersion: ach.ackstorm.ai/v1alpha1
+kind: BackendQuota
+metadata:
+  name: codex
+  namespace: ach
+spec:
+  target:
+    kind: A2AAgent
+    name: codex
+  models: [agent.codex]
+  perUser:
+    callsPerDay: 10
+  total:
+    callsPerDay: 200

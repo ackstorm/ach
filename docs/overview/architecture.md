@@ -44,5 +44,7 @@ Dex connects your identity provider.
 3. LiteLLM checks the key's team and access groups and serves the request.
 4. For an MCP server or A2A agent with a BackendIdentityPolicy, the forwarder
    adds a short-lived token naming the caller.
+5. For one with a BackendQuota, the forwarder counts the call and answers 429
+   once the day's limit is reached.
 
 The full contracts are in the [JWT Forwarder guide](../integrate/trust-path.md).

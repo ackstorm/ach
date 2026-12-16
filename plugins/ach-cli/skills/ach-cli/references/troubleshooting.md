@@ -16,6 +16,10 @@
 
 ## Common situations
 
+- **A tool or agent call answers `429 quota_exceeded`**: the day's quota for that MCP server or
+  agent is used up (per person or in total, the message says which). It resets at 00:00 UTC;
+  `Retry-After` gives the seconds. **`503 quota_unavailable`**: ACH cannot check the quota right
+  now; retry later.
 - **`ach-cli whoami` says not signed in, or a command returns 401**: sign in again
   ([login](login.md)). A session ends when the identity provider refuses the user; a user who
   stops refreshing is not detected, and an `ek-` key of a disabled user stays alive until an

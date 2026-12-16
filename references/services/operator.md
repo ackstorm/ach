@@ -74,6 +74,10 @@ Reconciles ACH CRDs; `Environment.spec.budget` → the `environment:<name>` tag 
   `internal/forwarder/envstore` each run a `db.Listener` + 5-min periodic
   refresh (LISTEN/NOTIFY is at-most-once on session loss). JWT mint reads the
   in-memory cache — no per-request Postgres/k8s hit.
+- **BackendQuota**: projected to `backend_quotas` with `NOTIFY
+  ach_backend_quotas_changed` (read by `internal/forwarder/quota`). Duplicates
+  coexist; every quota that an earlier-named one shadows on its target or a model
+  gets the advisory `Synced=False/NameConflict` ("shadowed by BackendQuota/<winner>").
 
 ## Plugin manifests and marketplace parsing
 

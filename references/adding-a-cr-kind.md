@@ -23,7 +23,7 @@ first, then walk the matrix.
 |-----------|-------|----------------|
 | **object** | `Plugin`, `Skill`, `Artifact`, `Prompt`, `Instruction` | Fetched, validated, cached, served, hydrated. Path **narrows at fetch** (F1). |
 | **discovery** | `PluginMarketplace`, `SkillMarketplace` | Fetches the **whole repo**, tree-walks it, slices each discovered item into its own tarball + inventory entry. Opts OUT of fetch-narrowing (`withoutGitPath`). |
-| **governance** | `Environment`, `BackendIdentityPolicy`, `KeyGrant` | No content of its own; resolves/gates references and drives downstream state (LiteLLM access-groups, forwarder RBAC/JWT mint). |
+| **governance** | `Environment`, `BackendIdentityPolicy`, `BackendQuota`, `KeyGrant` | No content of its own; resolves/gates references and drives downstream state (LiteLLM access-groups, forwarder RBAC/JWT mint). |
 | **config singleton** | `LiteLLMConnection` | Cluster-level configuration the operator reads; not served, not hydrated, not inventoried. |
 
 ## The 11 surfaces
@@ -99,12 +99,14 @@ first, then walk the matrix.
 4. The marketplace itself is not hydrated; its **discovered items** are, via their
    object archetype.
 5. `Environment` is the hydrate root (`ach-cli environment hydrate`);
-   `BackendIdentityPolicy` is not hydrated.
+   `BackendIdentityPolicy` is not hydrated. `BackendQuota` is not hydrated either.
+
 6. `KeyGrant` has a projection table but no NOTIFY: its readers (the exchange
    handler and the exchange-JWT resolvers) query `key_grants` per request,
    behind the 60-second resolver cache, and keep no in-memory copy. It has no
    admin inventory route yet: there is no `/platform/admin/keygrants`, so grants
-   are read with `kubectl` only.
+   are read with `kubectl` only. `BackendQuota` has no admin inventory route either: `kubectl get bq` shows
+   target, limits and conflicts.
 
 ## Retroactive audit note
 
