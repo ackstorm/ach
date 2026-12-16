@@ -287,6 +287,44 @@ func TestHandlerV1_ResponsesWebSocket426(t *testing.T) {
 	}
 }
 
+// LiteLLM's /v1/a2a/* reaches an agent past the /a2a/{name} precheck, JWT
+// and quota: it is answered 404 without reaching LiteLLM, encoded or not.
+func TestHandlerV1_A2ARouteNotAllowed(t *testing.T) {
+	upstream, rec := upstreamSpy()
+	defer upstream.Close()
+	deps := mkDeps(t, upstream, &mockSigner{}, precheck.Deps{EnvProvider: newEnvProvider()}, newBIPResolver())
+	kc := middleware.KeyContext{KeyType: keys.PrefixPk, OwnerEmail: "u@e"}
+
+	for _, path := range []string{
+		"/v1/a2a/codex/message/send",
+		"/v1/a2a/codex",
+		"/v1/a2a",
+		"/v1/%61%32a/codex/message/send",
+	} {
+		r := requestWithKC(t, http.MethodPost, path, kc, `{"jsonrpc":"2.0","id":1,"method":"message/send"}`)
+		w := httptest.NewRecorder()
+		HandlerV1(deps)(w, r)
+		var env struct {
+			Error struct {
+				Code string `json:"code"`
+			} `json:"error"`
+		}
+		_ = json.Unmarshal(w.Body.Bytes(), &env)
+		if w.Code != http.StatusNotFound || env.Error.Code != "route_not_allowed" {
+			t.Errorf("%s: status %d code %q; want 404 route_not_allowed", path, w.Code, env.Error.Code)
+		}
+	}
+	if rec.Calls() != 0 {
+		t.Fatalf("upstream calls = %d; want 0", rec.Calls())
+	}
+
+	r := requestWithKC(t, http.MethodPost, "/v1/a2aish", kc, `{"model":"x"}`)
+	HandlerV1(deps)(httptest.NewRecorder(), r)
+	if rec.Calls() != 1 {
+		t.Errorf("/v1/a2aish upstream calls = %d; want 1", rec.Calls())
+	}
+}
+
 // H14: HandlerV1 with ek_ + Environment → the three budget tags ride the
 // x-litellm-tags header and the body reaches LiteLLM byte-for-byte (the
 // FWD-06 metadata.tags rewrite is gone).

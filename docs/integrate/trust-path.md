@@ -15,7 +15,8 @@ the rotation procedure, see
 
 `/v1` and `/gemini` are pass-through route families with **no** JWT
 involvement: the caller's bare `x-litellm-api-key`, no precheck; LiteLLM is
-the authorization boundary. `/mcp` and `/a2a` remain the only JWT routes.
+the authorization boundary. LiteLLM's `/v1/a2a/*` is the exception, 404
+`route_not_allowed`: an agent is reached only through `/a2a/<name>`. `/mcp` and `/a2a` remain the only JWT routes.
 `/a2a/<name>/mcp` mints nothing itself: its tool re-enters `/a2a/<name>` on
 loopback with the caller's credential, and that request carries the
 `a2a:<name>` JWT as usual.

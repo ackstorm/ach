@@ -6,6 +6,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ### Fixed
 
+- The forwarder answers 404 `route_not_allowed` on `/v1/a2a/*`. LiteLLM serves its A2A agents there too, and through ACH's `/v1` that path reached an agent without the Environment check and the identity token `/a2a/<name>` applies. Agents are reached at `/a2a/<name>`, the URL their card advertises.
 - `ach-cli environment hydrate` and `ach-cli local plugin|skill install` write the entries of their `.gitignore` block anchored at that folder (`/.mcp.json`, `/.claude/`). Before, a bare `.mcp.json` or `.codex/` also ignored those names in every subfolder, so a plugin's own `.mcp.json` or a test fixture under such a folder was left out of `git add` without a warning. The next hydrate or install rewrites a block an older `ach-cli` wrote.
 
 ## [1.3.34] - 2026-12-15

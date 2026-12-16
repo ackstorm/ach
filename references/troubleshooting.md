@@ -820,6 +820,13 @@ A body or batch entry `model` (or `target_model_names`) that differs from the pa
 LiteLLM per-request control (`api_key`, `deployment_id`, guardrails,
 an `mcp` tool) is `client_param_not_allowed`: remove the field.
 
+### ❌ `/v1/a2a/<agent>/…` answers 404 `route_not_allowed`
+
+LiteLLM also serves its A2A agents under `/v1/a2a/`; through ACH that path is
+refused, because it would skip the `/a2a/<name>` precheck and identity JWT.
+Call the agent at `/a2a/<name>`, the URL its agent card advertises
+(`ach-cli a2a call` does).
+
 ### ❌ `ach-cli token` / a tool refresh fails `invalid_grant`
 
 The refresh is dead. Every ACH refresh replays the user's Dex refresh token
