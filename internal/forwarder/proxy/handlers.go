@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ackstorm/ach/internal/db"
@@ -130,11 +131,20 @@ func HandlerModelInfo(deps HandlerDeps) http.HandlerFunc {
 // Authorization, which carries a ChatGPT login for chatgpt models, and its
 // frames would skip the body checks above. 426 makes Codex use HTTPS at once
 // instead of retrying.
+//
+// LiteLLM's /v1/a2a/* is 404: an agent's one entry is /a2a/{name}, where the
+// precheck and the identity JWT apply.
 func HandlerV1(deps HandlerDeps) http.HandlerFunc {
 	next := taggedPassthroughChecked(deps, "/v1", func(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
 		return admitChatGPT(w, r, deps)
 	})
 	return func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/a2a" || strings.HasPrefix(r.URL.Path, "/v1/a2a/") {
+			metrics.IncRequests("/v1", keyTypeFor(r.Context()), "route_not_allowed")
+			render.Error(w, http.StatusNotFound, "route_not_allowed",
+				"this route is not available through ACH", middleware.RequestIDFromCtx(r.Context()))
+			return
+		}
 		if r.URL.Path == "/v1/responses" && hasUpgradeToken(r.Header["Connection"]) {
 			metrics.IncRequests("/v1", keyTypeFor(r.Context()), "websocket_not_supported")
 			render.Error(w, http.StatusUpgradeRequired, "websocket_not_supported",
