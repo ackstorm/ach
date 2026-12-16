@@ -32,9 +32,11 @@ func TestQuotaWinner(t *testing.T) {
 		bq("mmm", "A2AAgent", "other", "agent.codex"), // shares only a model
 		bq("zzz", "A2AAgent", "codex"),                // shares the target
 		bq("solo", "MCPServer", "codex"),              // same name, other kind
+		bq("bbb", "A2AAgent", "codex", "agent.x"),     // loses its target to aaa, so counts nothing
+		bq("ccc", "A2AAgent", "third", "agent.x"),     // keeps agent.x: bbb does not hold it
 	}
 	for _, tc := range []struct{ cr, want string }{
-		{"aaa", ""}, {"mmm", "aaa"}, {"zzz", "aaa"}, {"solo", ""},
+		{"aaa", ""}, {"mmm", "aaa"}, {"zzz", "aaa"}, {"solo", ""}, {"bbb", "aaa"}, {"ccc", ""},
 	} {
 		var cr *achv1alpha1.BackendQuota
 		for i := range items {

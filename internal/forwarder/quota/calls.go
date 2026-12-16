@@ -11,22 +11,24 @@ var counted = map[string]map[string]bool{
 	"A2AAgent":  {"message/send": true, "message/stream": true, "SendMessage": true, "SendStreamingMessage": true},
 }
 
-// IsCall reports whether body is a JSON-RPC request, or a batch holding one,
-// whose method the quota counts for kind. A batch counts once.
-func IsCall(kind string, body []byte) bool {
+// Calls returns how many calls the quota counts in body for kind: 1 for a
+// JSON-RPC request with a counted method, one per such entry of a batch, 0
+// otherwise.
+func Calls(kind string, body []byte) int64 {
 	if counted[kind][Field(body, "method")] {
-		return true
+		return 1
 	}
 	var batch []json.RawMessage
 	if json.Unmarshal(body, &batch) != nil {
-		return false
+		return 0
 	}
+	var n int64
 	for _, e := range batch {
 		if counted[kind][Field(e, "method")] {
-			return true
+			n++
 		}
 	}
-	return false
+	return n
 }
 
 // Field returns the string under exactly key in a JSON object, "" otherwise.

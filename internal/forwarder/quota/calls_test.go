@@ -4,31 +4,32 @@ package quota
 
 import "testing"
 
-func TestIsCall(t *testing.T) {
+func TestCalls(t *testing.T) {
 	for _, tc := range []struct {
 		kind, body string
-		want       bool
+		want       int64
 	}{
-		{"MCPServer", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}`, true},
-		{"MCPServer", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, false},
-		{"MCPServer", `{"jsonrpc":"2.0","method":"initialize"}`, false},
-		{"MCPServer", `[{"method":"tools/list"},{"method":"tools/call"}]`, true},
+		{"MCPServer", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}`, 1},
+		{"MCPServer", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, 0},
+		{"MCPServer", `{"jsonrpc":"2.0","method":"initialize"}`, 0},
+		{"MCPServer", `[{"method":"tools/list"},{"method":"tools/call"}]`, 1},
+		{"MCPServer", `[{"method":"tools/call"},{"method":"tools/call"},{"method":"tools/call"}]`, 3},
 		// Python reads the exact key; a second key in another case must not hide it.
-		{"MCPServer", `{"jsonrpc":"2.0","id":1,"method":"tools/call","Method":"x","params":{}}`, true},
-		{"MCPServer", `[{"method":"tools/call","Method":"x"}]`, true},
-		{"MCPServer", `{"Method":"tools/call"}`, false},
-		{"A2AAgent", `{"method":"message/send"}`, true},
-		{"A2AAgent", `{"method":"message/stream"}`, true},
-		{"A2AAgent", `{"method":"SendMessage"}`, true},
-		{"A2AAgent", `{"method":"SendStreamingMessage"}`, true},
-		{"A2AAgent", `{"method":"tasks/get"}`, false},
-		{"A2AAgent", `{"method":"GetTask"}`, false},
-		{"A2AAgent", `{"method":"tools/call"}`, false},
-		{"MCPServer", ``, false},
-		{"MCPServer", `not json`, false},
+		{"MCPServer", `{"jsonrpc":"2.0","id":1,"method":"tools/call","Method":"x","params":{}}`, 1},
+		{"MCPServer", `[{"method":"tools/call","Method":"x"}]`, 1},
+		{"MCPServer", `{"Method":"tools/call"}`, 0},
+		{"A2AAgent", `{"method":"message/send"}`, 1},
+		{"A2AAgent", `{"method":"message/stream"}`, 1},
+		{"A2AAgent", `{"method":"SendMessage"}`, 1},
+		{"A2AAgent", `{"method":"SendStreamingMessage"}`, 1},
+		{"A2AAgent", `{"method":"tasks/get"}`, 0},
+		{"A2AAgent", `{"method":"GetTask"}`, 0},
+		{"A2AAgent", `{"method":"tools/call"}`, 0},
+		{"MCPServer", ``, 0},
+		{"MCPServer", `not json`, 0},
 	} {
-		if got := IsCall(tc.kind, []byte(tc.body)); got != tc.want {
-			t.Errorf("IsCall(%s, %s) = %v, want %v", tc.kind, tc.body, got, tc.want)
+		if got := Calls(tc.kind, []byte(tc.body)); got != tc.want {
+			t.Errorf("Calls(%s, %s) = %d, want %d", tc.kind, tc.body, got, tc.want)
 		}
 	}
 }

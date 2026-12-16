@@ -22,7 +22,7 @@ func newCounter(t *testing.T, now time.Time) (*Counter, *miniredis.Miniredis) {
 
 func take(t *testing.T, c *Counter, q db.BackendQuotaRow, email string, now time.Time) string {
 	t.Helper()
-	got, err := c.Take(context.Background(), q, email, now)
+	got, err := c.Take(context.Background(), q, email, 1, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,32 @@ func TestTake_RedisDownIsAnError(t *testing.T) {
 	now := time.Now()
 	c, mr := newCounter(t, now)
 	mr.Close()
-	if _, err := c.Take(context.Background(), db.BackendQuotaRow{Name: "q", TotalCallsPerDay: 1}, "a@x", now); err == nil {
+	if _, err := c.Take(context.Background(), db.BackendQuotaRow{Name: "q", TotalCallsPerDay: 1}, "a@x", 1, now); err == nil {
 		t.Fatal("want an error with Valkey down")
+	}
+}
+
+func TestTake_BatchCountsEveryCall(t *testing.T) {
+	now := time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
+	c, _ := newCounter(t, now)
+	q := db.BackendQuotaRow{Name: "codex", PerUserCallsPerDay: 3}
+	takeN := func(n int64) string {
+		got, err := c.Take(context.Background(), q, "a@x", n, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := takeN(4); got != PerUser {
+		t.Fatalf("batch of 4 on a limit of 3 = %q, want perUser", got)
+	}
+	if got := takeN(2); got != Allowed {
+		t.Fatalf("batch of 2 = %q, want allowed (the refused batch used nothing)", got)
+	}
+	if got := takeN(2); got != PerUser {
+		t.Fatalf("batch of 2 past 2 of 3 = %q, want perUser", got)
+	}
+	if got := takeN(1); got != Allowed {
+		t.Fatalf("one more call = %q, want allowed", got)
 	}
 }

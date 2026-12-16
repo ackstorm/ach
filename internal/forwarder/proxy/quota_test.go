@@ -237,3 +237,14 @@ func TestQuota_NilQuotasPassThrough(t *testing.T) {
 		t.Fatalf("status %d, want 200", w.Code)
 	}
 }
+
+func TestQuota_MCPBatchCountsEveryCall(t *testing.T) {
+	upstream, rec := upstreamSpy()
+	defer upstream.Close()
+	deps, _ := quotaDeps(t, upstream, mcpQuota(db.BackendQuotaRow{Name: "q", PerUserCallsPerDay: 2}))
+	batch := "[" + toolsCall + "," + toolsCall + "," + toolsCall + "]"
+	w := serve(HandlerMCP(deps), named(t, http.MethodPost, "/mcp/server-x", "server-x", &demoKC, batch))
+	if w.Code != http.StatusTooManyRequests || rec.Calls() != 0 {
+		t.Fatalf("batch of 3 on a limit of 2: status %d upstream %d, want 429 and no upstream call", w.Code, rec.Calls())
+	}
+}

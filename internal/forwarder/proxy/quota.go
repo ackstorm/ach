@@ -49,10 +49,11 @@ func admitTargetQuota(w http.ResponseWriter, r *http.Request, deps HandlerDeps, 
 		render.Error(w, status, code, "request body is not valid", middleware.RequestIDFromCtx(r.Context()))
 		return false
 	}
-	if !quota.IsCall(kind, body) {
+	calls := quota.Calls(kind, body)
+	if calls == 0 {
 		return true
 	}
-	return admitQuota(w, r, deps, kc, q, routeLabel)
+	return admitQuota(w, r, deps, kc, q, calls, routeLabel)
 }
 
 // admitModelQuota counts a /v1 POST from an ACH caller whose body model a
@@ -70,15 +71,15 @@ func admitModelQuota(w http.ResponseWriter, r *http.Request, deps HandlerDeps) b
 	if q == nil {
 		return true
 	}
-	return admitQuota(w, r, deps, kc, q, "/v1")
+	return admitQuota(w, r, deps, kc, q, 1, "/v1")
 }
 
 // admitQuota answers 429 when a daily limit is reached and 503 when Valkey
 // cannot answer: the quota fails closed.
-func admitQuota(w http.ResponseWriter, r *http.Request, deps HandlerDeps, kc middleware.KeyContext, q *db.BackendQuotaRow, routeLabel string) bool {
+func admitQuota(w http.ResponseWriter, r *http.Request, deps HandlerDeps, kc middleware.KeyContext, q *db.BackendQuotaRow, calls int64, routeLabel string) bool {
 	ctx := r.Context()
 	now := time.Now()
-	hit, err := deps.QuotaCounter.Take(ctx, *q, kc.OwnerEmail, now)
+	hit, err := deps.QuotaCounter.Take(ctx, *q, kc.OwnerEmail, calls, now)
 	reqID := middleware.RequestIDFromCtx(ctx)
 	switch {
 	case err != nil:

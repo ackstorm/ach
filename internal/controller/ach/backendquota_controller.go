@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/go-logr/logr"
 	"github.com/jackc/pgx/v5"
@@ -127,20 +128,40 @@ func (r *BackendQuotaReconciler) Reconcile(ctx context.Context, req ctrl.Request
 	return ctrl.Result{}, nil
 }
 
-// quotaWinner returns the alphabetically first other live quota with an
-// earlier name that claims cr's target or one of its models, else "".
+// quotaWinner returns the quota that shadows cr under the forwarder's rule
+// (internal/forwarder/quota buildIndex), else "": in name order the first
+// quota on a target keeps it, a quota that lost its target counts nothing,
+// and among the quotas that kept theirs the first to list a model keeps it.
 func quotaWinner(items []achv1alpha1.BackendQuota, cr *achv1alpha1.BackendQuota) string {
-	winner := ""
+	live := make([]*achv1alpha1.BackendQuota, 0, len(items))
 	for i := range items {
-		s := &items[i]
-		if s.Name >= cr.Name || !s.DeletionTimestamp.IsZero() || !sharesKey(s, cr) {
-			continue
-		}
-		if winner == "" || s.Name < winner {
-			winner = s.Name
+		if items[i].DeletionTimestamp.IsZero() {
+			live = append(live, &items[i])
 		}
 	}
-	return winner
+	slices.SortFunc(live, func(a, b *achv1alpha1.BackendQuota) int { return strings.Compare(a.Name, b.Name) })
+	targets := map[achv1alpha1.BackendTargetRef]string{}
+	models := map[string]string{}
+	for _, q := range live {
+		if _, taken := targets[q.Spec.Target]; taken {
+			continue
+		}
+		targets[q.Spec.Target] = q.Name
+		for _, m := range q.Spec.Models {
+			if _, taken := models[m]; !taken {
+				models[m] = q.Name
+			}
+		}
+	}
+	if w, ok := targets[cr.Spec.Target]; ok && w != cr.Name {
+		return w
+	}
+	for _, m := range cr.Spec.Models {
+		if w, ok := models[m]; ok && w != cr.Name {
+			return w
+		}
+	}
+	return ""
 }
 
 func sharesKey(a, b *achv1alpha1.BackendQuota) bool {

@@ -18,16 +18,17 @@ const (
 	Total   = "total"
 )
 
-// takeScript checks both limits and increments only when both are under, so
-// a refused call never uses the total. KEYS: per-user, total. ARGV: per-user
-// limit, total limit (0 = none), expiry as a unix time.
+// takeScript checks both limits and increments only when the calls fit under
+// both, so a refused request never uses the total. KEYS: per-user, total.
+// ARGV: per-user limit, total limit (0 = none), expiry as a unix time, calls.
 var takeScript = redis.NewScript(`
 local u = tonumber(ARGV[1])
 local t = tonumber(ARGV[2])
-if u > 0 and tonumber(redis.call('GET', KEYS[1]) or '0') >= u then return 1 end
-if t > 0 and tonumber(redis.call('GET', KEYS[2]) or '0') >= t then return 2 end
-if u > 0 then redis.call('INCR', KEYS[1]); redis.call('EXPIREAT', KEYS[1], ARGV[3]) end
-if t > 0 then redis.call('INCR', KEYS[2]); redis.call('EXPIREAT', KEYS[2], ARGV[3]) end
+local n = tonumber(ARGV[4])
+if u > 0 and tonumber(redis.call('GET', KEYS[1]) or '0') + n > u then return 1 end
+if t > 0 and tonumber(redis.call('GET', KEYS[2]) or '0') + n > t then return 2 end
+if u > 0 then redis.call('INCRBY', KEYS[1], n); redis.call('EXPIREAT', KEYS[1], ARGV[3]) end
+if t > 0 then redis.call('INCRBY', KEYS[2], n); redis.call('EXPIREAT', KEYS[2], ARGV[3]) end
 return 0
 `)
 
@@ -36,14 +37,14 @@ type Counter struct{ rdb redis.Scripter }
 
 func NewCounter(rdb redis.Scripter) *Counter { return &Counter{rdb: rdb} }
 
-// Take counts one call by email against q and returns Allowed, or the limit
-// already reached. An error means Valkey could not answer; the caller
-// refuses the call.
-func (c *Counter) Take(ctx context.Context, q db.BackendQuotaRow, email string, now time.Time) (string, error) {
+// Take counts calls by email against q and returns Allowed, or the limit they
+// would pass. An error means Valkey could not answer; the caller refuses the
+// request.
+func (c *Counter) Take(ctx context.Context, q db.BackendQuotaRow, email string, calls int64, now time.Time) (string, error) {
 	// The braces keep both keys in one hash slot: the script touches both.
 	base := "ach:quota:{" + q.Name + ":" + now.UTC().Format(time.DateOnly) + "}"
 	res, err := takeScript.Run(ctx, c.rdb, []string{base + ":user:" + email, base + ":total"},
-		q.PerUserCallsPerDay, q.TotalCallsPerDay, NextMidnight(now).Unix()).Int()
+		q.PerUserCallsPerDay, q.TotalCallsPerDay, NextMidnight(now).Unix(), calls).Int()
 	if err != nil {
 		return "", err
 	}
