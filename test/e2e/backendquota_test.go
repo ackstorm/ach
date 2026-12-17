@@ -82,12 +82,14 @@ spec:
 	}
 	var env struct {
 		Error struct {
-			Code string `json:"code"`
+			Data struct {
+				Code string `json:"code"`
+			} `json:"data"`
 		} `json:"error"`
 	}
 	_ = json.Unmarshal(body, &env)
-	if env.Error.Code != "quota_exceeded" {
-		t.Fatalf("429 code = %q, want quota_exceeded; body %s", env.Error.Code, body)
+	if env.Error.Data.Code != "quota_exceeded" {
+		t.Fatalf("429 code = %q, want quota_exceeded; body %s", env.Error.Data.Code, body)
 	}
 	if s, err := strconv.Atoi(hdr.Get("Retry-After")); err != nil || s <= 0 {
 		t.Fatalf("Retry-After = %q, want seconds > 0", hdr.Get("Retry-After"))

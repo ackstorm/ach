@@ -4,6 +4,14 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Breaking
+
+- A refused POST to `/mcp/<n>`, `/a2a/<n>` or `/a2a/<n>/mcp` answers a JSON-RPC error with the same HTTP status: the ACH code moves from `error.code` to `error.data.code`, the message to `error.message`, and the call's `id` is echoed. Scripts that read `error.code` from those refusals read `error.data.code` instead. A refusal before sign-in and every other method keep the ACH error body.
+
+### Fixed
+
+- `ach-cli a2a call` and an agent's MCP face show ACH's refusal message, such as which call quota is reached and when it resets, instead of `unexpected HTTP status: 429 Too Many Requests`.
+
 ## [1.4.1] - 2026-12-17
 
 ### Breaking

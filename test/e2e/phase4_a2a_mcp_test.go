@@ -50,12 +50,14 @@ func testPhase4SC2A2AMCP(t *testing.T) {
 	resp.Body.Close()
 	var env struct {
 		Error struct {
-			Code string `json:"code"`
+			Data struct {
+				Code string `json:"code"`
+			} `json:"data"`
 		} `json:"error"`
 	}
 	_ = json.Unmarshal(body, &env)
-	if resp.StatusCode != http.StatusForbidden || env.Error.Code != "unauthorized_resource" {
-		t.Fatalf("not-granted: status=%d code=%q body=%s; want 403 unauthorized_resource", resp.StatusCode, env.Error.Code, body)
+	if resp.StatusCode != http.StatusForbidden || env.Error.Data.Code != "unauthorized_resource" {
+		t.Fatalf("not-granted: status=%d code=%q body=%s; want 403 unauthorized_resource", resp.StatusCode, env.Error.Data.Code, body)
 	}
 
 	progress := make(chan string, 8)

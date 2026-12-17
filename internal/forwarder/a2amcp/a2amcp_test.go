@@ -356,3 +356,26 @@ func TestSendMessageAnswersFromArtifactsWithoutStatusMessage(t *testing.T) {
 		})
 	}
 }
+
+// ACH refuses an /a2a call with a JSON-RPC error carrying the call's id; its
+// message reaches the MCP caller as the tool error.
+func TestSendMessageRefusalCarriesACHMessage(t *testing.T) {
+	refusing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var call struct {
+			ID json.RawMessage `json:"id"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&call)
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"error":{"code":-32000,"message":"the daily perUser call quota of BackendQuota/echo is reached","data":{"code":"quota_exceeded"}}}`, call.ID)
+	}))
+	t.Cleanup(refusing.Close)
+	cs := connect(t, refusing.URL, func(string) {})
+	res, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: "send_message", Arguments: map[string]any{"message": "hi"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "call quota of BackendQuota/echo is reached") {
+		t.Fatalf("result isError=%v text=%q; want the quota message", res.IsError, res.Content[0].(*mcp.TextContent).Text)
+	}
+}
