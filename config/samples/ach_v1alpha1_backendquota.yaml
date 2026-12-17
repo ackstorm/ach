@@ -9,6 +9,12 @@ spec:
     name: codex
   models: [agent.codex]
   perUser:
-    callsPerDay: 10
+    calls: 10
+    period: day
+  perTeam:
+    - team: growth
+      calls: 200
+      period: month
   total:
-    callsPerDay: 200
+    calls: 1000
+    period: month

@@ -11,15 +11,30 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// BackendQuotaRow is one backend_quotas row. A limit of 0 means none.
+// Limit scopes.
+const (
+	ScopePerUser = "perUser"
+	ScopePerTeam = "perTeam"
+	ScopeTotal   = "total"
+)
+
+// QuotaLimit is one limit of a BackendQuota: Calls per Period ("day",
+// "week", "month"), counted per person, per Team or in total.
+type QuotaLimit struct {
+	Scope  string `json:"scope"`
+	Team   string `json:"team,omitempty"`
+	Calls  int64  `json:"calls"`
+	Period string `json:"period"`
+}
+
+// BackendQuotaRow is one backend_quotas row.
 type BackendQuotaRow struct {
 	Namespace          string
 	Name               string
 	TargetKind         string // "MCPServer" | "A2AAgent"
 	TargetName         string
 	Models             []string
-	PerUserCallsPerDay int64
-	TotalCallsPerDay   int64
+	Limits             []QuotaLimit
 	ObservedGeneration int64
 	ResourceVersion    string
 	UpdatedAt          time.Time
@@ -31,23 +46,25 @@ func UpsertBackendQuotaTx(ctx context.Context, tx pgx.Tx, r BackendQuotaRow) err
 	if models == nil {
 		models = []string{}
 	}
+	limits := r.Limits
+	if limits == nil {
+		limits = []QuotaLimit{}
+	}
 	_, err := tx.Exec(ctx, `
 		INSERT INTO backend_quotas
 		    (namespace, name, target_kind, target_name, models,
-		     per_user_calls_per_day, total_calls_per_day,
-		     observed_generation, resource_version, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())
+		     limits, observed_generation, resource_version, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
 		ON CONFLICT (namespace, name) DO UPDATE SET
 		    target_kind            = EXCLUDED.target_kind,
 		    target_name            = EXCLUDED.target_name,
 		    models                 = EXCLUDED.models,
-		    per_user_calls_per_day = EXCLUDED.per_user_calls_per_day,
-		    total_calls_per_day    = EXCLUDED.total_calls_per_day,
+		    limits                 = EXCLUDED.limits,
 		    observed_generation    = EXCLUDED.observed_generation,
 		    resource_version       = EXCLUDED.resource_version,
 		    updated_at             = now()`,
 		r.Namespace, r.Name, r.TargetKind, r.TargetName, models,
-		r.PerUserCallsPerDay, r.TotalCallsPerDay, r.ObservedGeneration, r.ResourceVersion)
+		limits, r.ObservedGeneration, r.ResourceVersion)
 	if err != nil {
 		if isTransientPgErr(err) {
 			return err
@@ -73,8 +90,7 @@ func DeleteBackendQuotaTx(ctx context.Context, tx pgx.Tx, ns, name string) error
 func ListAllBackendQuotas(ctx context.Context, pool *pgxpool.Pool, ns string) ([]BackendQuotaRow, error) {
 	rows, err := pool.Query(ctx, `
 		SELECT namespace, name, target_kind, target_name, models,
-		       per_user_calls_per_day, total_calls_per_day,
-		       observed_generation, resource_version, updated_at
+		       limits, observed_generation, resource_version, updated_at
 		  FROM backend_quotas
 		 WHERE namespace = $1
 		 ORDER BY name ASC`, ns)
@@ -87,8 +103,7 @@ func ListAllBackendQuotas(ctx context.Context, pool *pgxpool.Pool, ns string) ([
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (BackendQuotaRow, error) {
 		var r BackendQuotaRow
 		err := row.Scan(&r.Namespace, &r.Name, &r.TargetKind, &r.TargetName, &r.Models,
-			&r.PerUserCallsPerDay, &r.TotalCallsPerDay,
-			&r.ObservedGeneration, &r.ResourceVersion, &r.UpdatedAt)
+			&r.Limits, &r.ObservedGeneration, &r.ResourceVersion, &r.UpdatedAt)
 		return r, err
 	})
 	if err != nil {

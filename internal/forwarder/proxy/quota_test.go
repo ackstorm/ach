@@ -88,6 +88,10 @@ func errCode(t *testing.T, w *httptest.ResponseRecorder) string {
 	return env.Error.Code
 }
 
+func daily(scope string, calls int64) []db.QuotaLimit {
+	return []db.QuotaLimit{{Scope: scope, Calls: calls, Period: "day"}}
+}
+
 func mcpQuota(row db.BackendQuotaRow) fakeQuotas {
 	return fakeQuotas{targets: map[string]*db.BackendQuotaRow{"MCPServer/server-x": &row}}
 }
@@ -95,7 +99,7 @@ func mcpQuota(row db.BackendQuotaRow) fakeQuotas {
 func TestQuota_MCPToolsCallLimited(t *testing.T) {
 	upstream, rec := upstreamSpy()
 	defer upstream.Close()
-	deps, _ := quotaDeps(t, upstream, mcpQuota(db.BackendQuotaRow{Name: "q", PerUserCallsPerDay: 2}))
+	deps, _ := quotaDeps(t, upstream, mcpQuota(db.BackendQuotaRow{Name: "q", Limits: daily(db.ScopePerUser, 2)}))
 	h := HandlerMCP(deps)
 
 	other := middleware.KeyContext{KeyType: keys.PrefixEk, OwnerEmail: "u@e", Environment: "no-such-env"}
@@ -125,7 +129,7 @@ func TestQuota_MCPToolsCallLimited(t *testing.T) {
 func TestQuota_MCPHandshakeNotCounted(t *testing.T) {
 	upstream, _ := upstreamSpy()
 	defer upstream.Close()
-	deps, _ := quotaDeps(t, upstream, mcpQuota(db.BackendQuotaRow{Name: "q", PerUserCallsPerDay: 2}))
+	deps, _ := quotaDeps(t, upstream, mcpQuota(db.BackendQuotaRow{Name: "q", Limits: daily(db.ScopePerUser, 2)}))
 	h := HandlerMCP(deps)
 
 	for i := 0; i < 5; i++ {
@@ -146,7 +150,7 @@ func TestQuota_MCPHandshakeNotCounted(t *testing.T) {
 func TestQuota_MCPNonJSONRefused(t *testing.T) {
 	upstream, rec := upstreamSpy()
 	defer upstream.Close()
-	deps, _ := quotaDeps(t, upstream, mcpQuota(db.BackendQuotaRow{Name: "q", PerUserCallsPerDay: 2}))
+	deps, _ := quotaDeps(t, upstream, mcpQuota(db.BackendQuotaRow{Name: "q", Limits: daily(db.ScopePerUser, 2)}))
 	const nan = `{"method":"tools/call","params":{"arguments":{"n":NaN}}}`
 
 	w := serve(HandlerMCP(deps), named(t, http.MethodPost, "/mcp/server-x", "server-x", &demoKC, nan))
@@ -162,7 +166,7 @@ func TestQuota_MCPNonJSONRefused(t *testing.T) {
 func TestQuota_A2AMessageCountedTaskPollNot(t *testing.T) {
 	upstream, _ := upstreamSpy()
 	defer upstream.Close()
-	row := db.BackendQuotaRow{Name: "q", TotalCallsPerDay: 1}
+	row := db.BackendQuotaRow{Name: "q", Limits: daily(db.ScopeTotal, 1)}
 	deps, _ := quotaDeps(t, upstream, fakeQuotas{targets: map[string]*db.BackendQuotaRow{"A2AAgent/agent-x": &row}})
 	h := HandlerA2A(deps)
 
@@ -180,7 +184,7 @@ func TestQuota_A2AMessageCountedTaskPollNot(t *testing.T) {
 func TestQuota_V1ModelSharesCounter(t *testing.T) {
 	upstream, _ := upstreamSpy()
 	defer upstream.Close()
-	row := db.BackendQuotaRow{Name: "q", PerUserCallsPerDay: 2}
+	row := db.BackendQuotaRow{Name: "q", Limits: daily(db.ScopePerUser, 2)}
 	deps, _ := quotaDeps(t, upstream, fakeQuotas{
 		targets: map[string]*db.BackendQuotaRow{"A2AAgent/agent-x": &row},
 		models:  map[string]*db.BackendQuotaRow{"agent.x": &row},
@@ -210,7 +214,7 @@ func TestQuota_V1ModelSharesCounter(t *testing.T) {
 func TestQuota_NoIdentityNotCounted(t *testing.T) {
 	upstream, _ := upstreamSpy()
 	defer upstream.Close()
-	deps, _ := quotaDeps(t, upstream, mcpQuota(db.BackendQuotaRow{Name: "q", TotalCallsPerDay: 1}))
+	deps, _ := quotaDeps(t, upstream, mcpQuota(db.BackendQuotaRow{Name: "q", Limits: daily(db.ScopeTotal, 1)}))
 	for i := 1; i <= 3; i++ {
 		if w := serve(HandlerMCP(deps), named(t, http.MethodPost, "/mcp/server-x", "server-x", nil, toolsCall)); w.Code != http.StatusOK {
 			t.Fatalf("call %d without an ACH identity: status %d, want 200", i, w.Code)
@@ -221,7 +225,7 @@ func TestQuota_NoIdentityNotCounted(t *testing.T) {
 func TestQuota_ValkeyDownFailsClosed(t *testing.T) {
 	upstream, rec := upstreamSpy()
 	defer upstream.Close()
-	deps, mr := quotaDeps(t, upstream, mcpQuota(db.BackendQuotaRow{Name: "q", PerUserCallsPerDay: 2}))
+	deps, mr := quotaDeps(t, upstream, mcpQuota(db.BackendQuotaRow{Name: "q", Limits: daily(db.ScopePerUser, 2)}))
 	mr.Close()
 	w := serve(HandlerMCP(deps), named(t, http.MethodPost, "/mcp/server-x", "server-x", &demoKC, toolsCall))
 	if w.Code != http.StatusServiceUnavailable || errCode(t, w) != "quota_unavailable" || rec.Calls() != 0 {
@@ -241,7 +245,7 @@ func TestQuota_NilQuotasPassThrough(t *testing.T) {
 func TestQuota_MCPBatchCountsEveryCall(t *testing.T) {
 	upstream, rec := upstreamSpy()
 	defer upstream.Close()
-	deps, _ := quotaDeps(t, upstream, mcpQuota(db.BackendQuotaRow{Name: "q", PerUserCallsPerDay: 2}))
+	deps, _ := quotaDeps(t, upstream, mcpQuota(db.BackendQuotaRow{Name: "q", Limits: daily(db.ScopePerUser, 2)}))
 	batch := "[" + toolsCall + "," + toolsCall + "," + toolsCall + "]"
 	w := serve(HandlerMCP(deps), named(t, http.MethodPost, "/mcp/server-x", "server-x", &demoKC, batch))
 	if w.Code != http.StatusTooManyRequests || rec.Calls() != 0 {
@@ -255,7 +259,7 @@ func TestQuota_RefusedUpstreamGivesBack(t *testing.T) {
 		w.WriteHeader(status)
 	}))
 	defer upstream.Close()
-	row := db.BackendQuotaRow{Name: "q", PerUserCallsPerDay: 1}
+	row := db.BackendQuotaRow{Name: "q", Limits: daily(db.ScopePerUser, 1)}
 	deps, _ := quotaDeps(t, upstream, fakeQuotas{
 		targets: map[string]*db.BackendQuotaRow{"MCPServer/server-x": &row},
 		models:  map[string]*db.BackendQuotaRow{"agent.x": &row},
@@ -281,5 +285,27 @@ func TestQuota_RefusedUpstreamGivesBack(t *testing.T) {
 	}
 	if got := v1(); got != http.StatusTooManyRequests {
 		t.Fatalf("after one accepted call: status %d, want 429", got)
+	}
+}
+
+func TestQuota_TeamPoolByPrimaryTeam(t *testing.T) {
+	upstream, _ := upstreamSpy()
+	defer upstream.Close()
+	deps, _ := quotaDeps(t, upstream, mcpQuota(db.BackendQuotaRow{Name: "q", Limits: []db.QuotaLimit{
+		{Scope: db.ScopePerTeam, Team: "growth", Calls: 1, Period: "month"}}}))
+	call := func(email, team string) *httptest.ResponseRecorder {
+		kc := middleware.KeyContext{KeyType: keys.PrefixEk, OwnerEmail: email, Environment: "demo"}
+		r := named(t, http.MethodPost, "/mcp/server-x", "server-x", &kc, toolsCall)
+		return serve(HandlerMCP(deps), r.WithContext(withPrimaryTeam(r.Context(), team)))
+	}
+	if w := call("a@e", "growth"); w.Code != http.StatusOK {
+		t.Fatalf("a in growth: status %d, want 200", w.Code)
+	}
+	w := call("b@e", "growth")
+	if w.Code != http.StatusTooManyRequests || !strings.Contains(w.Body.String(), "monthly perTeam growth") {
+		t.Fatalf("b in growth: status %d body %s, want 429 naming the monthly growth pool", w.Code, w.Body)
+	}
+	if w := call("c@e", "run"); w.Code != http.StatusOK {
+		t.Fatalf("c in run (no pool): status %d, want 200", w.Code)
 	}
 }

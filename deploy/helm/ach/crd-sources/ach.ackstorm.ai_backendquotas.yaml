@@ -24,12 +24,18 @@ spec:
     - jsonPath: .spec.target.name
       name: Target-Name
       type: string
-    - jsonPath: .spec.perUser.callsPerDay
+    - jsonPath: .spec.perUser.calls
       name: Per-User
       type: integer
-    - jsonPath: .spec.total.callsPerDay
+    - jsonPath: .spec.perUser.period
+      name: Per-User-Period
+      type: string
+    - jsonPath: .spec.total.calls
       name: Total
       type: integer
+    - jsonPath: .spec.total.period
+      name: Total-Period
+      type: string
     - jsonPath: .metadata.creationTimestamp
       name: Age
       type: date
@@ -60,7 +66,8 @@ spec:
               BackendQuotaSpec caps the calls the forwarder admits to one MCP server or
               A2A agent from callers with an ACH key. A call is an MCP tools/call, an A2A
               message/send or message/stream (SendMessage, SendStreamingMessage), or a
-              /v1 request for one of Models. A refused call is answered 429.
+              /v1 request for one of Models. Every limit that applies to the caller is
+              checked; a call past one is answered 429.
             properties:
               models:
                 description: |-
@@ -72,19 +79,66 @@ spec:
                 maxItems: 16
                 type: array
                 x-kubernetes-list-type: set
+              perTeam:
+                description: |-
+                  PerTeam limits the calls of each listed team's members together. A
+                  caller counts against their primary team's entry, the team their spend
+                  counts toward; a caller whose primary team is not listed has none.
+                items:
+                  description: TeamCallQuota is the call pool of one team.
+                  properties:
+                    calls:
+                      description: Calls is the number of calls admitted per Period.
+                      format: int64
+                      minimum: 1
+                      type: integer
+                    period:
+                      description: |-
+                        Period is the window: day resets at 00:00 UTC, week on Monday 00:00
+                        UTC, month on the 1st of the month 00:00 UTC.
+                      enum:
+                      - day
+                      - week
+                      - month
+                      type: string
+                    team:
+                      description: |-
+                        Team is the team alias, the one budgets use: a caller counts against
+                        the pool of their primary team.
+                      minLength: 1
+                      type: string
+                  required:
+                  - calls
+                  - period
+                  - team
+                  type: object
+                maxItems: 64
+                type: array
+                x-kubernetes-list-map-keys:
+                - team
+                x-kubernetes-list-type: map
               perUser:
                 description: |-
                   PerUser limits each person, counted by the key owner's e-mail (an ek_
                   counts against its owner).
                 properties:
-                  callsPerDay:
-                    description: CallsPerDay is the number of calls admitted per UTC
-                      day.
+                  calls:
+                    description: Calls is the number of calls admitted per Period.
                     format: int64
                     minimum: 1
                     type: integer
+                  period:
+                    description: |-
+                      Period is the window: day resets at 00:00 UTC, week on Monday 00:00
+                      UTC, month on the 1st of the month 00:00 UTC.
+                    enum:
+                    - day
+                    - week
+                    - month
+                    type: string
                 required:
-                - callsPerDay
+                - calls
+                - period
                 type: object
               target:
                 description: 'Target is the route the quota counts: /mcp/<name> or
@@ -113,14 +167,23 @@ spec:
               total:
                 description: Total limits all callers together.
                 properties:
-                  callsPerDay:
-                    description: CallsPerDay is the number of calls admitted per UTC
-                      day.
+                  calls:
+                    description: Calls is the number of calls admitted per Period.
                     format: int64
                     minimum: 1
                     type: integer
+                  period:
+                    description: |-
+                      Period is the window: day resets at 00:00 UTC, week on Monday 00:00
+                      UTC, month on the 1st of the month 00:00 UTC.
+                    enum:
+                    - day
+                    - week
+                    - month
+                    type: string
                 required:
-                - callsPerDay
+                - calls
+                - period
                 type: object
             required:
             - target
@@ -194,8 +257,8 @@ spec:
             type: object
         type: object
         x-kubernetes-validations:
-        - message: set perUser, total or both
-          rule: has(self.spec.perUser) || has(self.spec.total)
+        - message: set perUser, perTeam or total
+          rule: has(self.spec.perUser) || has(self.spec.perTeam) || has(self.spec.total)
         - message: models is only valid for A2AAgent targets
           rule: '!has(self.spec.models) || self.spec.target.kind == ''A2AAgent'''
     served: true

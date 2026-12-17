@@ -62,7 +62,7 @@ removes exactly what it installed.
 |------|------------|
 | Forwarder | The ACH endpoint your tools call for models (`/v1`, `/gemini`), MCP servers (`/mcp/<name>`) and A2A agents (`/a2a/<name>`, or as an MCP server at `/a2a/<name>/mcp`). It checks your credential and passes the request to LiteLLM. When the administrator turns it on, it also relays Claude Code and Codex usage metrics (`/otel/v1/metrics`) to a metrics backend with your identity on them. |
 | BackendIdentityPolicy | Tells the forwarder to send an MCP server or A2A agent a short-lived token naming the caller. Without one, the backend receives no identity. |
-| BackendQuota | Caps the calls per UTC day an MCP server or A2A agent accepts from people with an ACH key, per person and/or in total. Past it, the forwarder answers 429. |
+| BackendQuota | Caps the calls an MCP server or A2A agent accepts from people with an ACH key, per person, per team and in total, each per day, week or month. Past a limit, the forwarder answers 429. |
 | Shell team | A LiteLLM team that allows nothing by itself. Each key lives in one, so it reaches only what its Environments grant. |
 | LiteLLMConnection | How ACH reaches LiteLLM and where its master key is. |
 

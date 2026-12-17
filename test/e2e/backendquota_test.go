@@ -45,7 +45,8 @@ spec:
     kind: MCPServer
     name: %s
   perUser:
-    callsPerDay: 2
+    calls: 2
+    period: week
 `, name, phase4Namespace, bipNoJWTRouteName)
 	if err := os.WriteFile(path, []byte(manifest), 0o600); err != nil {
 		t.Fatal(err)

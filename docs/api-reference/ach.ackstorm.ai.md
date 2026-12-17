@@ -278,7 +278,8 @@ BackendQuotaList contains a list of BackendQuota.
 BackendQuotaSpec caps the calls the forwarder admits to one MCP server or
 A2A agent from callers with an ACH key. A call is an MCP tools/call, an A2A
 message/send or message/stream (SendMessage, SendStreamingMessage), or a
-/v1 request for one of Models. A refused call is answered 429.
+/v1 request for one of Models. Every limit that applies to the caller is
+checked; a call past one is answered 429.
 
 
 
@@ -290,6 +291,7 @@ _Appears in:_
 | `target` _[BackendTargetRef](#backendtargetref)_ | Target is the route the quota counts: /mcp/<name> or /a2a/<name>. |  | Required: \{\} <br /> |
 | `models` _string array_ | Models are the LiteLLM model names that reach the same A2A agent through<br />/v1 (for example agent.codex). Their calls count against the same limits. |  | MaxItems: 16 <br />items:MinLength: 1 <br /> |
 | `perUser` _[CallQuota](#callquota)_ | PerUser limits each person, counted by the key owner's e-mail (an ek_<br />counts against its owner). |  |  |
+| `perTeam` _[TeamCallQuota](#teamcallquota) array_ | PerTeam limits the calls of each listed team's members together. A<br />caller counts against their primary team's entry, the team their spend<br />counts toward; a caller whose primary team is not listed has none. |  | MaxItems: 64 <br /> |
 | `total` _[CallQuota](#callquota)_ | Total limits all callers together. |  |  |
 
 
@@ -379,16 +381,18 @@ _Appears in:_
 
 
 
-CallQuota is a daily call limit. The day is the UTC calendar day.
+CallQuota is a call limit per calendar window in UTC.
 
 
 
 _Appears in:_
 - [BackendQuotaSpec](#backendquotaspec)
+- [TeamCallQuota](#teamcallquota)
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `callsPerDay` _integer_ | CallsPerDay is the number of calls admitted per UTC day. |  | Minimum: 1 <br />Required: \{\} <br /> |
+| `calls` _integer_ | Calls is the number of calls admitted per Period. |  | Minimum: 1 <br />Required: \{\} <br /> |
+| `period` _string_ | Period is the window: day resets at 00:00 UTC, week on Monday 00:00<br />UTC, month on the 1st of the month 00:00 UTC. |  | Enum: [day week month] <br />Required: \{\} <br /> |
 
 
 #### ContextBlock
@@ -1639,6 +1643,24 @@ _Appears in:_
 | `secretAccessKeyKey` _string_ | SecretAccessKeyKey is the data-key holding the AWS secret-access-key<br />(S3 source only). |  | MinLength: 1 <br /> |
 | `headerName` _string_ | HeaderName is the HTTP header name to attach for http sources<br />(e.g. "Authorization"). |  | MinLength: 1 <br /> |
 | `headerValueKey` _string_ | HeaderValueKey is the data-key holding the value for HeaderName<br />(http source only). |  | MinLength: 1 <br /> |
+
+
+#### TeamCallQuota
+
+
+
+TeamCallQuota is the call pool of one team.
+
+
+
+_Appears in:_
+- [BackendQuotaSpec](#backendquotaspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `team` _string_ | Team is the team alias, the one budgets use: a caller counts against<br />the pool of their primary team. |  | MinLength: 1 <br />Required: \{\} <br /> |
+| `calls` _integer_ | Calls is the number of calls admitted per Period. |  | Minimum: 1 <br />Required: \{\} <br /> |
+| `period` _string_ | Period is the window: day resets at 00:00 UTC, week on Monday 00:00<br />UTC, month on the 1st of the month 00:00 UTC. |  | Enum: [day week month] <br />Required: \{\} <br /> |
 
 
 #### UnresolvedRuntime

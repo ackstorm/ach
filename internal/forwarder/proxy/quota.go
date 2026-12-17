@@ -75,14 +75,15 @@ func admitModelQuota(w http.ResponseWriter, r *http.Request, deps HandlerDeps) (
 	return admitQuota(w, r, deps, kc, q, 1, "/v1")
 }
 
-// admitQuota answers 429 when a daily limit is reached and 503 when Valkey
+// admitQuota answers 429 when a limit is reached and 503 when Valkey
 // cannot answer: the quota fails closed. The writer it returns gives the calls
 // back when the upstream's answer is not 2xx: only accepted calls count, and
 // counting before forwarding keeps the limit atomic.
 func admitQuota(w http.ResponseWriter, r *http.Request, deps HandlerDeps, kc middleware.KeyContext, q *db.BackendQuotaRow, calls int64, routeLabel string) (http.ResponseWriter, bool) {
 	ctx := r.Context()
 	now := time.Now()
-	hit, err := deps.QuotaCounter.Take(ctx, *q, kc.OwnerEmail, calls, now)
+	team, _ := ctx.Value(primaryTeamCtxKey{}).(string)
+	hit, err := deps.QuotaCounter.Take(ctx, *q, kc.OwnerEmail, team, calls, now)
 	reqID := middleware.RequestIDFromCtx(ctx)
 	switch {
 	case err != nil:
@@ -92,19 +93,30 @@ func admitQuota(w http.ResponseWriter, r *http.Request, deps HandlerDeps, kc mid
 		metrics.IncRequests(routeLabel, keyTypeFor(ctx), "quota_unavailable")
 		render.Error(w, http.StatusServiceUnavailable, "quota_unavailable", "the call quota cannot be checked; try again later", reqID)
 		return w, false
-	case hit != quota.Allowed:
+	case hit != nil:
+		_, end := quota.Window(hit.Period, now)
 		metrics.IncRequests(routeLabel, keyTypeFor(ctx), "quota_exceeded")
-		w.Header().Set("Retry-After", strconv.Itoa(int(quota.NextMidnight(now).Sub(now).Seconds())+1))
+		w.Header().Set("Retry-After", strconv.Itoa(int(end.Sub(now).Seconds())+1))
 		render.Error(w, http.StatusTooManyRequests, "quota_exceeded",
-			"the daily "+hit+" call quota of BackendQuota/"+q.Name+" is reached", reqID)
+			"the "+limitName(*hit)+" call quota of BackendQuota/"+q.Name+" is reached; it resets at "+end.Format(time.RFC3339), reqID)
 		return w, false
 	}
 	row := *q
 	return &quotaWriter{ResponseWriter: w, giveBack: func() {
-		if err := deps.QuotaCounter.GiveBack(context.WithoutCancel(ctx), row, kc.OwnerEmail, calls, now); err != nil && deps.Deps.Logger != nil {
+		if err := deps.QuotaCounter.GiveBack(context.WithoutCancel(ctx), row, kc.OwnerEmail, team, calls, now); err != nil && deps.Deps.Logger != nil {
 			deps.Deps.Logger.Warn("forwarder: quota give-back failed; the calls stay counted", "quota", row.Name, "error", err, "request_id", reqID)
 		}
 	}}, true
+}
+
+// limitName names a limit in a refusal: "daily perUser", "monthly perTeam
+// growth", "weekly total".
+func limitName(l db.QuotaLimit) string {
+	name := map[string]string{"day": "daily", "week": "weekly", "month": "monthly"}[l.Period] + " " + l.Scope
+	if l.Scope == db.ScopePerTeam {
+		name += " " + l.Team
+	}
+	return name
 }
 
 // quotaWriter calls giveBack once when the final status is not 2xx. 1xx

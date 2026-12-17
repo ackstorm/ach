@@ -829,9 +829,10 @@ Call the agent at `/a2a/<name>`, the URL its agent card advertises
 
 ### ❌ A call answers 429 `quota_exceeded` or 503 `quota_unavailable`
 
-429: a `BackendQuota` on that MCP server or A2A agent is reached for the day
-(the message names `perUser` or `total` and the quota); it resets at 00:00 UTC,
-`Retry-After` says when. 503: the forwarder cannot reach Valkey, so calls to
+429: a limit of the `BackendQuota` on that MCP server or A2A agent is reached
+(the message names the limit, `perUser`, `perTeam <team>` or `total`, its period
+and the quota, and when it resets; `Retry-After` gives the seconds). A team
+member hits `perTeam` for their primary team, the one their spend counts toward. 503: the forwarder cannot reach Valkey, so calls to
 targets with a quota are refused (fail closed); its log has `forwarder: quota
 counter unreachable; refusing`. A call to an agent's model that is never
 counted: the model is missing from the quota's `spec.models`.
