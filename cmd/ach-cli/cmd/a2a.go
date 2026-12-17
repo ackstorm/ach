@@ -17,9 +17,10 @@ import (
 
 func newA2ACmd() *cobra.Command {
 	parent := &cobra.Command{
-		Use:   a2aKind,
-		Short: "Discover agents and send them messages",
-		RunE:  helpOrUnknownSubcommand,
+		Use:        a2aKind,
+		Short:      "Discover agents and send them messages",
+		SuggestFor: []string{"agent", "agents"},
+		RunE:       helpOrUnknownSubcommand,
 	}
 	list := &cobra.Command{Use: "list", Short: "List agents visible to the active credential", Args: cobra.NoArgs}
 	search := &cobra.Command{
