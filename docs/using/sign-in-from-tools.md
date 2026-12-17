@@ -196,6 +196,11 @@ The headers helper serves every OpenTelemetry export of the tool: if you also
 send its logs or traces to a collector of your own, that collector receives
 your ACH credential too.
 
+Claude Code does not re-run the headers helper during a session
+([anthropics/claude-code#116040](https://github.com/anthropics/claude-code/issues/116040)),
+so its metrics stop when the token it got at startup expires, within an hour; a
+new session sends them again.
+
 ## OpenCode
 
 OpenCode signs in to ACH with its own plugin and needs neither `--models` nor

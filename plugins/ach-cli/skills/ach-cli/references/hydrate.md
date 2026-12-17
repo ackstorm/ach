@@ -224,3 +224,4 @@ comes from `ach-cli token -o headers`, so `ach-cli` must be on the `PATH`. Both 
 telemetry settings only from the user config: `--telemetry` is refused without `-g`. A global
 hydrate without the flag removes the settings again. Answers 404 when the administrator has
 not set `forwarder.otel.metricsURL`. OpenCode, pi and Antigravity have no such metrics.
+Claude Code does not re-run the headers helper during a session (anthropics/claude-code#116040), so its metrics stop when the token it got at startup expires, within an hour; a new session sends them again.
