@@ -42,12 +42,7 @@ func admitTargetQuota(w http.ResponseWriter, r *http.Request, deps HandlerDeps, 
 		err = errInvalidBody
 	}
 	if err != nil {
-		code, status := "invalid_request", http.StatusBadRequest
-		if errors.Is(err, errBodyTooLarge) {
-			code, status = "request_too_large", http.StatusRequestEntityTooLarge
-		}
-		metrics.IncRequests(routeLabel, keyTypeFor(r.Context()), code)
-		render.Error(w, status, code, "request body is not valid", middleware.RequestIDFromCtx(r.Context()))
+		refuseBody(w, r, err, routeLabel)
 		return w, false
 	}
 	calls := quota.Calls(kind, body)
@@ -55,6 +50,16 @@ func admitTargetQuota(w http.ResponseWriter, r *http.Request, deps HandlerDeps, 
 		return w, true
 	}
 	return admitQuota(w, r, deps, kc, q, calls, routeLabel)
+}
+
+// refuseBody answers a body requestBody cannot read or that is not JSON.
+func refuseBody(w http.ResponseWriter, r *http.Request, err error, routeLabel string) {
+	code, status := "invalid_request", http.StatusBadRequest
+	if errors.Is(err, errBodyTooLarge) {
+		code, status = "request_too_large", http.StatusRequestEntityTooLarge
+	}
+	metrics.IncRequests(routeLabel, keyTypeFor(r.Context()), code)
+	render.Error(w, status, code, "request body is not valid", middleware.RequestIDFromCtx(r.Context()))
 }
 
 // admitModelQuota counts a /v1 POST from an ACH caller whose body model a
@@ -143,8 +148,8 @@ func (q *quotaWriter) Write(b []byte) (int, error) {
 
 func (q *quotaWriter) Unwrap() http.ResponseWriter { return q.ResponseWriter }
 
-// requestBody returns the request body and leaves it readable again. /a2a and
-// /v1 bodies are already buffered by the tag scan; /mcp bodies are read here.
+// requestBody returns the request body and leaves it readable again. /v1
+// bodies are already buffered by the tag scan.
 func requestBody(r *http.Request) ([]byte, error) {
 	if r.GetBody != nil {
 		rc, err := r.GetBody()

@@ -119,12 +119,14 @@ func New(deps Deps) http.Handler {
 	r.Handle("/.well-known/oauth-protected-resource", wk)
 	r.Handle("/.well-known/oauth-protected-resource/*", wk)
 
-	authn := []func(http.Handler) http.Handler{
-		pamw.Authn(deps.Resolver, nil, nil, deps.AuthnOptions), // no allowlist, no audit
-		proxy.EkOwnerGate(hdeps.PrecheckDeps),                  // D-30: ek_ owner must still hold access
-		proxy.PrimaryTeamGate(deps.PrimaryTeam),                // the owner's team:<alias> budget tag
-		proxy.KeyWatch(deps.KeyLive, deps.Logger),              // a running request ends with its key
+	gates := []func(http.Handler) http.Handler{
+		proxy.EkOwnerGate(hdeps.PrecheckDeps),     // D-30: ek_ owner must still hold access
+		proxy.PrimaryTeamGate(deps.PrimaryTeam),   // the owner's team:<alias> budget tag
+		proxy.KeyWatch(deps.KeyLive, deps.Logger), // a running request ends with its key
 	}
+	authenticate := pamw.Authn(deps.Resolver, nil, nil, deps.AuthnOptions) // no allowlist, no audit
+	authn := append([]func(http.Handler) http.Handler{authenticate}, gates...)
+	jsonrpcAuthn := append([]func(http.Handler) http.Handler{authenticate, proxy.JSONRPCRefusals}, gates...)
 	credHeaders := []string{"Authorization"}
 	for _, h := range deps.AuthnOptions.Headers {
 		credHeaders = append(credHeaders, h.Name)
@@ -134,19 +136,11 @@ func New(deps Deps) http.Handler {
 		// presents it again on its loopback call to /a2a/{name}, so it is kept
 		// before Authn runs.
 		r.Use(proxy.KeepCredential(credHeaders))
-		r.Use(authn...)
+		r.Use(jsonrpcAuthn...)
 		r.Handle("/a2a/{name}/mcp", proxy.HandlerA2AMCP(hdeps, deps.SelfURL))
 	})
 	r.Group(func(r chi.Router) {
-		r.Use(authn...)
-		r.Handle("/v1/*", proxy.HandlerV1(hdeps))
-		r.Handle("/gemini/*", proxy.HandlerGemini(hdeps))
-		// The one D-18 exception: ach-agent prices its usage against
-		// LiteLLM's table at GET /v2/model/info?model=… with its ek_
-		// (litellm_usage cost source, ach-agent engine/cost.py). An OWNED
-		// route like /v1 — credential required, forwarded with the caller's
-		// own key — never an anonymous catch-all. Nothing else under /v2.
-		r.Handle("/v2/model/info", proxy.HandlerModelInfo(hdeps))
+		r.Use(jsonrpcAuthn...)
 		// Both the bare "/mcp/{name}" and the subpath "/mcp/{name}/*" forms
 		// are registered: chi (no RedirectSlashes here) does NOT match a
 		// trailing-slash-less path against "/{name}/*", and the canonical MCP
@@ -158,6 +152,17 @@ func New(deps Deps) http.Handler {
 		r.Handle("/mcp/{name}/*", proxy.HandlerMCP(hdeps))
 		r.Handle("/a2a/{name}", proxy.HandlerA2A(hdeps))
 		r.Handle("/a2a/{name}/*", proxy.HandlerA2A(hdeps))
+	})
+	r.Group(func(r chi.Router) {
+		r.Use(authn...)
+		r.Handle("/v1/*", proxy.HandlerV1(hdeps))
+		r.Handle("/gemini/*", proxy.HandlerGemini(hdeps))
+		// The one D-18 exception: ach-agent prices its usage against
+		// LiteLLM's table at GET /v2/model/info?model=… with its ek_
+		// (litellm_usage cost source, ach-agent engine/cost.py). An OWNED
+		// route like /v1 — credential required, forwarded with the caller's
+		// own key — never an anonymous catch-all. Nothing else under /v2.
+		r.Handle("/v2/model/info", proxy.HandlerModelInfo(hdeps))
 		if deps.OTelMetricsURL != "" {
 			r.Handle("/otel/v1/metrics", proxy.HandlerOTelMetrics(deps.OTelMetricsURL, deps.TeamsResolver,
 				&http.Client{Timeout: 30 * time.Second}))

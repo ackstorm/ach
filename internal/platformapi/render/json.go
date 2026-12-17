@@ -48,15 +48,40 @@ func JSON(w http.ResponseWriter, status int, body any) {
 // reads it from ctx and passes it in explicitly so this package stays
 // chi-independent.
 //
+// A route that answers errors in another shape wraps w in an
+// ErrorBodyWriter; Error then writes the body it returns, through w.
+//
 // Encoder write errors are swallowed (same rationale as JSON).
 func Error(w http.ResponseWriter, status int, code, message, requestID string) {
-	w.Header().Set("Content-Type", contentType)
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]any{
+	if ew := errorBodyWriter(w); ew != nil {
+		JSON(w, status, ew.ErrorBody(code, message, requestID))
+		return
+	}
+	JSON(w, status, map[string]any{
 		"error": map[string]string{
 			"code":    code,
 			"message": message,
 		},
 		"request_id": requestID,
 	})
+}
+
+// ErrorBodyWriter is a ResponseWriter whose route answers errors with
+// ErrorBody's shape instead of the envelope.
+type ErrorBodyWriter interface {
+	ErrorBody(code, message, requestID string) any
+}
+
+// errorBodyWriter finds an ErrorBodyWriter in w or in the writers it wraps.
+func errorBodyWriter(w http.ResponseWriter) ErrorBodyWriter {
+	for {
+		if ew, ok := w.(ErrorBodyWriter); ok {
+			return ew
+		}
+		u, ok := w.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			return nil
+		}
+		w = u.Unwrap()
+	}
 }

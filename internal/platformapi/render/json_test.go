@@ -166,3 +166,33 @@ func TestErrorOutcomeCodeCompatibility(t *testing.T) {
 			body.Error.Code, "expired_or_revoked")
 	}
 }
+
+type shapedWriter struct{ http.ResponseWriter }
+
+func (shapedWriter) ErrorBody(code, message, requestID string) any {
+	return map[string]string{"shaped": code + "|" + message + "|" + requestID}
+}
+
+type outerWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (o *outerWriter) WriteHeader(code int)        { o.status = code; o.ResponseWriter.WriteHeader(code) }
+func (o *outerWriter) Unwrap() http.ResponseWriter { return o.ResponseWriter }
+
+// An ErrorBodyWriter reached through Unwrap shapes the body, which is still
+// written through the outermost writer.
+func TestErrorUsesWrappedErrorBodyWriter(t *testing.T) {
+	rec := httptest.NewRecorder()
+	outer := &outerWriter{ResponseWriter: shapedWriter{rec}}
+
+	render.Error(outer, http.StatusTooManyRequests, "quota_exceeded", "msg", "req_1")
+
+	if outer.status != http.StatusTooManyRequests || rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("outer status %d, recorded %d; want 429 through the outer writer", outer.status, rec.Code)
+	}
+	if got := rec.Body.String(); got != `{"shaped":"quota_exceeded|msg|req_1"}`+"\n" {
+		t.Fatalf("body = %q", got)
+	}
+}
