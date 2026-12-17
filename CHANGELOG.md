@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-17
+
 ### Breaking
 
 - `BackendQuota` limits take `calls` and `period` (`day`, `week` or `month`, UTC calendar windows) instead of `callsPerDay`. Rewrite each `perUser: {callsPerDay: N}` or `total: {callsPerDay: N}` as `{calls: N, period: day}` and apply it right after upgrading: until then the API server drops `callsPerDay` from the stored quota, and every counted call to its target is refused with 429. Counts start again from zero.
