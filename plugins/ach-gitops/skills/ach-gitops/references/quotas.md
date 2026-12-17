@@ -25,8 +25,9 @@ spec:
 - **What counts:** an MCP `tools/call`; an A2A `message/send` or `message/stream`
   (`SendMessage`, `SendStreamingMessage`); a `/v1` request for one of `models`. A
   session's handshake (`initialize`, `tools/list`), task polling and the agent card do
-  not count; each call of a JSON-RPC batch does. A refused call does not count against
-  `total`.
+  not count; each call of a JSON-RPC batch does. A call counts only when the answer
+  is 2xx: a call ACH, LiteLLM or the backend refuses, or that fails, gives its slot back.
+  An error inside a 200 answer still counts.
 - **List every model that reaches the agent in `models`.** A model left out is not
   counted. For agents published as LiteLLM models (`agent.<name>`), that is usually one.
 - **Only callers with an ACH key** (`pk-`, `ek-`, an ACH sign-in) are counted. An `ek-`

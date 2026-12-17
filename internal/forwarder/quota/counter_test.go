@@ -98,3 +98,26 @@ func TestTake_BatchCountsEveryCall(t *testing.T) {
 		t.Fatalf("one more call = %q, want allowed", got)
 	}
 }
+
+func TestGiveBack_ReturnsTakenCalls(t *testing.T) {
+	now := time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
+	c, mr := newCounter(t, now)
+	q := db.BackendQuotaRow{Name: "codex", PerUserCallsPerDay: 1, TotalCallsPerDay: 5}
+	take(t, c, q, "a@x", now)
+	if err := c.GiveBack(context.Background(), q, "a@x", 1, now); err != nil {
+		t.Fatal(err)
+	}
+	if got := take(t, c, q, "a@x", now); got != Allowed {
+		t.Fatalf("after give-back = %q, want allowed", got)
+	}
+	if got, _ := mr.Get("ach:quota:{codex:2026-12-16}:total"); got != "1" {
+		t.Fatalf("total = %q, want 1", got)
+	}
+	// A give-back after its day's key expired creates nothing.
+	if err := c.GiveBack(context.Background(), q, "b@x", 1, now); err != nil {
+		t.Fatal(err)
+	}
+	if mr.Exists("ach:quota:{codex:2026-12-16}:user:b@x") {
+		t.Fatal("give-back created a key that Take never counted")
+	}
+}

@@ -32,6 +32,15 @@ if t > 0 then redis.call('INCRBY', KEYS[2], n); redis.call('EXPIREAT', KEYS[2], 
 return 0
 `)
 
+// giveScript takes back calls Take counted, from the keys Take incremented
+// that still exist (a key past its day is gone). KEYS and ARGV as takeScript.
+var giveScript = redis.NewScript(`
+local n = tonumber(ARGV[4])
+if tonumber(ARGV[1]) > 0 and redis.call('EXISTS', KEYS[1]) == 1 then redis.call('DECRBY', KEYS[1], n) end
+if tonumber(ARGV[2]) > 0 and redis.call('EXISTS', KEYS[2]) == 1 then redis.call('DECRBY', KEYS[2], n) end
+return 0
+`)
+
 // Counter counts calls per quota and UTC day in Valkey.
 type Counter struct{ rdb redis.Scripter }
 
@@ -41,9 +50,7 @@ func NewCounter(rdb redis.Scripter) *Counter { return &Counter{rdb: rdb} }
 // would pass. An error means Valkey could not answer; the caller refuses the
 // request.
 func (c *Counter) Take(ctx context.Context, q db.BackendQuotaRow, email string, calls int64, now time.Time) (string, error) {
-	// The braces keep both keys in one hash slot: the script touches both.
-	base := "ach:quota:{" + q.Name + ":" + now.UTC().Format(time.DateOnly) + "}"
-	res, err := takeScript.Run(ctx, c.rdb, []string{base + ":user:" + email, base + ":total"},
+	res, err := takeScript.Run(ctx, c.rdb, keys(q, email, now),
 		q.PerUserCallsPerDay, q.TotalCallsPerDay, NextMidnight(now).Unix(), calls).Int()
 	if err != nil {
 		return "", err
@@ -55,6 +62,19 @@ func (c *Counter) Take(ctx context.Context, q db.BackendQuotaRow, email string, 
 		return Total, nil
 	}
 	return Allowed, nil
+}
+
+// GiveBack returns calls a Take with the same q, email and now counted.
+func (c *Counter) GiveBack(ctx context.Context, q db.BackendQuotaRow, email string, calls int64, now time.Time) error {
+	return giveScript.Run(ctx, c.rdb, keys(q, email, now),
+		q.PerUserCallsPerDay, q.TotalCallsPerDay, NextMidnight(now).Unix(), calls).Err()
+}
+
+// keys are the per-user and total counters of q on now's UTC day. The braces
+// keep both in one hash slot: the scripts touch both.
+func keys(q db.BackendQuotaRow, email string, now time.Time) []string {
+	base := "ach:quota:{" + q.Name + ":" + now.UTC().Format(time.DateOnly) + "}"
+	return []string{base + ":user:" + email, base + ":total"}
 }
 
 // NextMidnight is the start of the next UTC day, when the counters reset.

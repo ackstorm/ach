@@ -6,7 +6,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ### Added
 
-- A new `BackendQuota` resource caps the calls per UTC day an MCP server or A2A agent accepts, per person (`perUser`) and/or for all callers (`total`). MCP tool calls, A2A messages and `/v1` calls to the models listed in `spec.models` count; only callers with an ACH key are counted. A refused call gets 429 `quota_exceeded` with `Retry-After`. While Valkey is unreachable, calls to a target with a quota are refused (503 `quota_unavailable`).
+- A new `BackendQuota` resource caps the calls per UTC day an MCP server or A2A agent accepts, per person (`perUser`) and/or for all callers (`total`). MCP tool calls, A2A messages and `/v1` calls to the models listed in `spec.models` count; only callers with an ACH key are counted, and only calls answered 2xx count. A call past the limit gets 429 `quota_exceeded` with `Retry-After`. While Valkey is unreachable, calls to a target with a quota are refused (503 `quota_unavailable`).
 
 ## [1.3.35] - 2026-12-16
 

@@ -248,3 +248,38 @@ func TestQuota_MCPBatchCountsEveryCall(t *testing.T) {
 		t.Fatalf("batch of 3 on a limit of 2: status %d upstream %d, want 429 and no upstream call", w.Code, rec.Calls())
 	}
 }
+
+func TestQuota_RefusedUpstreamGivesBack(t *testing.T) {
+	status := http.StatusForbidden
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+	}))
+	defer upstream.Close()
+	row := db.BackendQuotaRow{Name: "q", PerUserCallsPerDay: 1}
+	deps, _ := quotaDeps(t, upstream, fakeQuotas{
+		targets: map[string]*db.BackendQuotaRow{"MCPServer/server-x": &row},
+		models:  map[string]*db.BackendQuotaRow{"agent.x": &row},
+	})
+	v1 := func() int {
+		return serve(HandlerV1(deps), requestWithKC(t, http.MethodPost, "/v1/chat/completions", demoKC, `{"model":"agent.x"}`)).Code
+	}
+	mcp := func() int {
+		return serve(HandlerMCP(deps), named(t, http.MethodPost, "/mcp/server-x", "server-x", &demoKC, toolsCall)).Code
+	}
+	for i := 0; i < 3; i++ {
+		if got := v1(); got != http.StatusForbidden {
+			t.Fatalf("/v1 refused by LiteLLM %d: status %d, want 403 (given back, not 429)", i, got)
+		}
+	}
+	status = http.StatusBadGateway
+	if got := mcp(); got != http.StatusBadGateway {
+		t.Fatalf("/mcp 502: status %d, want 502", got)
+	}
+	status = http.StatusOK
+	if got := mcp(); got != http.StatusOK {
+		t.Fatalf("first accepted call: status %d, want 200", got)
+	}
+	if got := v1(); got != http.StatusTooManyRequests {
+		t.Fatalf("after one accepted call: status %d, want 429", got)
+	}
+}
