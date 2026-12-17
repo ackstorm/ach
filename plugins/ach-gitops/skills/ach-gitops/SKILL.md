@@ -53,6 +53,7 @@ user's agent tool by `ach-cli environment hydrate`.
 | A standalone Plugin, Skill, Prompt, Instruction or Artifact | `references/objects.md` |
 | A BackendIdentityPolicy (JWT to an MCP/A2A backend, consent broker) or the LiteLLMConnection | `references/identity.md` |
 | A KeyGrant (ServiceAccount token exchange): fields, Ready reasons, who may write one | `references/keygrant.md` |
+| A BackendQuota (daily call limits on an MCP server or A2A agent, its models) | `references/quotas.md` |
 | A resource that is not Ready: condition, reason, cause, fix | `references/troubleshooting.md` |
 
 ## Workflow

@@ -7,6 +7,7 @@ resources:
 - ach_v1alpha1_prompt.yaml
 - ach_v1alpha1_instruction.yaml
 - ach_v1alpha1_backendidentitypolicy.yaml
+- ach_v1alpha1_backendquota.yaml
 - ach_v1alpha1_litellmconnection.yaml
 - ach_v1alpha1_keygrant.yaml
 # +kubebuilder:scaffold:manifestskustomizesamples

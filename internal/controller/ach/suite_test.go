@@ -421,6 +421,15 @@ func setupAndRun(m *testing.M) int {
 		fmt.Fprintf(os.Stderr, "SetupWithManager(BackendIdentityPolicy): %v\n", err)
 		return 1
 	}
+	if err := (&BackendQuotaReconciler{
+		Client:    mgr.GetClient(),
+		Scheme:    mgr.GetScheme(),
+		Namespace: WatchNamespace,
+		Log:       logr.Discard(),
+	}).SetupWithManager(mgr); err != nil {
+		fmt.Fprintf(os.Stderr, "SetupWithManager(BackendQuota): %v\n", err)
+		return 1
+	}
 	keyGrantStore = newKeyGrantStoreFake()
 	keyGrantLLM = newKeyGrantLLMFake()
 	if err := (&KeyGrantReconciler{

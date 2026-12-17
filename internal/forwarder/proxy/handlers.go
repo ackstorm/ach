@@ -17,6 +17,7 @@ import (
 	"github.com/ackstorm/ach/internal/forwarder/jwt"
 	"github.com/ackstorm/ach/internal/forwarder/metrics"
 	"github.com/ackstorm/ach/internal/forwarder/precheck"
+	"github.com/ackstorm/ach/internal/forwarder/quota"
 	"github.com/ackstorm/ach/internal/keys"
 	"github.com/ackstorm/ach/internal/platformapi/middleware"
 	"github.com/ackstorm/ach/internal/platformapi/render"
@@ -53,6 +54,11 @@ type HandlerDeps struct {
 	// ChatGPT hands out the caller's ChatGPT login for /v1 requests to a
 	// chatgpt model (chatgpt.go). Nil: those requests pass unchanged.
 	ChatGPT ChatGPTTokens
+	// Quotas finds the BackendQuota counting a target or model (quota.Cache).
+	// Nil: no quotas.
+	Quotas QuotaResolver
+	// QuotaCounter counts quota calls in Valkey.
+	QuotaCounter *quota.Counter
 }
 
 // taggedPassthrough builds the no-precheck passthrough handler shared by
@@ -64,9 +70,10 @@ func taggedPassthrough(deps HandlerDeps, routeLabel string) http.HandlerFunc {
 }
 
 // taggedPassthroughChecked is taggedPassthrough with an optional admit step
-// that runs on the scanned body, may return the request with values added
-// to its context, and answers the request itself when it returns false.
-func taggedPassthroughChecked(deps HandlerDeps, routeLabel string, admit func(http.ResponseWriter, *http.Request) (*http.Request, bool)) http.HandlerFunc {
+// that runs on the scanned body, may return a wrapped writer and the request
+// with values added to its context, and answers the request itself when it
+// returns false.
+func taggedPassthroughChecked(deps HandlerDeps, routeLabel string, admit func(http.ResponseWriter, *http.Request) (http.ResponseWriter, *http.Request, bool)) http.HandlerFunc {
 	rp := New(deps.Deps)
 	inner := func(w http.ResponseWriter, r *http.Request) {
 		if !stripTagsOrReject(w, r, routeLabel) {
@@ -74,7 +81,7 @@ func taggedPassthroughChecked(deps HandlerDeps, routeLabel string, admit func(ht
 		}
 		if admit != nil {
 			var ok bool
-			if r, ok = admit(w, r); !ok {
+			if w, r, ok = admit(w, r); !ok {
 				return
 			}
 		}
@@ -135,8 +142,12 @@ func HandlerModelInfo(deps HandlerDeps) http.HandlerFunc {
 // LiteLLM's /v1/a2a/* is 404: an agent's one entry is /a2a/{name}, where the
 // precheck and the identity JWT apply.
 func HandlerV1(deps HandlerDeps) http.HandlerFunc {
-	next := taggedPassthroughChecked(deps, "/v1", func(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
-		return admitChatGPT(w, r, deps)
+	next := taggedPassthroughChecked(deps, "/v1", func(w http.ResponseWriter, r *http.Request) (http.ResponseWriter, *http.Request, bool) {
+		w, ok := admitModelQuota(w, r, deps)
+		if ok {
+			r, ok = admitChatGPT(w, r, deps)
+		}
+		return w, r, ok
 	})
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/a2a" || strings.HasPrefix(r.URL.Path, "/v1/a2a/") {
@@ -161,20 +172,20 @@ func HandlerV1(deps HandlerDeps) http.HandlerFunc {
 // otherwise), and a POST body must be JSON and name no model but the path's
 // (400 model_mismatch), checked on the body the tag scan already buffered.
 func HandlerGemini(deps HandlerDeps) http.HandlerFunc {
-	next := taggedPassthroughChecked(deps, "/gemini", func(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
+	next := taggedPassthroughChecked(deps, "/gemini", func(w http.ResponseWriter, r *http.Request) (http.ResponseWriter, *http.Request, bool) {
 		model, _ := geminiPathModel(r, deps.Deps.GeminiStripModelPrefixes)
 		if r.Method != http.MethodPost || r.GetBody == nil {
-			return r, true
+			return w, r, true
 		}
 		rc, _ := r.GetBody()
 		body, err := io.ReadAll(rc)
 		if err == nil && bodyModelMatches(r, body, model, deps.Deps.GeminiStripModelPrefixes) {
-			return r, true
+			return w, r, true
 		}
 		metrics.IncRequests("/gemini", keyTypeFor(r.Context()), "model_mismatch")
 		render.Error(w, http.StatusBadRequest, "model_mismatch",
 			"the body model must name the model in the path", middleware.RequestIDFromCtx(r.Context()))
-		return r, false
+		return w, r, false
 	})
 	return func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := geminiPathModel(r, deps.Deps.GeminiStripModelPrefixes); !ok {
@@ -291,6 +302,9 @@ func handlerNamed(deps HandlerDeps, kind string, check precheckFunc, audPrefix, 
 		//    and, when the policy asks, "teams" claims at the mint below.
 		teams, ok := precheckOrReject(w, r, deps, check, kc, name, routeLabel)
 		if !ok {
+			return
+		}
+		if w, ok = admitTargetQuota(w, r, deps, kc, kind, name, routeLabel); !ok {
 			return
 		}
 

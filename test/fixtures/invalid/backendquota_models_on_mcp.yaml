@@ -1,0 +1,9 @@
+apiVersion: ach.ackstorm.ai/v1alpha1
+kind: BackendQuota
+metadata:
+  name: invalid-models-on-mcp
+  namespace: ach-system
+spec:
+  target: {kind: MCPServer, name: context7}
+  models: [some-model]
+  total: {callsPerDay: 5}

@@ -146,7 +146,7 @@ var operatorCmd = &cobra.Command{
 	Short: "Run the ACH Kubernetes operator (controller-runtime manager)",
 	Long: `Boot the controller-runtime manager that reconciles every ACH CRD
 (Environment, Plugin, PluginMarketplace, Skill, SkillMarketplace, Artifact,
-Prompt, Instruction, BackendIdentityPolicy, LiteLLMConnection) within the namespace named by
+Prompt, Instruction, BackendIdentityPolicy, BackendQuota, LiteLLMConnection) within the namespace named by
 ACH_NAMESPACE. Health probes at :8081; metrics at the configured address.`,
 	RunE: runOperator,
 }
@@ -470,12 +470,12 @@ type operatorDeps struct {
 
 // operatorChannels holds one resync/refresh channel per ACH kind.
 type operatorChannels struct {
-	env, plugin, prompt, instruction, artifact, skill, mp, smp, bip, llm, kg chan event.GenericEvent
+	env, plugin, prompt, instruction, artifact, skill, mp, smp, bip, bq, llm, kg chan event.GenericEvent
 }
 
 func newOperatorChannels(mk func() chan event.GenericEvent) operatorChannels {
 	return operatorChannels{env: mk(), plugin: mk(), prompt: mk(), instruction: mk(), artifact: mk(),
-		skill: mk(), mp: mk(), smp: mk(), bip: mk(), llm: mk(), kg: mk()}
+		skill: mk(), mp: mk(), smp: mk(), bip: mk(), bq: mk(), llm: mk(), kg: mk()}
 }
 
 type operatorReconciler struct {
@@ -556,6 +556,14 @@ func newOperatorReconcilers(c client.Client, d operatorDeps, ch operatorChannels
 			Pool:         d.pool,
 			ResyncSource: ch.bip,
 		}},
+		{"BackendQuota", &achcontroller.BackendQuotaReconciler{
+			Client:       c,
+			Scheme:       operatorScheme,
+			Namespace:    d.namespace,
+			Log:          log.WithName("BackendQuota"),
+			Pool:         d.pool,
+			ResyncSource: ch.bq,
+		}},
 		{"Environment", &achcontroller.EnvironmentReconciler{
 			Client:       c,
 			Scheme:       operatorScheme,
@@ -606,6 +614,7 @@ func newOperatorRunnables(c client.Client, d operatorDeps, ch operatorChannels) 
 				Marketplace:       ch.mp,
 				SkillMarketplace:  ch.smp,
 				BIP:               ch.bip,
+				BackendQuota:      ch.bq,
 				LiteLLMConnection: ch.llm,
 				KeyGrant:          ch.kg,
 			},

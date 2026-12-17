@@ -51,6 +51,7 @@ import (
 	"github.com/ackstorm/ach/internal/forwarder/jwt"
 	forwardermetrics "github.com/ackstorm/ach/internal/forwarder/metrics"
 	"github.com/ackstorm/ach/internal/forwarder/proxy"
+	"github.com/ackstorm/ach/internal/forwarder/quota"
 	"github.com/ackstorm/ach/internal/keycrypt/dekenv"
 	"github.com/ackstorm/ach/internal/keystore"
 	"github.com/ackstorm/ach/internal/litellm"
@@ -282,7 +283,8 @@ func buildForwarderDeps(ctx context.Context, cfg *forwarderConfig, logger *slog.
 
 	bipCache := bipcache.New(pool, cfg.Namespace, ctrl.Log.WithName("bipcache"))
 	envStore := envstore.New(pool, cfg.Namespace, ctrl.Log.WithName("envstore"))
-	out.caches = []func(context.Context) error{bipCache.Run, envStore.Run}
+	quotaCache := quota.New(pool, cfg.Namespace, ctrl.Log.WithName("quota"))
+	out.caches = []func(context.Context) error{bipCache.Run, envStore.Run, quotaCache.Run}
 	baseTeamsResolver, err := keystore.NewLiteLLMTeamsResolver(ll)
 	if err != nil {
 		return out, fmt.Errorf("keystore.NewLiteLLMTeamsResolver: %w", err)
@@ -342,6 +344,8 @@ func buildForwarderDeps(ctx context.Context, cfg *forwarderConfig, logger *slog.
 		MCPShareSecret:   cfg.MCPShareSecret,
 		LiteLLMUpstream:  cfg.LiteLLMBaseURL,
 		BIPResolver:      bipCache, // C1/C4: Postgres-backed BIP cache
+		Quotas:           quotaCache,
+		QuotaCounter:     quota.NewCounter(out.redis),
 		EnvProvider:      envStore, // C2/C5: Postgres-backed Env cache
 		TeamsResolver:    teamsResolver,
 		PrimaryTeam:      primaryTeam.Resolve,

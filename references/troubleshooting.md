@@ -827,6 +827,15 @@ refused, because it would skip the `/a2a/<name>` precheck and identity JWT.
 Call the agent at `/a2a/<name>`, the URL its agent card advertises
 (`ach-cli a2a call` does).
 
+### ❌ A call answers 429 `quota_exceeded` or 503 `quota_unavailable`
+
+429: a `BackendQuota` on that MCP server or A2A agent is reached for the day
+(the message names `perUser` or `total` and the quota); it resets at 00:00 UTC,
+`Retry-After` says when. 503: the forwarder cannot reach Valkey, so calls to
+targets with a quota are refused (fail closed); its log has `forwarder: quota
+counter unreachable; refusing`. A call to an agent's model that is never
+counted: the model is missing from the quota's `spec.models`.
+
 ### ❌ `ach-cli token` / a tool refresh fails `invalid_grant`
 
 The refresh is dead. Every ACH refresh replays the user's Dex refresh token

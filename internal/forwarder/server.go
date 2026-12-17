@@ -12,6 +12,7 @@ import (
 	"github.com/ackstorm/ach/internal/forwarder/jwt"
 	"github.com/ackstorm/ach/internal/forwarder/precheck"
 	"github.com/ackstorm/ach/internal/forwarder/proxy"
+	"github.com/ackstorm/ach/internal/forwarder/quota"
 	"github.com/ackstorm/ach/internal/keystore"
 	"github.com/ackstorm/ach/internal/litellm"
 	pamw "github.com/ackstorm/ach/internal/platformapi/middleware"
@@ -24,7 +25,10 @@ import (
 // + C2) that replaced the controller-runtime informers — the traffic
 // path no longer reads from the cached k8s client.
 type Deps struct {
-	BIPResolver   proxy.BIPResolver
+	BIPResolver proxy.BIPResolver
+	// Quotas and QuotaCounter enforce BackendQuota call limits (nil Quotas: none).
+	Quotas        proxy.QuotaResolver
+	QuotaCounter  *quota.Counter
 	EnvProvider   precheck.EnvProvider
 	Resolver      keystore.Resolver
 	KeyLive       keystore.KeyLive
@@ -99,6 +103,8 @@ func New(deps Deps) http.Handler {
 		BaseURL:        deps.BaseURL,
 		MCPShareSecret: deps.MCPShareSecret,
 		ChatGPT:        deps.ChatGPT,
+		Quotas:         deps.Quotas,
+		QuotaCounter:   deps.QuotaCounter,
 	}
 
 	// OAuth discovery, ANONYMOUS by design (a client fetches these precisely

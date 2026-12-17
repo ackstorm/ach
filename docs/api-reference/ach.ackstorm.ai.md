@@ -13,6 +13,8 @@ Package v1alpha1 contains API Schema definitions for the ach v1alpha1 API group.
 - [ArtifactList](#artifactlist)
 - [BackendIdentityPolicy](#backendidentitypolicy)
 - [BackendIdentityPolicyList](#backendidentitypolicylist)
+- [BackendQuota](#backendquota)
+- [BackendQuotaList](#backendquotalist)
 - [Environment](#environment)
 - [EnvironmentList](#environmentlist)
 - [Instruction](#instruction)
@@ -227,17 +229,99 @@ _Appears in:_
 | `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v/#condition-v1-meta) array_ | Conditions is reserved for future per-CR status surfaces. It is<br />NOT populated today — duplicate targets are resolved by the<br />Forwarder at read time (alphabetically-FIRST CR wins) without any<br />operator-side status churn. |  |  |
 
 
+#### BackendQuota
+
+
+
+BackendQuota is the Schema for the backendquotas API.
+
+
+
+_Appears in:_
+- [BackendQuotaList](#backendquotalist)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `apiVersion` _string_ | `ach.ackstorm.ai/v1alpha1` | | |
+| `kind` _string_ | `BackendQuota` | | |
+| `kind` _string_ | Kind is a string value representing the REST resource this object represents.<br />Servers may infer this from the endpoint the client submits requests to.<br />Cannot be updated.<br />In CamelCase.<br />More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds |  |  |
+| `apiVersion` _string_ | APIVersion defines the versioned schema of this representation of an object.<br />Servers should convert recognized schemas to the latest internal value, and<br />may reject unrecognized values.<br />More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources |  |  |
+| `metadata` _[ObjectMeta](https://kubernetes.io/docs/reference/generated/kubernetes-api/v/#objectmeta-v1-meta)_ | Refer to Kubernetes API documentation for fields of `metadata`. |  |  |
+| `spec` _[BackendQuotaSpec](#backendquotaspec)_ |  |  |  |
+| `status` _[BackendQuotaStatus](#backendquotastatus)_ |  |  |  |
+
+
+#### BackendQuotaList
+
+
+
+BackendQuotaList contains a list of BackendQuota.
+
+
+
+
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `apiVersion` _string_ | `ach.ackstorm.ai/v1alpha1` | | |
+| `kind` _string_ | `BackendQuotaList` | | |
+| `kind` _string_ | Kind is a string value representing the REST resource this object represents.<br />Servers may infer this from the endpoint the client submits requests to.<br />Cannot be updated.<br />In CamelCase.<br />More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds |  |  |
+| `apiVersion` _string_ | APIVersion defines the versioned schema of this representation of an object.<br />Servers should convert recognized schemas to the latest internal value, and<br />may reject unrecognized values.<br />More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources |  |  |
+| `metadata` _[ListMeta](https://kubernetes.io/docs/reference/generated/kubernetes-api/v/#listmeta-v1-meta)_ | Refer to Kubernetes API documentation for fields of `metadata`. |  |  |
+| `items` _[BackendQuota](#backendquota) array_ |  |  |  |
+
+
+#### BackendQuotaSpec
+
+
+
+BackendQuotaSpec caps the calls the forwarder admits to one MCP server or
+A2A agent from callers with an ACH key. A call is an MCP tools/call, an A2A
+message/send or message/stream (SendMessage, SendStreamingMessage), or a
+/v1 request for one of Models. A refused call is answered 429.
+
+
+
+_Appears in:_
+- [BackendQuota](#backendquota)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `target` _[BackendTargetRef](#backendtargetref)_ | Target is the route the quota counts: /mcp/<name> or /a2a/<name>. |  | Required: \{\} <br /> |
+| `models` _string array_ | Models are the LiteLLM model names that reach the same A2A agent through<br />/v1 (for example agent.codex). Their calls count against the same limits. |  | MaxItems: 16 <br />items:MinLength: 1 <br /> |
+| `perUser` _[CallQuota](#callquota)_ | PerUser limits each person, counted by the key owner's e-mail (an ek_<br />counts against its owner). |  |  |
+| `total` _[CallQuota](#callquota)_ | Total limits all callers together. |  |  |
+
+
+#### BackendQuotaStatus
+
+
+
+BackendQuotaStatus is the observed state of a BackendQuota.
+
+
+
+_Appears in:_
+- [BackendQuota](#backendquota)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `observedGeneration` _integer_ |  |  |  |
+| `conditions` _[Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v/#condition-v1-meta) array_ | Conditions carries Synced=False/NameConflict when another BackendQuota<br />with an alphabetically earlier name claims the same target or model;<br />the forwarder applies that one for the shared key. |  |  |
+
+
 #### BackendTargetRef
 
 
 
-BackendTargetRef identifies the route a BackendIdentityPolicy applies to
-(Hub §9.3).
+BackendTargetRef identifies the route a BackendIdentityPolicy or BackendQuota
+applies to (Hub §9.3).
 
 
 
 _Appears in:_
 - [BackendIdentityPolicySpec](#backendidentitypolicyspec)
+- [BackendQuotaSpec](#backendquotaspec)
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
@@ -289,6 +373,22 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `maxBudget` _float_ | MaxBudget is the ceiling in LiteLLM's spend unit (USD). Required<br />when the block is present. |  | Minimum: 0 <br /> |
 | `budgetDuration` _string_ | BudgetDuration is the reset window LiteLLM applies, e.g. "30d" or<br />"7d"; "none" is a budget that never resets. | 30d |  |
+
+
+#### CallQuota
+
+
+
+CallQuota is a daily call limit. The day is the UTC calendar day.
+
+
+
+_Appears in:_
+- [BackendQuotaSpec](#backendquotaspec)
+
+| Field | Description | Default | Validation |
+| --- | --- | --- | --- |
+| `callsPerDay` _integer_ | CallsPerDay is the number of calls admitted per UTC day. |  | Minimum: 1 <br />Required: \{\} <br /> |
 
 
 #### ContextBlock

@@ -140,8 +140,8 @@ scope and the base Reader the Enterprise readers wrap, and
                                     └──── READ ROWS + LISTEN ach_*_changed ──┘
 ```
 **Source of truth**: the operator writes Postgres
-(14 projection tables incl. `key_grants`, `environments`, `plugins`, `skills`,
-`backend_identity_policies`, `external_refs`, `marketplace_plugins`,
+(15 projection tables incl. `key_grants`, `environments`, `plugins`, `skills`,
+`backend_identity_policies`, `backend_quotas`, `external_refs`, `marketplace_plugins`,
 `marketplaces`, `skill_marketplaces`, `skill_marketplace_skills`); platform-api, forwarder,
 and content-service READ from Postgres and LISTEN on the `ach_*_changed` channels
 emitted by `with_tx_notify`. CRDs are not the read path for any
@@ -171,7 +171,7 @@ the nginx `ach-local-gateway` is reduced to a shim adding `/dex` + `/metrics/<sv
 in front of `ach-gateway` (preserving the single `ach.e2e.local:8080` origin). Owned
 CRDs (`ach.ackstorm.ai/v1alpha1`): `Environment`, `Plugin`, `PluginMarketplace`,
 `Skill`, `SkillMarketplace`, `Prompt`, `Instruction`, `Artifact`, `LiteLLMConnection`,
-`BackendIdentityPolicy`, `KeyGrant` (`api/` is authoritative —
+`BackendIdentityPolicy`, `BackendQuota`, `KeyGrant` (`api/` is authoritative —
 NO `EnvKey`/`Team`/`ContentRef`/`AgentDefinition`/`AgentSession` kinds exist;
 `ek_`/`pk_` keys and teams are platform-api/DB objects). Agents run under the separate
 `ach-agent` project (github.com/ackstorm/ach-agent), which uses ACH's public API only:
@@ -186,7 +186,7 @@ convenience**, not a co-equal mode.
 |--------------|------------|------|
 | operator        | `ach operator`        | Reconciles the ACH CRDs; sole writer of LiteLLM access groups, shell-team attachments (`assigned_team_ids`) and tag budgets; hourly orphan-key reaper. Contract → `references/services/operator.md` |
 | platform-api    | `ach platform-api`    | REST API: keys (`pk_`/`ek_` lifecycle, budgets, limits), the OAuth 2.1 AS over Dex (the only login), hydrate, admin, UI objects, the console and its session, the OpenCode endpoints, Enterprise observability routes. Contract → `references/services/platform-api.md`; key exchange → `references/services/key-exchange.md` |
-| forwarder       | `ach forwarder`       | Data path for `/v1`, `/gemini`, `/mcp/<n>`, `/a2a/<n>`, `/.well-known`, plus the optional `/otel/v1/metrics` relay (stamps the caller's identity on coding-tool OTLP metrics): resolves ACH credentials, forwards the caller's own LiteLLM key, stamps budget tags, strips client tags, refuses per-request LiteLLM controls, mints per-target BIP JWTs, sets the caller's own ChatGPT login on `chatgpt` models; no catch-all. Contract → `references/services/forwarder.md` |
+| forwarder       | `ach forwarder`       | Data path for `/v1`, `/gemini`, `/mcp/<n>`, `/a2a/<n>`, `/.well-known`, plus the optional `/otel/v1/metrics` relay (stamps the caller's identity on coding-tool OTLP metrics): resolves ACH credentials, forwards the caller's own LiteLLM key, stamps budget tags, strips client tags, refuses per-request LiteLLM controls, mints per-target BIP JWTs, enforces BackendQuota daily call limits (Valkey, fail closed), sets the caller's own ChatGPT login on `chatgpt` models; no catch-all. Contract → `references/services/forwarder.md` |
 | content-service | `ach content-service` | Artifact streaming via `sendfile(2)`; `x-ach-key` takes `pk_`/`ek_` OR an OAuth JWT (hydrate from an OAuth profile) — verified against the same `ach-jwt-signing-keys` seed, mounted as files (`ACH_JWT_SECRET_DIR`, required, sidecar AND standalone; re-read every 30 s like platform-api's signer, so a key rotation needs no restart) |
 | gateway         | `ach gateway`         | **Optional** edge reverse proxy — single-origin front for the HTTP surfaces (no auth, no /metrics, no /dex) plus `/` → platform-api (the console SPA, at `/console/`); no LiteLLM path outside the ACH families is reachable through ACH — LiteLLM's `/ui`, `/key/*`, `/health` need LiteLLM's own host; disable via `gateway.enabled=false`, use per-service Ingress instead. It needs no database. |
 | migrate         | `ach migrate`         | Postgres schema migrations |
@@ -210,6 +210,7 @@ Critical paths:
 - Environment reconcile → resolve refs against LiteLLM → `POST /v1/access_group`; `Available=True` = `ExecutionResourcesResolved` + `AccessGroupSynced`
 - Environment reconcile → deny-all shell team `ach-env-<name>` (sentinels: `models=["no-default-models"]` — LiteLLM's own value, which it filters out of `/v1/models`; an invented sentinel leaked into every member's catalog as a phantom model (§5), `agents=["00000000-0000-0000-0000-000000000000"]`) → joined into the access group's `assigned_team_ids` alongside `spec.authorizedTeams`; `ach-cli keys create` mints the `ek_` into that team, which is the only reliable ceiling on a key. A `pk_` is capped symmetrically by a per-user deny-all shell `ach-user-<email>`: platform-api provisions the shell + sets it as the key's `team_id` (+ matching key `duration`) at the first OAuth token issue; the **operator is the sole writer of `assigned_team_ids`** and, on every Environment reconcile, attaches the shell of each entitled member (live `GET /team/info` membership, `user_id == email`) — so one `pk_` reaches the union of the user's entitlements, fail-closed for a brand-new shell until that reconcile, which the token issue that creates the shell asks for at once (`NOTIFY ach_refresh`, `references/services/platform-api.md`)
 - BackendIdentityPolicy → operator RBAC → forwarder cache → per-target JWT mint → upstream
+- BackendQuota → operator projection → forwarder quota cache → Valkey counter → 429 past the limit
 - `POST /platform/keys/{id}/suspend`/`/resume` → ACH-only state flip + resolver cache `DEL` (the backing LiteLLM key is never touched); `expired`/`invalid` are derived at read/use time from the clock and the owner-access check, never persisted
 
 On-disk tree + the **synced-fixtures vs examples** distinction →

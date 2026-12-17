@@ -1,0 +1,14 @@
+apiVersion: ach.ackstorm.ai/v1alpha1
+kind: BackendQuota
+metadata:
+  name: example-quota
+  namespace: ach-system
+spec:
+  target:
+    kind: A2AAgent
+    name: codex
+  models: [agent.codex]
+  perUser:
+    callsPerDay: 10
+  total:
+    callsPerDay: 200
