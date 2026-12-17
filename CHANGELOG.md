@@ -11,6 +11,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 ### Fixed
 
 - `ach-cli a2a call` and an agent's MCP face show ACH's refusal message, such as which call quota is reached and when it resets, instead of `unexpected HTTP status: 429 Too Many Requests`.
+- Console: on the Overview pages, the Generations / Tokens / Cost switch of the Runtime panel's Top apps wraps under its title instead of running past the panel's edge in a narrow window.
+- Correction to 1.3.25: Claude Code does not re-run `ach-cli token -o headers` during a session, whatever `hydrate --global --telemetry` sets, so its usage metrics stop when the token it got at startup expires, within an hour. Restart the session to send them again. Reported upstream as anthropics/claude-code#116040.
 
 ## [1.4.1] - 2026-12-17
 
