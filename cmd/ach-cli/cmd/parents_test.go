@@ -89,6 +89,8 @@ func TestSuggestions(t *testing.T) {
 		{[]string{"lgoin"}, "login"},
 		{[]string{"hydrate"}, "environment"},
 		{[]string{"status"}, "environment"},
+		{[]string{"agent"}, "a2a"},
+		{[]string{"agents"}, "a2a"},
 		{[]string{"environment", "hydarte"}, "hydrate"},
 		{[]string{"environment", "pull"}, "hydrate"},
 		{[]string{"environment", "show"}, "describe"},
