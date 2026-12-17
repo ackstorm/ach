@@ -90,13 +90,8 @@ func (r *BackendQuotaReconciler) Reconcile(ctx context.Context, req ctrl.Request
 			TargetName:         cr.Spec.Target.Name,
 			Models:             cr.Spec.Models,
 			ObservedGeneration: cr.Generation,
+			Limits:             quotaLimits(cr.Spec),
 			ResourceVersion:    cr.ResourceVersion,
-		}
-		if cr.Spec.PerUser != nil {
-			row.PerUserCallsPerDay = cr.Spec.PerUser.CallsPerDay
-		}
-		if cr.Spec.Total != nil {
-			row.TotalCallsPerDay = cr.Spec.Total.CallsPerDay
 		}
 		if err := achdb.WithTxNotify(ctx, r.Pool, backendQuotasChannel, payload, func(tx pgx.Tx) error {
 			return achdb.UpsertBackendQuotaTx(ctx, tx, row)
@@ -207,4 +202,19 @@ func (r *BackendQuotaReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		b = b.WatchesRawSource(source.Channel(r.ResyncSource, &handler.EnqueueRequestForObject{}))
 	}
 	return b.Complete(r)
+}
+
+// quotaLimits lists the spec's limits in the projection's shape.
+func quotaLimits(spec achv1alpha1.BackendQuotaSpec) []achdb.QuotaLimit {
+	out := make([]achdb.QuotaLimit, 0, len(spec.PerTeam)+2)
+	if q := spec.PerUser; q != nil {
+		out = append(out, achdb.QuotaLimit{Scope: achdb.ScopePerUser, Calls: q.Calls, Period: q.Period})
+	}
+	for _, q := range spec.PerTeam {
+		out = append(out, achdb.QuotaLimit{Scope: achdb.ScopePerTeam, Team: q.Team, Calls: q.Calls, Period: q.Period})
+	}
+	if q := spec.Total; q != nil {
+		out = append(out, achdb.QuotaLimit{Scope: achdb.ScopeTotal, Calls: q.Calls, Period: q.Period})
+	}
+	return out
 }

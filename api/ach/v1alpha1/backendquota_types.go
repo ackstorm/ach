@@ -6,19 +6,39 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// CallQuota is a daily call limit. The day is the UTC calendar day.
+// CallQuota is a call limit per calendar window in UTC.
 type CallQuota struct {
-	// CallsPerDay is the number of calls admitted per UTC day.
+	// Calls is the number of calls admitted per Period.
 	//
 	// +kubebuilder:validation:Required
 	// +kubebuilder:validation:Minimum=1
-	CallsPerDay int64 `json:"callsPerDay"`
+	Calls int64 `json:"calls"`
+
+	// Period is the window: day resets at 00:00 UTC, week on Monday 00:00
+	// UTC, month on the 1st of the month 00:00 UTC.
+	//
+	// +kubebuilder:validation:Required
+	// +kubebuilder:validation:Enum=day;week;month
+	Period string `json:"period"`
+}
+
+// TeamCallQuota is the call pool of one team.
+type TeamCallQuota struct {
+	// Team is the team alias, the one budgets use: a caller counts against
+	// the pool of their primary team.
+	//
+	// +kubebuilder:validation:Required
+	// +kubebuilder:validation:MinLength=1
+	Team string `json:"team"`
+
+	CallQuota `json:",inline"`
 }
 
 // BackendQuotaSpec caps the calls the forwarder admits to one MCP server or
 // A2A agent from callers with an ACH key. A call is an MCP tools/call, an A2A
 // message/send or message/stream (SendMessage, SendStreamingMessage), or a
-// /v1 request for one of Models. A refused call is answered 429.
+// /v1 request for one of Models. Every limit that applies to the caller is
+// checked; a call past one is answered 429.
 type BackendQuotaSpec struct {
 	// Target is the route the quota counts: /mcp/<name> or /a2a/<name>.
 	//
@@ -39,6 +59,16 @@ type BackendQuotaSpec struct {
 	//
 	// +optional
 	PerUser *CallQuota `json:"perUser,omitempty"`
+
+	// PerTeam limits the calls of each listed team's members together. A
+	// caller counts against their primary team's entry, the team their spend
+	// counts toward; a caller whose primary team is not listed has none.
+	//
+	// +optional
+	// +listType=map
+	// +listMapKey=team
+	// +kubebuilder:validation:MaxItems=64
+	PerTeam []TeamCallQuota `json:"perTeam,omitempty"`
 
 	// Total limits all callers together.
 	//
@@ -64,12 +94,14 @@ type BackendQuotaStatus struct {
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
 // +kubebuilder:resource:scope=Namespaced,shortName=bq
-// +kubebuilder:validation:XValidation:rule="has(self.spec.perUser) || has(self.spec.total)",message="set perUser, total or both"
+// +kubebuilder:validation:XValidation:rule="has(self.spec.perUser) || has(self.spec.perTeam) || has(self.spec.total)",message="set perUser, perTeam or total"
 // +kubebuilder:validation:XValidation:rule="!has(self.spec.models) || self.spec.target.kind == 'A2AAgent'",message="models is only valid for A2AAgent targets"
 // +kubebuilder:printcolumn:name="Target-Kind",type=string,JSONPath=".spec.target.kind"
 // +kubebuilder:printcolumn:name="Target-Name",type=string,JSONPath=".spec.target.name"
-// +kubebuilder:printcolumn:name="Per-User",type=integer,JSONPath=".spec.perUser.callsPerDay"
-// +kubebuilder:printcolumn:name="Total",type=integer,JSONPath=".spec.total.callsPerDay"
+// +kubebuilder:printcolumn:name="Per-User",type=integer,JSONPath=".spec.perUser.calls"
+// +kubebuilder:printcolumn:name="Per-User-Period",type=string,JSONPath=".spec.perUser.period"
+// +kubebuilder:printcolumn:name="Total",type=integer,JSONPath=".spec.total.calls"
+// +kubebuilder:printcolumn:name="Total-Period",type=string,JSONPath=".spec.total.period"
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=".metadata.creationTimestamp"
 
 // BackendQuota is the Schema for the backendquotas API.

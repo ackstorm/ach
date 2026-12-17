@@ -6,4 +6,4 @@ metadata:
 spec:
   target: {kind: MCPServer, name: context7}
   models: [some-model]
-  total: {callsPerDay: 5}
+  total: {calls: 5, period: day}

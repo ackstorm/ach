@@ -4,6 +4,14 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Breaking
+
+- `BackendQuota` limits take `calls` and `period` (`day`, `week` or `month`, UTC calendar windows) instead of `callsPerDay`. Rewrite each `perUser: {callsPerDay: N}` or `total: {callsPerDay: N}` as `{calls: N, period: day}` and apply it right after upgrading: until then the API server drops `callsPerDay` from the stored quota, and every counted call to its target is refused with 429. Counts start again from zero.
+
+### Added
+
+- `BackendQuota` `spec.perTeam` caps a team's calls together, one pool per listed team: a caller counts against the entry of their primary team, the team their spend counts toward. Every limit that applies to a caller is checked, and a 429 names the one reached and when it resets.
+
 ## [1.4.0] - 2026-12-17
 
 ### Added

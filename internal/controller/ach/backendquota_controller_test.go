@@ -4,6 +4,7 @@ package ach
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
 	achv1alpha1 "github.com/ackstorm/ach/api/ach/v1alpha1"
+	achdb "github.com/ackstorm/ach/internal/db"
 )
 
 func bq(name, kind, target string, models ...string) achv1alpha1.BackendQuota {
@@ -57,7 +59,7 @@ func TestBackendQuota_SharedModelNameConflict(t *testing.T) {
 	mk := func(name, target string, models ...string) *achv1alpha1.BackendQuota {
 		q := bq(name, "A2AAgent", target, models...)
 		q.Namespace = WatchNamespace
-		q.Spec.Total = &achv1alpha1.CallQuota{CallsPerDay: 5}
+		q.Spec.Total = &achv1alpha1.CallQuota{Calls: 5, Period: "day"}
 		return &q
 	}
 	aaa := mk("bq-aaa", "codex", "agent.codex")
@@ -98,5 +100,21 @@ func TestBackendQuota_SharedModelNameConflict(t *testing.T) {
 		return cond == nil
 	}, 30*time.Second, 250*time.Millisecond) {
 		t.Fatal("bq-zzz NameConflict not cleared after bq-aaa was deleted")
+	}
+}
+
+func TestQuotaLimits(t *testing.T) {
+	got := quotaLimits(achv1alpha1.BackendQuotaSpec{
+		PerUser: &achv1alpha1.CallQuota{Calls: 10, Period: "day"},
+		PerTeam: []achv1alpha1.TeamCallQuota{{Team: "growth", CallQuota: achv1alpha1.CallQuota{Calls: 200, Period: "month"}}},
+		Total:   &achv1alpha1.CallQuota{Calls: 500, Period: "week"},
+	})
+	want := []achdb.QuotaLimit{
+		{Scope: achdb.ScopePerUser, Calls: 10, Period: "day"},
+		{Scope: achdb.ScopePerTeam, Team: "growth", Calls: 200, Period: "month"},
+		{Scope: achdb.ScopeTotal, Calls: 500, Period: "week"},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("quotaLimits = %+v, want %+v", got, want)
 	}
 }

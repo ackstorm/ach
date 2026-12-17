@@ -184,13 +184,19 @@ func TestCELAdmission(t *testing.T) {
 			name:           "invalid_backendquota_no_limit",
 			fixturePath:    "../../../test/fixtures/invalid/backendquota_no_limit.yaml",
 			shouldFail:     true,
-			errMustContain: "set perUser, total or both",
+			errMustContain: "set perUser, perTeam or total",
 		},
 		{
 			name:           "invalid_backendquota_models_on_mcp",
 			fixturePath:    "../../../test/fixtures/invalid/backendquota_models_on_mcp.yaml",
 			shouldFail:     true,
 			errMustContain: "models is only valid for A2AAgent targets",
+		},
+		{
+			name:           "invalid_backendquota_period",
+			fixturePath:    "../../../test/fixtures/invalid/backendquota_period.yaml",
+			shouldFail:     true,
+			errMustContain: "spec.perUser.period",
 		},
 		{
 			name:           "invalid_litellmconnection_non_default",
