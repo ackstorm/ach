@@ -32,9 +32,14 @@ var (
 
 // refusedParams are request fields LiteLLM honours per request, while ACH's
 // Environment ceiling lives on the team, not the key. They are refused, not
-// stripped: dropping one silently changes what the caller gets.
+// stripped: dropping one silently changes what the caller gets. The fallback
+// fields are among them because LiteLLM checks a client fallback against the
+// team's grants only while general_settings.enforce_fallback_model_access is
+// on, the same switch that also blocks the admin's router fallbacks to models
+// behind a granted alias.
 var refusedParams = []string{
 	"api_key", "deployment_id", "guardrails", "guardrail_config",
+	"fallbacks", "context_window_fallbacks", "content_policy_fallbacks", "router_settings_override",
 }
 
 // refusedMetaParams are the same kind of field inside metadata objects.
@@ -345,6 +350,15 @@ func refuseParams(m map[string]json.RawMessage) error {
 	for _, k := range refusedParams {
 		if _, ok := m[k]; ok {
 			return errClientParam
+		}
+	}
+	// LiteLLM reads fallbacks from an "extra_body" object too.
+	var extra map[string]json.RawMessage
+	if json.Unmarshal(m["extra_body"], &extra) == nil {
+		for _, k := range refusedParams {
+			if _, ok := extra[k]; ok {
+				return errClientParam
+			}
 		}
 	}
 	var tools []json.RawMessage

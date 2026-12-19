@@ -9,7 +9,7 @@
 #           x-litellm-api-key (litellm_key_material) is accepted on the MCP
 #           gateway. >=v1.99.1 ships the MCP OAuth surface — the
 #           RFC 9728 /.well-known/oauth-protected-resource document the
-#           forwarder proxies. >=v1.108 is the ACH minimum: it enforces team model access on client fallbacks. NOTE: litellm-database publishes
+#           forwarder proxies. >=v1.108 is the ACH minimum. NOTE: litellm-database publishes
 #           a bare `v1.108.1` tag, NOT a `-stable` variant — keep the suffix off.
 #
 # WARNING: the upstream litellm-helm chart is in BETA. When bumping

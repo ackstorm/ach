@@ -99,8 +99,10 @@ verify offline.
   `client_param_not_allowed`, never stripped: `api_key`, `deployment_id`,
   `guardrails`, `guardrail_config`
   (top level, in JSON-RPC `params`, and inside `metadata`/`litellm_metadata`,
-  including `metadata` sent as a JSON string), and any `tools` entry of type
-  `mcp`. Form and multipart bodies refuse the same top-level names. The
+  including `metadata` sent as a JSON string), the fallback fields `fallbacks`,
+  `context_window_fallbacks`, `content_policy_fallbacks` and
+  `router_settings_override` (top level, in JSON-RPC `params` and inside
+  `extra_body`), and any `tools` entry of type `mcp`. Form and multipart bodies refuse the same top-level names. The
   Environment ceiling lives on the team, not the key.
 - `/gemini` serves exactly `GET /v1beta/models`, `GET /v1beta/models/{model}`
   and `POST /v1beta/models/{model}:{method}` with `method` one of
