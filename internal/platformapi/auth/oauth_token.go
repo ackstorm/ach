@@ -28,6 +28,10 @@ const oauthPKMinRemaining = 2 * time.Hour
 type oauthRefresh struct {
 	oauthUser
 	ClientID string `json:"client_id"`
+	// Prev is the token this one was rotated from, Next the one it was
+	// rotated to (see rotateRefresh).
+	Prev string `json:"prev,omitempty"`
+	Next string `json:"next,omitempty"`
 }
 
 func pkceOK(challenge, verifier string) bool {
@@ -58,7 +62,7 @@ func (d OAuthDeps) token(w http.ResponseWriter, r *http.Request) {
 			oauthError(w, 400, "invalid_grant", "")
 			return
 		}
-		d.issue(w, r, c.oauthUser, clientID, "")
+		d.issue(w, r, c.oauthUser, clientID, "", oauthRefresh{})
 	case "refresh_token":
 		d.refreshToken(w, r, clientID)
 	case deviceGrantType:
@@ -81,7 +85,7 @@ func (d OAuthDeps) token(w http.ResponseWriter, r *http.Request) {
 // The token is claimed BEFORE Dex is asked: racing refreshes of one token
 // (several opencode processes waking up together) must not each replay the
 // user's single Dex token. Claiming sets the token's rotating marker and
-// spends nothing: the token is deleted only in the transaction that stores
+// spends nothing: the record changes only in the transaction that stores
 // the new pair (rotateRefresh), so a grant that fails, or a replica killed
 // mid-grant, leaves it valid once the marker is gone.
 //
@@ -90,10 +94,11 @@ func (d OAuthDeps) token(w http.ResponseWriter, r *http.Request) {
 // opencode plugin's rotation.json) as long as Dex may take, while a dead
 // token still fails at once.
 //
-// Once the grant has answered, the spent token gets the same pair again for
-// rotatingTTL: the answer may never have reached the client (killed, or the
-// connection dropped, before it saved the pair), and its retry would
-// otherwise find a dead token and force a login.
+// The answer may never reach the client (killed, or the connection dropped,
+// before it saved the pair), so the spent token works until the token it was
+// rotated to is used. For rotatingTTL it gets the same pair again, which is
+// what concurrent presenters of one token share; after that it is a grant
+// like any other, and the pair nobody saved is replaced.
 func (d OAuthDeps) refreshToken(w http.ResponseWriter, r *http.Request, clientID string) {
 	presented := r.PostForm.Get("refresh_token")
 	var rf oauthRefresh
@@ -159,7 +164,7 @@ func (d OAuthDeps) refreshToken(w http.ResponseWriter, r *http.Request, clientID
 		}
 		return
 	}
-	if !d.issue(w, r, rf.oauthUser, clientID, presented) {
+	if !d.issue(w, r, rf.oauthUser, clientID, presented, rf) {
 		// No new pair went out: the client's retry works instead of
 		// forcing a fresh login.
 		release()
@@ -440,9 +445,10 @@ func (d OAuthDeps) endSessionsOnRefusal(ctx context.Context, sub, presented stri
 
 // issue answers the grant with a new token pair; false when it answered
 // an error instead and no pair went out. spent is the refresh token the grant
-// consumed ("" for a login): it keeps answering with this pair for rotatingTTL. Every grant crosses it, so a code or
-// device approval from before an EndSessions buys nothing.
-func (d OAuthDeps) issue(w http.ResponseWriter, r *http.Request, u oauthUser, clientID, spent string) bool {
+// presented and was its record ("" and empty for a login): rotateRefresh says
+// what becomes of it. Every grant crosses it, so a code or device approval
+// from before an EndSessions buys nothing.
+func (d OAuthDeps) issue(w http.ResponseWriter, r *http.Request, u oauthUser, clientID, spent string, was oauthRefresh) bool {
 	sub, userID := u.Sub, u.UserID
 	if err := d.liveSession(r.Context(), u); err != nil {
 		if errors.Is(err, errIdPRefused) {
@@ -475,19 +481,29 @@ func (d OAuthDeps) issue(w http.ResponseWriter, r *http.Request, u oauthUser, cl
 		oauthError(w, 500, "server_error", "")
 		return false
 	}
-	rec := oauthRefresh{oauthUser: u, ClientID: clientID}
+	rec := oauthRefresh{oauthUser: u, ClientID: clientID, Prev: spent}
+	rotated := true
 	if spent == "" {
 		err = d.Store.Put(r.Context(), "refresh", refresh, rec, d.RefreshTTL)
 	} else {
 		// Uncancelable: the client the rotated pair is kept for is the one
 		// that may be gone.
 		rot := rotation{oauthUser: u, ClientID: clientID, Access: access, Refresh: refresh, Expires: time.Now().Add(d.AccessTTL)}
-		err = d.Store.rotateRefresh(context.WithoutCancel(r.Context()), spent, refresh, rec, d.RefreshTTL, rot)
+		rotated, err = d.Store.rotateRefresh(context.WithoutCancel(r.Context()), spent, refresh, was, rec, d.RefreshTTL, rot)
 	}
 	if err != nil {
 		oauthError(w, 500, "server_error", "")
 		return false
 	}
+	if !rotated {
+		d.Auth.Logger.Info("oauth: refresh refused: the token was replaced during the grant", "sub", sub, "client_id", clientID)
+		oauthError(w, 400, "invalid_grant", "")
+		return false
+	}
+	if was.Next != "" {
+		d.Auth.Logger.Info("oauth: refresh token presented again after its rotation; the pair nobody used is replaced", "sub", sub, "client_id", clientID)
+	}
+	d.Auth.Logger.Info("oauth: token pair issued", "sub", sub, "client_id", clientID, "grant", r.PostForm.Get("grant_type"))
 	writeTokenPair(w, access, refresh, d.AccessTTL)
 	return true
 }
