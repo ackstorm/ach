@@ -52,9 +52,6 @@ func (d OAuthDeps) unattached(ctx context.Context, email string) ([]string, erro
 // reach whose access group their shell team has not joined, creating the
 // shell team when it is missing. LiteLLM grants off the team's own
 // access_group_ids; an Environment that is not Available attaches nobody.
-//
-// ponytail: one access-group list per reached Environment; a single list on
-// litellm.Client once people reach many.
 func (deps Deps) unattachedEnvironments(ctx context.Context, email string) ([]string, error) {
 	rows, err := deps.reachedEnvironments(ctx, email)
 	if err != nil {
@@ -74,13 +71,17 @@ func (deps Deps) unattachedEnvironments(ctx context.Context, email string) ([]st
 	if err != nil {
 		return nil, err
 	}
+	groups, err := deps.LiteLLM.ListAccessGroups(ctx)
+	if err != nil {
+		return nil, err
+	}
+	attached := map[string]bool{}
+	for _, g := range groups {
+		attached[g.AccessGroupName] = slices.Contains(shell.AccessGroupIDs, g.AccessGroupID)
+	}
 	var waiting []string
 	for _, r := range rows {
-		group, err := deps.LiteLLM.GetAccessGroupByName(ctx, litellm.AccessGroupName(r.Name))
-		if err != nil {
-			return nil, err
-		}
-		if group == nil || !slices.Contains(shell.AccessGroupIDs, group.AccessGroupID) {
+		if !attached[litellm.AccessGroupName(r.Name)] {
 			waiting = append(waiting, r.Name)
 		}
 	}

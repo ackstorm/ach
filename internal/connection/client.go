@@ -258,6 +258,14 @@ func (c *Client) GetAccessGroupByName(ctx context.Context, name string) (*litell
 	return client.GetAccessGroupByName(ctx, name)
 }
 
+func (c *Client) ListAccessGroups(ctx context.Context) ([]litellm.AccessGroupResponse, error) {
+	client, err := c.current()
+	if err != nil {
+		return nil, err
+	}
+	return client.ListAccessGroups(ctx)
+}
+
 func (c *Client) UpdateAccessGroup(ctx context.Context, id string, req litellm.AccessGroupUpdateRequest) (*litellm.AccessGroupResponse, error) {
 	client, err := c.current()
 	if err != nil {

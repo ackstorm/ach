@@ -141,7 +141,8 @@ grant and console alike). A person with no active `purpose='oauth'` `pk_` row
 gets no code, device approval or console session from `as-callback` until, for
 every `Available` Environment their teams reach, the shell team's own
 `access_group_ids` hold that Environment's access group (the side LiteLLM
-enforces; `as-callback` creates the shell team when it is missing). While any
+enforces; `as-callback` creates the shell team when it is missing; each check
+reads the shell team and the access-group list once). While any
 is missing the authorization is parked (Valkey `setup`, 10 min) and the browser
 goes to `GET /platform/oauth/setup?state=<id>`, bound to the browser that
 started it by the same cookie as `as-callback`: a "Setting up your account"
