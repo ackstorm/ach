@@ -4,6 +4,11 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Changed
+
+- The "Setting up your account" page of a first sign-in shows its progress in place (`granting access: 8 of 13 Environments`) instead of reloading every 2 seconds.
+- `ach-cli login` ends on ACH's own "Signed in to ACH" page, in the same theme as the sign-in pages before it, instead of a page of its own that followed the system's light or dark setting. Against an ACH older than this release it shows its own page as before.
+
 ## [1.4.2] - 2026-12-19
 
 ### Breaking

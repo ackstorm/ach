@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ackstorm/ach/internal/db"
+	"github.com/ackstorm/ach/internal/forwarder/jwt"
 )
 
 type deviceAuthzBody struct {
@@ -327,5 +328,18 @@ func TestDeviceGrant_RefusesAnotherAccount(t *testing.T) {
 	_ = json.Unmarshal(w.Body.Bytes(), &body)
 	if w.Code != 400 || !strings.Contains(w.Body.String(), `"access_denied"`) || !strings.HasPrefix(body.ErrorDescription, want) {
 		t.Fatalf("poll: %d %s", w.Code, w.Body)
+	}
+}
+
+// The page a terminal sign-in ends on is the AS's own, at the address its
+// metadata names.
+func TestSignedInPage(t *testing.T) {
+	f := newAS(t)
+	if uri := jwt.ASMetadata("https://ach.test")["signed_in_uri"]; uri != "https://ach.test/platform/oauth/signed-in" {
+		t.Fatalf("signed_in_uri = %v", uri)
+	}
+	w := f.do(t, "GET", "/platform/oauth/signed-in", nil, nil)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "Signed in to ACH") || !strings.Contains(w.Body.String(), "Return to your terminal") {
+		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 }

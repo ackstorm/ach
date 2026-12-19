@@ -9,7 +9,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {{- with .Refresh}}
-<meta http-equiv="refresh" content="{{.}}">
+<noscript><meta http-equiv="refresh" content="{{.}}"></noscript>
 {{- end}}
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='%2316c47f'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M12%202%204%206v6c0%204.5%203.4%207.3%208%2010%204.6-2.7%208-5.5%208-10V6z'/%3E%3Cpath%20d='m9%2012%202%202%204-4'/%3E%3C/svg%3E">
 <title>ACH — {{.Title}}</title>
@@ -62,6 +62,7 @@
   .term { margin-top: 20px; font-family: var(--mono); font-size: 12.5px; line-height: 1.7; color: var(--text-secondary); background: var(--surface-inset); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; overflow-wrap: anywhere; }
   .term .ps { color: var(--text-tertiary); user-select: none; }
   .term .verb, .term .out { color: var(--primary); }
+  .term .done { color: var(--text-tertiary); }
 
   .mid { padding: 28px 32px; display: grid; gap: 16px; }
   label { font-family: var(--mono); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-secondary); }
@@ -109,7 +110,7 @@
         <p class="sub">{{.}}</p>
         {{- end}}
         {{- if .Cmd}}
-        <div class="term"><span class="ps">$</span> <span class="verb">{{.Cmd}}</span> {{.Args}}<br><span class="out">{{.Out}}</span>{{with .Problem}} <span role="alert">{{.}}</span>{{end}}</div>
+        <div class="term"><span class="ps">$</span> <span class="verb">{{.Cmd}}</span> {{.Args}}{{with .Done}}<br><span class="done">✓ {{.}}</span>{{end}}<br><span class="out" id="out">{{.Out}}</span>{{with .Problem}} <span role="alert">{{.}}</span>{{end}}</div>
         {{- end}}
       </div>
 
@@ -134,5 +135,28 @@
       </div>
     </main>
   </div>
+  {{- if .Refresh}}
+  <script>
+    // Asks for the progress and shows it in place; the page is loaded again
+    // only to end the sign-in.
+    (function () {
+      var out = document.getElementById('out'), total = {{.Waiting}}, every = {{.Refresh}} * 1000;
+      function poll() {
+        fetch(location.href, {headers: {Accept: 'application/json'}, cache: 'no-store'})
+          .then(function (res) { return res.ok ? res.json() : {done: true}; })
+          .then(function (r) {
+            if (r.done) { location.replace(location.href); return; }
+            if (typeof r.waiting === 'number') {
+              total = Math.max(total, r.waiting);
+              out.textContent = '… granting access: ' + (total - r.waiting) + ' of ' + total + ' Environments';
+            }
+            setTimeout(poll, every);
+          })
+          .catch(function () { setTimeout(poll, every); });
+      }
+      setTimeout(poll, every);
+    })();
+  </script>
+  {{- end}}
 </body>
 </html>

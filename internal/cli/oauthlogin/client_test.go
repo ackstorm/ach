@@ -347,3 +347,70 @@ func TestCurrentAccessToken_RetriesALostAnswerAndClassifiesRefusals(t *testing.T
 		}
 	}
 }
+
+// After the loopback redirect the browser goes to the server's own "signed
+// in" page when its metadata names one, and gets ach-cli's page otherwise.
+func TestLogin_BrowserEndsOnTheServersPage(t *testing.T) {
+	for _, tc := range []struct {
+		name, signedIn string
+		wantStatus     int
+		wantLocation   bool
+	}{
+		{"server page", "/signed-in", http.StatusFound, true},
+		{"no server page", "", http.StatusOK, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var as *httptest.Server
+			as = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/.well-known/oauth-authorization-server":
+					m := map[string]any{"authorization_endpoint": as.URL + "/authorize", "token_endpoint": as.URL + "/token",
+						"registration_endpoint": as.URL + "/register"}
+					if tc.signedIn != "" {
+						m["signed_in_uri"] = as.URL + tc.signedIn
+					}
+					_ = json.NewEncoder(w).Encode(m)
+				case "/register":
+					w.WriteHeader(http.StatusCreated)
+					_ = json.NewEncoder(w).Encode(map[string]any{"client_id": "oc_test"})
+				case "/authorize":
+					q := r.URL.Query()
+					http.Redirect(w, r, q.Get("redirect_uri")+"?code=thecode&state="+q.Get("state"), http.StatusFound)
+				case "/token":
+					_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "a.b.c", "token_type": "Bearer", "expires_in": 3600, "refresh_token": "r1"})
+				}
+			}))
+			defer as.Close()
+			type landing struct {
+				status   int
+				location string
+			}
+			landed := make(chan landing, 1)
+			Opener = func(u string) error {
+				go func() {
+					noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+					resp, err := noFollow.Get(u) //nolint:gosec // test-only, fake AS
+					if err != nil {
+						return
+					}
+					loopback := resp.Header.Get("Location")
+					_ = resp.Body.Close()
+					resp, err = noFollow.Get(loopback) //nolint:gosec // test-only, the client's own listener
+					if err != nil {
+						return
+					}
+					_ = resp.Body.Close()
+					landed <- landing{resp.StatusCode, resp.Header.Get("Location")}
+				}()
+				return nil
+			}
+			if _, err := (&Client{BaseURL: as.URL}).Login(context.Background(), ""); err != nil {
+				t.Fatal(err)
+			}
+			got := <-landed
+			if got.status != tc.wantStatus || (got.location == as.URL+tc.signedIn) != tc.wantLocation {
+				t.Fatalf("loopback answered %d Location %q", got.status, got.location)
+			}
+		})
+	}
+}

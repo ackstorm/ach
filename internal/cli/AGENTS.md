@@ -507,6 +507,12 @@ which can be an A2A agent. An `ek-` bearer
 (agents / CI) NEVER gets it: no interactive login to fall back on. `ach-cli
 token` prints the OAuth access token or, for a machine profile, its `key`.
 
+**The browser leg of `login` ends on the server's page.** After the loopback
+redirect, `oauthlogin` sends the browser to the AS metadata's `signed_in_uri`
+(ACH's "Signed in to ACH" page, in the deployment's theme); a failed sign-in,
+and an AS with no such field (an older ACH, an MCP server's own AS under
+`mcp login`), get the page `ach-cli` serves itself (`callbackPage`).
+
 **Every refresh goes through `profileBearer` (bearer.go)**, whatever the
 command: under `<configDir>/token.lock` it re-reads the profile, refreshes if
 the token is still near expiry, and saves the rotated pair. The AS ends a
