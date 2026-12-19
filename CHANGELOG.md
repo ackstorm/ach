@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.4.3] - 2026-12-19
+
 ### Changed
 
 - The "Setting up your account" page of a first sign-in shows its progress in place (`granting access: 8 of 13 Environments`) instead of reloading every 2 seconds.
