@@ -19,7 +19,10 @@ func ASMetadata(issuer string) map[string]any {
 		"registration_endpoint":         issuer + "/platform/oauth/register",
 		"device_authorization_endpoint": issuer + "/platform/oauth/device_authorization",
 		"jwks_uri":                      issuer + "/.well-known/jwks.json",
-		"response_types_supported":      []string{"code"},
+		// Not in RFC 8414: the page ach-cli sends the browser to after its
+		// loopback redirect.
+		"signed_in_uri":            issuer + "/platform/oauth/signed-in",
+		"response_types_supported": []string{"code"},
 		"grant_types_supported": []string{
 			"authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code",
 		},

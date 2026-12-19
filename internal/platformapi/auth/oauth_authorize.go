@@ -143,8 +143,12 @@ var pageTmpl = template.Must(template.New("page").Parse(pageHTML))
 // under the Form).
 type page struct {
 	Label, Cmd, Args, Out, Title, Sub, Code, Problem, Footer string
-	// Refresh reloads the page after that many seconds; 0 never.
-	Refresh int
+	// Done is a finished step, shown above Out.
+	Done string
+	// Refresh makes the page ask for its progress every that many seconds
+	// (it reloads itself without JavaScript); 0 never. Waiting is the
+	// Environments still missing when it was rendered.
+	Refresh, Waiting int
 	// Theme is the skin a browser with no stored choice gets; "" follows
 	// its light/dark preference.
 	Theme       string

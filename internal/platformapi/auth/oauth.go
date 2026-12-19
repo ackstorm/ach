@@ -98,6 +98,7 @@ func MountOAuth(d OAuthDeps) func(chi.Router) {
 		r.Get("/as-callback", d.asCallback)
 		r.Get("/broker-callback", d.brokerCallback)
 		r.Get("/setup", d.setupPage)
+		r.Get("/signed-in", d.signedIn)
 		r.Post("/token", d.token)
 		r.Post("/device_authorization", d.deviceAuthorization)
 		r.Get("/device", d.devicePage)

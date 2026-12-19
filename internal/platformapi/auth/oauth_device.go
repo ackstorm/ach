@@ -232,8 +232,7 @@ func (d OAuthDeps) deviceFinish(w http.ResponseWriter, r *http.Request, p oauthP
 	}
 	d.Auth.Logger.Info("oauth: device authorization "+status, "client_id", rec.ClientID)
 	if status == deviceStatusApproved {
-		d.renderPage(w, http.StatusOK, page{Label: "SIGNED IN",
-			Title: "Signed in to ACH", Sub: "Return to your terminal — you can close this tab.", Footer: "you can close this tab"})
+		d.signedIn(w, r)
 		return
 	}
 	if reason != "" {
@@ -277,6 +276,14 @@ func (d OAuthDeps) deviceToken(w http.ResponseWriter, r *http.Request, clientID 
 		return
 	}
 	d.issue(w, r, rec.oauthUser, clientID, "", oauthRefresh{})
+}
+
+// signedIn is the page a sign-in from a terminal ends on: the device grant
+// renders it, and ach-cli sends the browser to it (signed_in_uri in the AS
+// metadata) after its loopback redirect.
+func (d OAuthDeps) signedIn(w http.ResponseWriter, _ *http.Request) {
+	d.renderPage(w, http.StatusOK, page{Label: "SIGNED IN",
+		Title: "Signed in to ACH", Sub: "Return to your terminal — you can close this tab.", Footer: "you can close this tab"})
 }
 
 func (d OAuthDeps) renderDevicePage(w http.ResponseWriter, code, problem string) {

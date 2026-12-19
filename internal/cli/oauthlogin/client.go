@@ -68,6 +68,9 @@ type metadata struct {
 	TokenEndpoint               string `json:"token_endpoint"`
 	RegistrationEndpoint        string `json:"registration_endpoint"`
 	DeviceAuthorizationEndpoint string `json:"device_authorization_endpoint"`
+	// SignedInURI is the server's own "signed in" page; an AS without one
+	// gets callbackPage.
+	SignedInURI string `json:"signed_in_uri"`
 }
 
 type tokenResponse struct {
@@ -201,10 +204,13 @@ func (c *Client) LoginForResource(ctx context.Context, clientID, resource string
 		}
 		code, err := callbackCode("http://"+r.Host+r.URL.RequestURI(), redirectURI, state)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if err != nil {
+		switch {
+		case err != nil:
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = fmt.Fprintf(w, callbackPage, "err", "m9.5 9.5 5 5m0-5-5 5", "Sign-in failed", html.EscapeString(err.Error()))
-		} else {
+		case m.SignedInURI != "":
+			http.Redirect(w, r, m.SignedInURI, http.StatusFound)
+		default:
 			_, _ = fmt.Fprintf(w, callbackPage, "", "m9 12 2 2 4-4", "Signed in to ACH", "Return to your terminal — you can close this tab.")
 		}
 		select {
@@ -286,8 +292,9 @@ func callbackCode(raw, redirectURI, state string) (string, error) {
 }
 
 // deviceGrantType is the RFC 8628 grant_type on /token.
-// callbackPage is the loopback redirect's browser page; its colours are the
-// device page's (internal/platformapi/auth/page.html). Args: main class
+// callbackPage is the loopback redirect's browser page for a failed sign-in,
+// and for a server with no page of its own; its colours are the device
+// page's (internal/platformapi/auth/page.html). Args: main class
 // ("err" or ""), shield mark path, title, subtitle.
 const callbackPage = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ACH — %[3]s</title>

@@ -4,6 +4,8 @@ package auth
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -125,10 +127,26 @@ func (d OAuthDeps) setupPage(w http.ResponseWriter, r *http.Request) {
 		d.Auth.Logger.Warn("oauth: first sign-in setup check failed", "sub", s.Sub, "err", err)
 	}
 	waited := d.now().Sub(s.Since)
-	if (err != nil || len(waiting) > 0) && waited < setupLimit {
-		d.renderPage(w, http.StatusOK, page{Label: "SETTING UP", Title: "Setting up your account", Refresh: setupPoll,
-			Sub:    "This is your first sign-in: ACH is granting your account its models and tools. This page continues by itself.",
-			Footer: "this can take a few minutes"})
+	pending := (err != nil || len(waiting) > 0) && waited < setupLimit
+	// The page's own progress request: it ends nothing.
+	if strings.Contains(r.Header.Get("Accept"), "application/json") {
+		progress := map[string]any{"done": !pending}
+		if err == nil {
+			progress["waiting"] = len(waiting)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		_ = json.NewEncoder(w).Encode(progress)
+		return
+	}
+	if pending {
+		out := "… granting access to your Environments"
+		if err == nil {
+			out = fmt.Sprintf("… granting access: %d Environments to go", len(waiting))
+		}
+		d.renderPage(w, http.StatusOK, page{Label: "SETTING UP", Title: "Setting up your account", Refresh: setupPoll, Waiting: len(waiting),
+			Sub: "This is your first sign-in: ACH is granting your account its models and tools. This page continues by itself.",
+			Cmd: "sign-in", Args: "--sso", Done: "signed in", Out: out, Footer: "this can take a few minutes"})
 		return
 	}
 	// Single use: of two tabs on this page, one ends the authorization.
