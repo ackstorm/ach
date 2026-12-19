@@ -276,7 +276,7 @@ func (d OAuthDeps) deviceToken(w http.ResponseWriter, r *http.Request, clientID 
 		oauthError(w, 400, "expired_token", "")
 		return
 	}
-	d.issue(w, r, rec.oauthUser, clientID, "")
+	d.issue(w, r, rec.oauthUser, clientID, "", oauthRefresh{})
 }
 
 func (d OAuthDeps) renderDevicePage(w http.ResponseWriter, code, problem string) {

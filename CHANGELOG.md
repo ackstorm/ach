@@ -21,6 +21,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 - A new user's first OpenCode sign-in no longer leaves OpenCode without the provider until it is restarted: the models are in place before the sign-in ends, so the first config OpenCode reads lists them and the first model call is not refused with 403.
 - The OpenCode config (`/clients/opencode/config`) never keeps an answer with no models as the one it falls back to while LiteLLM cannot be reached.
 - `ach-cli a2a call` and an agent's MCP face show ACH's refusal message, such as which call quota is reached and when it resets, instead of `unexpected HTTP status: 429 Too Many Requests`.
+- A client that never saved the answer to a token refresh is no longer sent back to login when it retries more than 60 seconds later: a refresh token works until the one it was rotated to is used. platform-api logs `oauth: token pair issued` with the user and `client_id` for every pair it issues.
 - Console: on the Overview pages, the Generations / Tokens / Cost switch of the Runtime panel's Top apps wraps under its title instead of running past the panel's edge in a narrow window.
 - Correction to 1.3.25: Claude Code does not re-run `ach-cli token -o headers` during a session, whatever `hydrate --global --telemetry` sets, so its usage metrics stop when the token it got at startup expires, within an hour. Restart the session to send them again. Reported upstream as anthropics/claude-code#116040.
 

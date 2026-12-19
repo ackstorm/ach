@@ -1484,7 +1484,7 @@ token, and one outside Dex's reuse interval was "claimed twice". Since
 2026-10-10 the grant claims the token FIRST: losers get
 `invalid_grant` without reaching Dex. The claim is a short-lived `rotating`
 marker (Valkey `ach:oauth:rotating:<token>`, 60 s) set while the token stays;
-the token is deleted only in the transaction that stores the new pair, so a
+the token's record changes only in the transaction that stores the new pair, so a
 503/500, a failed issue or a replica killed mid-grant leaves it valid. The
 marker makes a racer's answer carry
 `error_description: "refresh token rotation in progress"` — a contract with
@@ -1498,8 +1498,13 @@ Once the grant has answered, the same record holds the pair it issued for the
 rest of those 60 s, and the spent token presented again by the same client
 answers 200 with that pair (log: `oauth: spent refresh token presented again`).
 That covers an answer the client never saved: `ach-cli` killed mid-refresh, a
-dropped connection. Past 60 s the spent token is dead (`oauth: refresh refused:
-unknown refresh token`) and the user logs in again. `ach-cli` itself refreshes
+dropped connection. Past 60 s the spent token still works until the token it
+was rotated to is used in a refresh: it is then a grant of its own, which
+replaces the pair nobody used (log: `oauth: refresh token presented again
+after its rotation`, with `sub` and `client_id`; every pair issued logs
+`oauth: token pair issued`). Once the new token is used, the one before it is
+dead (`oauth: refresh refused: unknown refresh token`) and a client still
+holding it logs in again. `ach-cli` itself refreshes
 under `~/.config/ach/token.lock` on a context the caller cannot cancel, so a
 tool dropping its request no longer loses the pair (`internal/cli/AGENTS.md`).
 

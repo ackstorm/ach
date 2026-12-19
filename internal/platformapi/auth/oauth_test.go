@@ -649,10 +649,6 @@ func TestToken_RefreshKeepsThePresentedTokenWhenIssueFails(t *testing.T) {
 	if w := f.do(t, "POST", "/platform/oauth/token", refresh, formHdr); w.Code != 200 {
 		t.Fatalf("retry with the same refresh token: %d %s", w.Code, w.Body)
 	}
-	endRotationGrace(t, f, first.RefreshToken)
-	if w := f.do(t, "POST", "/platform/oauth/token", refresh, formHdr); w.Code != 400 {
-		t.Fatalf("a successful refresh still consumes the token: %d", w.Code)
-	}
 }
 
 // Two refreshes racing on one token: exactly one gets a pair, the other
@@ -1097,6 +1093,77 @@ func TestToken_SpentRefreshTokenAnswersThePairItWasRotatedTo(t *testing.T) {
 	}
 }
 
+// A client that never saved the answer to a refresh may present the spent
+// token long after rotatingTTL. It works until the token it was rotated to is
+// used: a grant of its own, which replaces the pair nobody saved.
+func TestToken_SpentRefreshTokenWorksUntilItsSuccessorIsUsed(t *testing.T) {
+	f := newAS(t)
+	installFakePKs(f)
+	cid := registerClient(t, f)
+	seedCode(t, f, cid)
+	refresh := func(token string) (int, tokenBody) {
+		t.Helper()
+		var b tokenBody
+		w := f.do(t, "POST", "/platform/oauth/token", refreshForm(cid, token), formHdr)
+		_ = json.Unmarshal(w.Body.Bytes(), &b)
+		return w.Code, b
+	}
+	var first tokenBody
+	_ = json.Unmarshal(f.do(t, "POST", "/platform/oauth/token", tokenForm(cid, nil), formHdr).Body.Bytes(), &first)
+
+	_, unsaved := refresh(first.RefreshToken)
+	endRotationGrace(t, f, first.RefreshToken)
+	code, second := refresh(first.RefreshToken)
+	if code != 200 || second.RefreshToken == "" || second.RefreshToken == unsaved.RefreshToken {
+		t.Fatalf("spent token whose successor was never used: %d, want a new pair", code)
+	}
+	if len(f.dexSeen) != 2 {
+		t.Fatalf("past rotatingTTL the spent token is a grant of its own, revalidated at Dex: %v", f.dexSeen)
+	}
+	if code, _ := refresh(unsaved.RefreshToken); code != 400 {
+		t.Fatalf("the pair nobody saved must be dead: %d", code)
+	}
+
+	if code, _ := refresh(second.RefreshToken); code != 200 {
+		t.Fatalf("refresh with the successor: %d", code)
+	}
+	endRotationGrace(t, f, first.RefreshToken)
+	if code, _ := refresh(first.RefreshToken); code != 400 {
+		t.Fatalf("once its successor was used the spent token must be dead: %d", code)
+	}
+}
+
+// Grants on a spent token and on the token it was rotated to cannot both
+// issue a pair: the one that ends second finds its token gone.
+func TestRotateRefresh_RefusesATokenReplacedDuringTheGrant(t *testing.T) {
+	f := newAS(t)
+	ctx := context.Background()
+	rotate := func(spent, fresh string, was oauthRefresh) bool {
+		t.Helper()
+		ok, err := f.store.rotateRefresh(ctx, spent, fresh, was, oauthRefresh{Prev: spent}, time.Hour, rotation{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if err := f.store.Put(ctx, "refresh", "t0", oauthRefresh{}, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if !rotate("t0", "t1", oauthRefresh{}) {
+		t.Fatal("first rotation refused")
+	}
+	// A grant claims t1; one on t0 ends first and replaces t1.
+	if !rotate("t0", "t1b", oauthRefresh{Next: "t1"}) {
+		t.Fatal("the spent token must rotate again while its successor is unused")
+	}
+	if rotate("t1", "t2", oauthRefresh{Prev: "t0"}) {
+		t.Fatal("a grant on the replaced token must not issue a pair")
+	}
+	if ok, _ := f.store.Get(ctx, "refresh", "t2", new(oauthRefresh)); ok {
+		t.Fatal("the refused grant must store nothing")
+	}
+}
+
 func TestToken_RefreshRotatesAndTheOldOneDies(t *testing.T) {
 	f := newAS(t)
 	installFakePKs(f)
@@ -1115,15 +1182,15 @@ func TestToken_RefreshRotatesAndTheOldOneDies(t *testing.T) {
 	if second.RefreshToken == "" || second.RefreshToken == first.RefreshToken {
 		t.Fatal("refresh must rotate")
 	}
-	endRotationGrace(t, f, first.RefreshToken)
-	if w := f.do(t, "POST", "/platform/oauth/token", refresh, formHdr); w.Code != 400 {
-		t.Fatalf("old refresh must be dead: %d", w.Code)
-	}
 	// Dex was asked with the token from login, and its rotated token is
 	// what the next refresh hands back.
 	third := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {second.RefreshToken}, "client_id": {cid}}.Encode()
 	if w := f.do(t, "POST", "/platform/oauth/token", third, formHdr); w.Code != 200 {
 		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	endRotationGrace(t, f, first.RefreshToken)
+	if w := f.do(t, "POST", "/platform/oauth/token", refresh, formHdr); w.Code != 400 {
+		t.Fatalf("old refresh must be dead: %d", w.Code)
 	}
 	if len(f.dexSeen) != 2 || f.dexSeen[0] != "dex-rt-0" || f.dexSeen[1] != "dex-rt-0+" {
 		t.Fatalf("dex refresh chain: %v", f.dexSeen)
@@ -1481,9 +1548,6 @@ func TestToken_ClaimSpendsNothing(t *testing.T) {
 	_ = f.store.Del(ctx, rotatingKind, first.RefreshToken) // the marker expired
 	if w := f.do(t, "POST", "/platform/oauth/token", refresh, formHdr); w.Code != 200 {
 		t.Fatalf("after the marker expired: %d %s", w.Code, w.Body)
-	}
-	if ok, _ := f.store.Get(ctx, "refresh", first.RefreshToken, new(oauthRefresh)); ok {
-		t.Fatal("the grant that issued a pair must delete the spent token")
 	}
 }
 
