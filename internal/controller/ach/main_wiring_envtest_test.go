@@ -590,6 +590,10 @@ func (f *wiringFakeLiteLLM) GetTeamInfo(_ context.Context, _ string) (*litellm.T
 func (f *wiringFakeLiteLLM) CreateAccessGroup(_ context.Context, req litellm.AccessGroupCreateRequest) (*litellm.AccessGroupResponse, error) {
 	return &litellm.AccessGroupResponse{AccessGroupID: "wiring-" + req.AccessGroupName, AccessGroupName: req.AccessGroupName}, nil
 }
+func (f *wiringFakeLiteLLM) ListAccessGroups(context.Context) ([]litellm.AccessGroupResponse, error) {
+	return nil, nil
+}
+
 func (f *wiringFakeLiteLLM) GetAccessGroupByName(_ context.Context, _ string) (*litellm.AccessGroupResponse, error) {
 	return nil, nil
 }

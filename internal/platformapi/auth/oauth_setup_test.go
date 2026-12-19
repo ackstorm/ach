@@ -118,8 +118,9 @@ func TestUnattachedEnvironments(t *testing.T) {
 	flm.userInfoBehaviour = func(email string) (*litellm.UserInfo, error) {
 		return &litellm.UserInfo{UserID: email, UserEmail: email, Teams: []string{"id-default"}}, nil
 	}
-	flm.accessGroups = map[string]*litellm.AccessGroupResponse{
-		"ach-env-a": {AccessGroupID: "ga"}, "ach-env-b": {AccessGroupID: "gb"},
+	flm.accessGroups = []litellm.AccessGroupResponse{
+		{AccessGroupID: "ga", AccessGroupName: "ach-env-a"}, {AccessGroupID: "gb", AccessGroupName: "ach-env-b"},
+		{AccessGroupID: "gt", AccessGroupName: "ach-env-theirs"},
 	}
 	var shell *litellm.TeamListEntry
 	flm.getTeamInfoBehaviour = func(string) (*litellm.TeamListEntry, error) {
@@ -145,6 +146,9 @@ func TestUnattachedEnvironments(t *testing.T) {
 		}
 	}
 	check("no shell team", []string{"a", "b"})
+	if flm.accessGroupLists != 1 {
+		t.Fatalf("%d access-group lists for one check of two Environments, want 1", flm.accessGroupLists)
+	}
 	if req := flm.rec.lastCreateTeamReq; req == nil || req.TeamAlias != "ach-user-new@x.com" {
 		t.Fatalf("the missing shell team was not created: %+v", req)
 	}

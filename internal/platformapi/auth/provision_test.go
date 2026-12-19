@@ -90,10 +90,11 @@ type fakeLiteLLM struct {
 	updateTeamErr        error
 	updateTeamReqs       []*litellm.TeamUpdateRequest
 
-	// allTeams answers ListAllTeams; accessGroups answers GetAccessGroupByName
-	// by name.
-	allTeams     []litellm.TeamListEntry
-	accessGroups map[string]*litellm.AccessGroupResponse
+	// allTeams answers ListAllTeams; accessGroups answers ListAccessGroups,
+	// counted in accessGroupLists.
+	allTeams         []litellm.TeamListEntry
+	accessGroups     []litellm.AccessGroupResponse
+	accessGroupLists int
 }
 
 func newFakeLiteLLM() *fakeLiteLLM {
@@ -263,8 +264,12 @@ func (d *dbInsertRecord) insertFn(_ context.Context, row db.PkInsertRow) error {
 func (f *fakeLiteLLM) CreateAccessGroup(_ context.Context, _ litellm.AccessGroupCreateRequest) (*litellm.AccessGroupResponse, error) {
 	return nil, nil
 }
-func (f *fakeLiteLLM) GetAccessGroupByName(_ context.Context, name string) (*litellm.AccessGroupResponse, error) {
-	return f.accessGroups[name], nil
+func (f *fakeLiteLLM) GetAccessGroupByName(_ context.Context, _ string) (*litellm.AccessGroupResponse, error) {
+	return nil, nil
+}
+func (f *fakeLiteLLM) ListAccessGroups(context.Context) ([]litellm.AccessGroupResponse, error) {
+	f.accessGroupLists++
+	return f.accessGroups, nil
 }
 func (f *fakeLiteLLM) UpdateAccessGroup(_ context.Context, _ string, _ litellm.AccessGroupUpdateRequest) (*litellm.AccessGroupResponse, error) {
 	return nil, nil

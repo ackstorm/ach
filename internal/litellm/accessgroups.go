@@ -59,13 +59,9 @@ func (c *RESTClient) GetAccessGroupByName(ctx context.Context, name string) (*Ac
 	if name == "" {
 		return nil, fmt.Errorf("litellm: GetAccessGroupByName: empty name")
 	}
-	raw, err := c.makeRequest(ctx, "GET", "/v1/access_group", nil)
+	list, err := c.ListAccessGroups(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("litellm: GET /v1/access_group: %w", err)
-	}
-	var list []AccessGroupResponse
-	if uerr := json.Unmarshal(raw, &list); uerr != nil {
-		return nil, fmt.Errorf("litellm: decode GET /v1/access_group: %w", uerr)
+		return nil, err
 	}
 	for i := range list {
 		if list[i].AccessGroupName == name {
@@ -74,6 +70,19 @@ func (c *RESTClient) GetAccessGroupByName(ctx context.Context, name string) (*Ac
 		}
 	}
 	return nil, nil
+}
+
+// ListAccessGroups performs GET /v1/access_group.
+func (c *RESTClient) ListAccessGroups(ctx context.Context) ([]AccessGroupResponse, error) {
+	raw, err := c.makeRequest(ctx, "GET", "/v1/access_group", nil)
+	if err != nil {
+		return nil, fmt.Errorf("litellm: GET /v1/access_group: %w", err)
+	}
+	var list []AccessGroupResponse
+	if uerr := json.Unmarshal(raw, &list); uerr != nil {
+		return nil, fmt.Errorf("litellm: decode GET /v1/access_group: %w", uerr)
+	}
+	return list, nil
 }
 
 // UpdateAccessGroup issues PUT /v1/access_group/{id}. Used by the
