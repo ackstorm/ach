@@ -5,7 +5,6 @@ package auth
 import (
 	"bytes"
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -182,11 +181,7 @@ func (d OAuthDeps) brokerCallback(w http.ResponseWriter, r *http.Request) {
 		d.htmlError(w, 400, "no authorization is in progress — start again from your client")
 		return
 	}
-	ck, cerr := r.Cookie(bindingCookieName(c.PendingID, d.Auth.InsecureCookie))
-	if cerr != nil || subtle.ConstantTimeCompare([]byte(bindingHash(ck.Value)), []byte(c.Binding)) != 1 {
-		http.SetCookie(w, bindingCookie(c.PendingID, "", d.Auth.InsecureCookie, -1))
-		d.Auth.Logger.Warn("oauth: broker-callback from a browser that did not start the authorization", "client_id", c.ClientID)
-		d.htmlError(w, 400, "this browser did not start the authorization request — start again from your client")
+	if !d.sameBrowser(w, r, c.oauthPending, c.PendingID, "broker-callback") {
 		return
 	}
 	brokerError := q.Get("error")

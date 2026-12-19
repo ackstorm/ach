@@ -63,12 +63,11 @@ func TestClientsOpenCode(t *testing.T) {
 	}
 
 	jwt := oauthLogin(t, base, "").Access
-	// On a fresh cluster the user's shell team may be brand new: it reaches demo's
-	// models only after the operator's next demo reconcile attaches it (the poke
-	// makes that immediate), and LiteLLM then keeps answering /model_group/info
-	// from its in-memory pre-attach state for a few minutes (measured 3.5-4 min
-	// with LiteLLM v1.99.1, independent of DEFAULT_ACCESS_GROUP_CACHE_TTL). A
-	// settled user passes on the first read.
+	// A first sign-in ends once the operator has attached the user's shell team
+	// to demo. LiteLLM v1.99.1 then kept answering /model_group/info from its
+	// in-memory pre-attach state for a few minutes (measured 3.5-4 min,
+	// independent of DEFAULT_ACCESS_GROUP_CACHE_TTL). A settled user passes on
+	// the first read.
 	pokeDemoEnvironment(t)
 	var m map[string]any
 	var models map[string]any

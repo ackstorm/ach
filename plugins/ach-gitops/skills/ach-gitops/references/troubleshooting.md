@@ -81,7 +81,7 @@ without that guardrail.
 | `environment list` does not show the Environment | The user is in none of its `authorizedTeams`, or the team alias in the CR does not match LiteLLM (check the conditions) |
 | Environments lose access after a LiteLLM team was renamed | `authorizedTeams` holds team aliases: change the LiteLLM alias and every `spec.authorizedTeams` entry together. `default` is special: every login needs a team with that alias, so never rename it |
 | Grant is `Synced` but some requests 403 for a few minutes | LiteLLM caches access-group grants per replica (600 s default) |
-| A brand-new user reaches nothing for a few minutes | Their personal shell team is attached on the next Environment reconcile |
+| A brand-new user's first sign-in waits on "Setting up your account", or is refused after 4 minutes | Their personal shell team is attached by a reconcile of each Environment they reach; the sign-in waits for it. Refused means the operator is down or one of those Environments is not syncing (`AccessGroupSynced`) |
 | `403 unauthorized_team` on an `ek-` key | The key's owner is no longer in an authorized team; the key is now invalid |
 | MCP backend sees no identity / tool list empty | No BackendIdentityPolicy, `forwardIdentityJWT: false`, or LiteLLM lacks `extra_headers: ["authorization"]` for that server |
 | Plugin or skill missing after hydrate | It is listed bare but lives in a marketplace (needs `@marketplace`), or the user has not re-hydrated since the change |

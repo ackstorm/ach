@@ -4,7 +4,7 @@
 
 // Package lite runs against examples/lite as shipped, which make e2e-lite
 // starts in Docker Compose with this tree's image: a Dex login, an
-// environment key, model calls through it, a key budget, an edit of the
+// environment key, model calls through it, a first sign-in, a key budget, an edit of the
 // resources folder, a restart, an Environment budget and a team budget.
 package lite
 
@@ -15,10 +15,12 @@ import (
 	"encoding/json"
 	"html"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -44,7 +46,7 @@ func TestLite(t *testing.T) {
 	// ACH starts once LiteLLM is ready, usually before alitellm-operator-lite
 	// adds gpt-4.1-mini. The unresolved Environment asks for LiteLLM's models
 	// again every 30 s; the steady refresh alone would take 5 minutes.
-	waitFor(t, "Environment starter Available", 3*time.Minute, func() bool { return env(t, token).Status == "Available" })
+	waitFor(t, "Environment starter Available", 3*time.Minute, func() bool { return env(t, token, "starter").Status == "Available" })
 
 	var key struct {
 		Plaintext string `json:"plaintext"`
@@ -61,13 +63,35 @@ func TestLite(t *testing.T) {
 	}
 	chat(t, ek)
 
-	// The Environment is settled: nothing but the sign-in itself brings the
-	// models to this person's session.
-	t.Run("a first sign-in lists the models at once", func(t *testing.T) {
+	// OpenCode reads its config the moment a sign-in lands and not again until
+	// it restarts: the sign-in itself leaves every Environment's models in place.
+	t.Run("a first sign-in has its models at the first request", func(t *testing.T) {
+		second := "apiVersion: ach.ackstorm.ai/v1alpha1\nkind: Environment\nmetadata:\n  name: extra\n" +
+			"spec:\n  authorizedTeams: [default]\n  runtime:\n    models: [gpt-4.1-mini]\n"
+		if err := os.WriteFile(filepath.Join(filepath.Dir(envFile), "extra.yaml"), []byte(second), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "Environment extra Available", time.Minute, func() bool { return env(t, token, "extra").Status == "Available" })
+
 		session := login(t, "new@example.com")
-		waitFor(t, "the models of new@example.com", 10*time.Second, func() bool {
-			return len(modelIDs(t, "Authorization", "Bearer "+session)) > 0
-		})
+		want := []string{"gpt-4.1-mini", "gpt-4o-mini"}
+		var config struct {
+			Stale  bool `json:"stale"`
+			Config struct {
+				Provider map[string]struct {
+					Models map[string]any `json:"models"`
+				} `json:"provider"`
+			} `json:"config"`
+		}
+		call(t, http.MethodGet, "/clients/opencode/config", "Authorization", "Bearer "+session, nil, http.StatusOK, &config)
+		listed := slices.Sorted(maps.Keys(config.Config.Provider["ai-platform"].Models))
+		if config.Stale || !slices.Equal(listed, want) {
+			t.Fatalf("the first OpenCode config lists %v (stale %v), want %v", listed, config.Stale, want)
+		}
+		if ids := modelIDs(t, "Authorization", "Bearer "+session); !slices.Equal(slices.Sorted(slices.Values(ids)), want) {
+			t.Fatalf("the first /v1/models = %v, want %v", ids, want)
+		}
+		chat(t, session)
 	})
 
 	t.Run("a key budget is enforced without a LiteLLM license", func(t *testing.T) {
@@ -92,7 +116,7 @@ func TestLite(t *testing.T) {
 		if err := os.WriteFile(envFile, edited, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		waitFor(t, "the edited description", time.Minute, func() bool { return env(t, token).Description == "Edited by e2e-lite." })
+		waitFor(t, "the edited description", time.Minute, func() bool { return env(t, token, "starter").Description == "Edited by e2e-lite." })
 	})
 
 	t.Run("a restart keeps the Environment and the key", func(t *testing.T) {
@@ -100,7 +124,7 @@ func TestLite(t *testing.T) {
 			t.Fatalf("docker restart: %v\n%s", err, out)
 		}
 		waitFor(t, "ACH healthy", 3*time.Minute, healthy)
-		waitFor(t, "Environment starter Available", 2*time.Minute, func() bool { return env(t, token).Status == "Available" })
+		waitFor(t, "Environment starter Available", 2*time.Minute, func() bool { return env(t, token, "starter").Status == "Available" })
 		chat(t, ek)
 	})
 
@@ -184,7 +208,7 @@ func login(t *testing.T, email string) string {
 	cookies := map[string]string{}
 	var form url.Values
 	code := ""
-	for hop := 0; code == "" && hop < 20; hop++ {
+	for hop := 0; code == "" && hop < 60; hop++ {
 		method, body := http.MethodGet, io.Reader(nil)
 		if form != nil {
 			method, body = http.MethodPost, strings.NewReader(form.Encode())
@@ -216,6 +240,10 @@ func login(t *testing.T, email string) string {
 			}
 			u, _ := req.URL.Parse(loc)
 			next = u.String()
+			continue
+		}
+		if resp.StatusCode == 200 && bytes.Contains(page, []byte(`http-equiv="refresh"`)) {
+			time.Sleep(time.Second) // a first sign-in's setup page: ask again
 			continue
 		}
 		if m := formAction.FindSubmatch(page); resp.StatusCode == 200 && m != nil && bytes.Contains(page, []byte(`name="password"`)) {
@@ -262,14 +290,14 @@ type envView struct {
 	Name, Status, Description string
 }
 
-func env(t *testing.T, token string) envView {
+func env(t *testing.T, token, name string) envView {
 	t.Helper()
 	var page struct {
 		Items []envView `json:"items"`
 	}
 	call(t, http.MethodGet, "/platform/environments?limit=50", "Authorization", "Bearer "+token, nil, http.StatusOK, &page)
 	for _, e := range page.Items {
-		if e.Name == "starter" {
+		if e.Name == name {
 			return e
 		}
 	}

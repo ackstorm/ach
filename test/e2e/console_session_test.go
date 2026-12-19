@@ -57,6 +57,10 @@ func consoleLogin(t *testing.T, base string) *http.Cookie {
 			}
 			return console
 		}
+		if settingUp(resp.StatusCode, body) {
+			hop--
+			continue
+		}
 		if resp.StatusCode/100 != 3 || loc == "" {
 			t.Fatalf("hop %d %s: %d (no redirect)\n%s", hop, next, resp.StatusCode, truncate(body, 600))
 		}

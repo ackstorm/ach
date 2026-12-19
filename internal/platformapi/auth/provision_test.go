@@ -89,6 +89,11 @@ type fakeLiteLLM struct {
 	getTeamInfoBehaviour func(teamID string) (*litellm.TeamListEntry, error)
 	updateTeamErr        error
 	updateTeamReqs       []*litellm.TeamUpdateRequest
+
+	// allTeams answers ListAllTeams; accessGroups answers GetAccessGroupByName
+	// by name.
+	allTeams     []litellm.TeamListEntry
+	accessGroups map[string]*litellm.AccessGroupResponse
 }
 
 func newFakeLiteLLM() *fakeLiteLLM {
@@ -129,10 +134,8 @@ func (f *fakeLiteLLM) ListTeamsByAlias(_ context.Context, alias string) ([]litel
 	return f.listTeamsBehaviour(alias)
 }
 
-// ListAllTeams is a no-op shim — interface compliance only; the SSO
-// handler does not call it.
 func (f *fakeLiteLLM) ListAllTeams(_ context.Context) ([]litellm.TeamListEntry, error) {
-	return nil, nil
+	return f.allTeams, nil
 }
 
 func (f *fakeLiteLLM) EnsureDefaultTeam(_ context.Context) error { return nil }
@@ -260,8 +263,8 @@ func (d *dbInsertRecord) insertFn(_ context.Context, row db.PkInsertRow) error {
 func (f *fakeLiteLLM) CreateAccessGroup(_ context.Context, _ litellm.AccessGroupCreateRequest) (*litellm.AccessGroupResponse, error) {
 	return nil, nil
 }
-func (f *fakeLiteLLM) GetAccessGroupByName(_ context.Context, _ string) (*litellm.AccessGroupResponse, error) {
-	return nil, nil
+func (f *fakeLiteLLM) GetAccessGroupByName(_ context.Context, name string) (*litellm.AccessGroupResponse, error) {
+	return f.accessGroups[name], nil
 }
 func (f *fakeLiteLLM) UpdateAccessGroup(_ context.Context, _ string, _ litellm.AccessGroupUpdateRequest) (*litellm.AccessGroupResponse, error) {
 	return nil, nil

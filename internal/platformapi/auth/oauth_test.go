@@ -280,6 +280,7 @@ func withFakeDex(f *asFixture, email string) *asFixture {
 		return email, "Test User", nil, "dex-rt-0", nil
 	}
 	f.deps.Provision = func(_ context.Context, _ string, _ []string) (string, error) { return "litellm-user-1", nil }
+	f.deps.Unattached = func(context.Context, string) ([]string, error) { return nil, nil }
 	f.mount()
 	return f
 }

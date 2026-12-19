@@ -143,6 +143,8 @@ var pageTmpl = template.Must(template.New("page").Parse(pageHTML))
 // under the Form).
 type page struct {
 	Label, Cmd, Args, Out, Title, Sub, Code, Problem, Footer string
+	// Refresh reloads the page after that many seconds; 0 never.
+	Refresh int
 	// Theme is the skin a browser with no stored choice gets; "" follows
 	// its light/dark preference.
 	Theme       string
@@ -223,11 +225,7 @@ func (d OAuthDeps) asCallback(w http.ResponseWriter, r *http.Request) {
 		d.htmlError(w, 400, "no authorization request is pending — start again from your client")
 		return
 	}
-	c, cerr := r.Cookie(bindingCookieName(pendingID, d.Auth.InsecureCookie))
-	if cerr != nil || subtle.ConstantTimeCompare([]byte(bindingHash(c.Value)), []byte(p.Binding)) != 1 {
-		http.SetCookie(w, bindingCookie(pendingID, "", d.Auth.InsecureCookie, -1))
-		d.Auth.Logger.Warn("oauth: as-callback from a browser that did not start the authorization", "client_id", p.ClientID)
-		d.htmlError(w, 400, "this browser did not start the authorization request — start again from your client")
+	if !d.sameBrowser(w, r, p, pendingID, "as-callback") {
 		return
 	}
 	if e := q.Get("error"); e != "" {
@@ -292,6 +290,35 @@ func (d OAuthDeps) asCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := oauthUser{Sub: email, UserID: userID, Name: name, SessionGen: gen}
+	waiting, err := d.unattached(r.Context(), email)
+	if err != nil {
+		d.Auth.Logger.Warn("oauth: first sign-in setup failed", "sub", email, "err", err)
+		d.htmlError(w, 503, "LiteLLM is unreachable; try again shortly")
+		return
+	}
+	if len(waiting) > 0 {
+		d.setupStart(w, r, p, pendingID, u)
+		return
+	}
+	d.complete(w, r, p, pendingID, u)
+}
+
+// sameBrowser reports whether the request comes from the browser that started
+// the authorization; it answers the request when it does not.
+func (d OAuthDeps) sameBrowser(w http.ResponseWriter, r *http.Request, p oauthPending, pendingID, route string) bool {
+	c, err := r.Cookie(bindingCookieName(pendingID, d.Auth.InsecureCookie))
+	if err == nil && subtle.ConstantTimeCompare([]byte(bindingHash(c.Value)), []byte(p.Binding)) == 1 {
+		return true
+	}
+	http.SetCookie(w, bindingCookie(pendingID, "", d.Auth.InsecureCookie, -1))
+	d.Auth.Logger.Warn("oauth: "+route+" from a browser that did not start the authorization", "client_id", p.ClientID)
+	d.htmlError(w, 400, "this browser did not start the authorization request — start again from your client")
+	return false
+}
+
+// complete ends an authorization whose user is signed in and set up: the
+// console session, the consent chain of an MCP server, or the code.
+func (d OAuthDeps) complete(w http.ResponseWriter, r *http.Request, p oauthPending, pendingID string, u oauthUser) {
 	if p.Console {
 		d.consoleFinish(w, r, p, pendingID, u)
 		return
@@ -303,14 +330,14 @@ func (d OAuthDeps) asCallback(w http.ResponseWriter, r *http.Request) {
 			d.Auth.Logger.Warn("oauth: consent policy lookup failed", "err", err)
 			outcome = probeOther
 		} else if bip != nil {
-			outcome = d.probe(r.Context(), email, userID, p.MCPKey)
+			outcome = d.probe(r.Context(), u.Sub, u.UserID, p.MCPKey)
 		}
 		switch {
 		case outcome == probeAuthRequired:
 			d.chainStart(w, r, oauthChain{oauthPending: p, PendingID: pendingID, oauthUser: u, Broker: bip.ConsentBroker, Audience: bip.ConsentAudience})
 			return
 		case outcome == probeNoAccess:
-			d.refuse(w, r, p, pendingID, fmt.Sprintf("%s has no access to the MCP server %s.", email, p.MCPKey))
+			d.refuse(w, r, p, pendingID, fmt.Sprintf("%s has no access to the MCP server %s.", u.Sub, p.MCPKey))
 			return
 		case p.DeviceCode != "" && outcome != probeOK:
 			d.deviceFinish(w, r, p, pendingID, deviceStatusDenied, oauthUser{}, "")
@@ -321,14 +348,18 @@ func (d OAuthDeps) asCallback(w http.ResponseWriter, r *http.Request) {
 }
 
 // refuse ends an authorization without a code and says why: on the device
-// page, or to the client as access_denied with the reason as
-// error_description.
+// page, on the console's error page, or to the client as access_denied with
+// the reason as error_description.
 func (d OAuthDeps) refuse(w http.ResponseWriter, r *http.Request, p oauthPending, pendingID, reason string) {
 	if p.DeviceCode != "" {
 		d.deviceFinish(w, r, p, pendingID, deviceStatusDenied, oauthUser{}, reason)
 		return
 	}
 	http.SetCookie(w, bindingCookie(pendingID, "", d.Auth.InsecureCookie, -1))
+	if p.Console {
+		d.htmlError(w, http.StatusForbidden, reason)
+		return
+	}
 	pv := url.Values{"error": {"access_denied"}, "error_description": {reason}}
 	if p.State != "" {
 		pv.Set("state", p.State)

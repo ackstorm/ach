@@ -146,9 +146,13 @@ func ConfigHandler(d ConfigDeps) http.HandlerFunc {
 			fallback()
 			return
 		}
-		b := body(&email, buildConfig(base, d.Provider, d.DefaultModel, d.DefaultSmall, groups, deps, aliases), []any{skill}, d.TUIPlugins, "ok", false)
-		if err := d.Store.Put(ctx, cacheKind, email, b, cacheTTL); err != nil {
-			d.Logger.Warn("opencode config: cache write failed", "user", email, "err", err)
+		config := buildConfig(base, d.Provider, d.DefaultModel, d.DefaultSmall, groups, deps, aliases)
+		b := body(&email, config, []any{skill}, d.TUIPlugins, "ok", false)
+		// An answer with no model is never the last good one.
+		if _, ok := config["provider"]; ok {
+			if err := d.Store.Put(ctx, cacheKind, email, b, cacheTTL); err != nil {
+				d.Logger.Warn("opencode config: cache write failed", "user", email, "err", err)
+			}
 		}
 		answer(b)
 	}

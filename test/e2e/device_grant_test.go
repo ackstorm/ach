@@ -78,6 +78,10 @@ func approveDeviceCode(t *testing.T, base, userCode string) {
 			next = r.Header.Get("Location")
 			continue
 		}
+		if settingUp(r.StatusCode, b) {
+			hop--
+			continue
+		}
 		if r.StatusCode != 200 || !strings.Contains(string(b), "Return to your terminal") {
 			t.Fatalf("unexpected approval page at hop %d on %s (HTTP %d)", hop, u.Path, r.StatusCode)
 		}
