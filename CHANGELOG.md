@@ -4,6 +4,10 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Fixed
+
+- While a person's first sign-in waits on "Setting up your account", each check asks LiteLLM for the access-group list once, instead of once per Environment the person reaches.
+
 ## [1.4.2] - 2026-12-19
 
 ### Breaking

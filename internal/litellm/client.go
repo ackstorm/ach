@@ -208,6 +208,10 @@ type Client interface {
 	// found.
 	GetAccessGroupByName(ctx context.Context, name string) (*AccessGroupResponse, error)
 
+	// ListAccessGroups performs GET /v1/access_group and returns every
+	// access group.
+	ListAccessGroups(ctx context.Context) ([]AccessGroupResponse, error)
+
 	// UpdateAccessGroup issues PUT /v1/access_group/{id}. Used by the
 	// reconciler's drift-correction branch.
 	UpdateAccessGroup(ctx context.Context, id string, req AccessGroupUpdateRequest) (*AccessGroupResponse, error)
