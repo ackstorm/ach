@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-19
+
 ### Breaking
 
 - The forwarder refuses request bodies on `/v1`, `/gemini` and `/a2a` that set client fallbacks (`fallbacks`, `context_window_fallbacks`, `content_policy_fallbacks`, `router_settings_override`, also inside `extra_body`) with 400 `client_param_not_allowed`. Clients drop those fields; fallbacks belong in LiteLLM's `router_settings`. With them refused, LiteLLM can run with `general_settings.enforce_fallback_model_access: false`, so a model alias's fallback reaches its target for a caller granted only the alias.
