@@ -126,7 +126,7 @@ func (deps Deps) MintPK(ctx context.Context, email, userID, purpose string) (str
 		}
 		deps.repairUserShell(ctx, email, shellID)
 	} else {
-		deps.refreshEnvironments(ctx)
+		deps.refreshEnvironments(ctx, email)
 	}
 
 	// LiteLLM key registration. ACH does NOT supply req.Key — LiteLLM owns

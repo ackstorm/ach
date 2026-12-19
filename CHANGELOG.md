@@ -12,8 +12,14 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 - `ach-cli agent` and `ach-cli agents` suggest `ach-cli a2a`.
 
+### Changed
+
+- A person's first sign-in (browser, device code or console) shows "Setting up your account" until their access to their Environments is in place, a few seconds for a handful of Environments, and then continues by itself. If that takes more than 4 minutes the sign-in is refused with "Your account could not be set up in time" and no credential: the operator is down or one of their Environments is not syncing. People who signed in before are not affected.
+
 ### Fixed
 
+- A new user's first OpenCode sign-in no longer leaves OpenCode without the provider until it is restarted: the models are in place before the sign-in ends, so the first config OpenCode reads lists them and the first model call is not refused with 403.
+- The OpenCode config (`/clients/opencode/config`) never keeps an answer with no models as the one it falls back to while LiteLLM cannot be reached.
 - `ach-cli a2a call` and an agent's MCP face show ACH's refusal message, such as which call quota is reached and when it resets, instead of `unexpected HTTP status: 429 Too Many Requests`.
 - Console: on the Overview pages, the Generations / Tokens / Cost switch of the Runtime panel's Top apps wraps under its title instead of running past the panel's edge in a narrow window.
 - Correction to 1.3.25: Claude Code does not re-run `ach-cli token -o headers` during a session, whatever `hydrate --global --telemetry` sets, so its usage metrics stop when the token it got at startup expires, within an hour. Restart the session to send them again. Reported upstream as anthropics/claude-code#116040.

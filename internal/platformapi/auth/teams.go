@@ -65,6 +65,6 @@ func enrollExtraTeams(ctx context.Context, deps Deps, userID, email string, grou
 		added = added || err == nil
 	}
 	if added {
-		deps.refreshEnvironments(ctx)
+		deps.refreshEnvironments(ctx, email)
 	}
 }

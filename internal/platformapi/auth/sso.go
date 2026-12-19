@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -17,6 +18,7 @@ import (
 	"github.com/ackstorm/ach/internal/audit"
 	"github.com/ackstorm/ach/internal/db"
 	"github.com/ackstorm/ach/internal/litellm"
+	achteams "github.com/ackstorm/ach/internal/platformapi/teams"
 )
 
 // Deps is the auth-package-scoped dependency bag behind the OAuth AS: the
@@ -94,9 +96,13 @@ type Deps struct {
 	// db.InsertPersonalKey" at runtime — see callbackInsertPK below.
 	InsertPKFn func(ctx context.Context, row db.PkInsertRow) error
 
-	// RefreshEnvironments asks the operator to reconcile every Environment
-	// (db.RefreshEnvironments on the Pool). nil sends no signal.
-	RefreshEnvironments func(ctx context.Context) error
+	// RefreshEnvironments asks the operator to reconcile the named
+	// Environments (db.RefreshEnvironments on the Pool). nil sends no signal.
+	RefreshEnvironments func(ctx context.Context, names []string) error
+
+	// ListEnvironments is the Environment-rows seam. nil means "use the Pool
+	// with db.ListEnvironments" at runtime.
+	ListEnvironments func(ctx context.Context) ([]db.EnvironmentRow, error)
 
 	// NowFn returns the current time. Production wiring leaves it nil
 	// (defaulting to time.Now); tests inject a fixed clock so the
@@ -125,15 +131,44 @@ func (deps Deps) callbackInsertPK(ctx context.Context, row db.PkInsertRow) error
 	return db.InsertPersonalKey(ctx, deps.Pool, row)
 }
 
+// reachedEnvironments are the Environments the person's LiteLLM teams are
+// authorized on.
+func (deps Deps) reachedEnvironments(ctx context.Context, email string) ([]db.EnvironmentRow, error) {
+	teams, err := achteams.LookupCallerTeams(ctx, deps.LiteLLM, email)
+	if err != nil {
+		return nil, err
+	}
+	var rows []db.EnvironmentRow
+	if deps.ListEnvironments != nil {
+		rows, err = deps.ListEnvironments(ctx)
+	} else {
+		rows, err = db.ListEnvironments(ctx, deps.Pool, deps.Namespace)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(rows, func(r db.EnvironmentRow) bool {
+		return !achteams.HasIntersect(r.AuthorizedTeams, teams)
+	}), nil
+}
+
 // refreshEnvironments has the operator attach the person's shell team to the
 // Environments their teams reach, which only an Environment reconcile does.
 // It never fails the login: the operator's resync attaches them without it.
-func (deps Deps) refreshEnvironments(ctx context.Context) {
+func (deps Deps) refreshEnvironments(ctx context.Context, email string) {
 	if deps.RefreshEnvironments == nil {
 		return
 	}
-	if err := deps.RefreshEnvironments(ctx); err != nil {
-		deps.Logger.Warn("login: environment refresh signal failed", "err", err)
+	rows, err := deps.reachedEnvironments(ctx, email)
+	if err == nil && len(rows) > 0 {
+		names := make([]string, len(rows))
+		for i, r := range rows {
+			names[i] = r.Name
+		}
+		err = deps.RefreshEnvironments(ctx, names)
+	}
+	if err != nil {
+		deps.Logger.Warn("login: environment refresh signal failed", "user", email, "err", err)
 	}
 }
 
@@ -233,7 +268,7 @@ func provisionUser(ctx context.Context, deps Deps, email, name string, groups []
 			}
 		}
 		if added {
-			deps.refreshEnvironments(ctx)
+			deps.refreshEnvironments(ctx, email)
 		}
 		return nil
 	}

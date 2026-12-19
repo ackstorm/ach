@@ -160,7 +160,8 @@ keys, installs and requests keep the last grants that worked.
 |---|---|
 | `ach-cli environment list` does not show an Environment | The user is in none of its `authorizedTeams`, or a team name there does not match LiteLLM |
 | Access is lost after a team was renamed in LiteLLM | `authorizedTeams` holds team aliases: change both together. Never rename `default` |
-| A new user reaches nothing for a few seconds after signing in | Their access is attached right after their first sign-in. A wait of up to 5 minutes means that step was missed and the periodic pass attached it |
+| A new user's first sign-in stays on "Setting up your account" | ACH is attaching their access to their Environments, a few seconds for a handful of them. The sign-in ends by itself |
+| A new user's first sign-in is refused: "Your account could not be set up in time" | Their access was not attached within 4 minutes: the operator is down, or one of their Environments is not syncing (`kubectl get environments`, condition `AccessGroupSynced`). Fix it and have them sign in again; users who signed in before are not affected |
 | An environment key answers 403 `unauthorized_team` | The key's owner left every authorized team. The key no longer works |
 | A plugin or skill is missing after an install | It is listed without `@marketplace`, or the user has not updated since the change |
 

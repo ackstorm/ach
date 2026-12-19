@@ -224,8 +224,9 @@ the team model-access path — which is why ACH uses an impossible model name.
   it, live-resolved from `GET /team/info` member `user_id == email`
   (`internal/controller/ach/environment_usershells.go`). One pk_ therefore
   reaches exactly the union of the caller's entitlements — no more, no less.
-  The mint that creates the shell asks the operator for that reconcile
-  (`NOTIFY ach_refresh`), so the grants land within seconds.
+  A first sign-in waits for those attaches before it gets a credential
+  (`references/services/platform-api.md`), asking the operator for the
+  reconciles (`NOTIFY ach_refresh`).
   `platform-api` provisions the shell (idempotent `POST /team/new`, 400
   "already exists" = success) and sets the key's own `duration` to match
   `pkExpiryWindow` at mint time (`internal/platformapi/auth/sso.go`).

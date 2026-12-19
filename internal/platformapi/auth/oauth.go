@@ -50,7 +50,8 @@ type OAuthDeps struct {
 	Probe      func(ctx context.Context, email, userID, key string) probeOutcome
 
 	// Seams. nil → the real thing: the oauth2+oidc Dex leg, provisionUser,
-	// Auth.MintPK, db.ActiveOAuthPKAnyExpiry, db.RevokePersonalKey + LiteLLM revoke.
+	// Auth.MintPK, db.ActiveOAuthPKAnyExpiry, db.RevokePersonalKey + LiteLLM revoke,
+	// unattachedEnvironments.
 	DexLogin      func(state, pkceVerifier string) string
 	DexExchange   func(ctx context.Context, code, pkceVerifier string) (email, name string, groups []string, dexRefresh string, err error)
 	DexRefresh    func(ctx context.Context, dexRefresh string) (rotated string, groups []string, err error)
@@ -59,6 +60,7 @@ type OAuthDeps struct {
 	OAuthPKLookup func(ctx context.Context, email string) (*db.PkKeyInfo, error)
 	OAuthPKRevoke func(ctx context.Context, keyID string) error
 	IdPRefusal    func(ctx context.Context, email string, refused bool) error
+	Unattached    func(ctx context.Context, email string) ([]string, error)
 	EkOwnersInUse func(ctx context.Context) ([]string, error)
 }
 
@@ -95,6 +97,7 @@ func MountOAuth(d OAuthDeps) func(chi.Router) {
 		r.Get("/authorize", d.authorize)
 		r.Get("/as-callback", d.asCallback)
 		r.Get("/broker-callback", d.brokerCallback)
+		r.Get("/setup", d.setupPage)
 		r.Post("/token", d.token)
 		r.Post("/device_authorization", d.deviceAuthorization)
 		r.Get("/device", d.devicePage)

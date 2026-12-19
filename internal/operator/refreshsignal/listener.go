@@ -20,7 +20,8 @@ import (
 
 // refreshChannel is the Postgres NOTIFY channel platform-api fires on: its
 // /admin/refresh handler for the external-reference kinds, a login that
-// creates a person's shell team or adds them to a team for every Environment.
+// creates a person's shell team or adds them to a team for the Environments
+// that person's teams reach.
 // Payload format: "<kind>/<name>".
 // Allowed kinds: environment, plugin, prompt, instruction, artifact, skill, pluginmarketplace, skillmarketplace.
 const refreshChannel = "ach_refresh"

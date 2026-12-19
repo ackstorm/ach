@@ -477,26 +477,39 @@ key is minted into `ach-env-<env>` and capped correctly. To find them:
       "SELECT key_id, environment, owner_email, created_at FROM environment_keys
         WHERE status='active' AND created_at < '2026-07-21' ORDER BY created_at"
 
-### ℹ️ A fresh `pk_` reaches nothing for a few seconds after first login
+### ℹ️ A first sign-in stays on "Setting up your account", or is refused
 
-Expected. `MintPK` (behind the OAuth token endpoint) provisions the caller's
-`ach-user-<email>` shell and mints the key into it immediately, but the shell carries NO grants of its
-own — the operator is the sole writer of `assigned_team_ids` and only attaches
-the shell to an entitled Environment's access group on that Environment's
-NEXT reconcile pass. A brand-new pk_ is therefore briefly fail-closed (reaches
-nothing), not fail-open. `MintPK` asks for that reconcile when it creates the
-shell (`NOTIFY ach_refresh 'environment/<name>'` for every CR Environment), so
-`/v1/models` lists the models within seconds. A wait of minutes means the
-signal was lost and the resync (≤ 5 min) did the work: platform-api logs
-`login: environment refresh signal failed`, the operator `refresh-signal:
-channel full; dropping signal` (more than 64 Environments).
+Expected for a few seconds. A person's `ach-user-<email>` shell team carries no
+grants of its own: the operator is the sole writer of `assigned_team_ids` and
+attaches the shell to an entitled Environment's access group on that
+Environment's reconcile. A first sign-in (no active oauth `pk_` row) therefore
+waits on `/platform/oauth/setup` until every `Available` Environment the
+person's teams reach is attached, and only then gets its code, so the first
+`/v1/models`, `/clients/opencode/config` and model call already have the
+grants. `as-callback` asks for those reconciles (`NOTIFY ach_refresh
+'environment/<name>'` for each Environment reached); the Environment
+controller runs them one at a time, about 0.65 s each in prod (17 Environments,
+11 s, 2026-12-18).
 
-Even once attached, LiteLLM's `/model_group/info` for that key (what
-`/clients/opencode/config` lists) keeps answering from its in-memory
-pre-attach state for a few more minutes: measured 3.5–4 min after the
-operator logged `updated access group` (LiteLLM v1.99.1, no Redis), unchanged
-with `DEFAULT_ACCESS_GROUP_CACHE_TTL=60`. `TestClientsOpenCode` pokes `demo`
-and polls up to 5 min for exactly this.
+After 4 minutes the sign-in is refused ("Your account could not be set up in
+time") and platform-api logs `oauth: first sign-in refused: the account was not
+set up in time` with `waiting=[<environments>]`. Causes: the operator is down
+or not reconciling those Environments (their `AccessGroupSynced` condition
+says why); the signal was lost and the resync (≤ 5 min) fell past the limit
+(platform-api `login: environment refresh signal failed`, the operator
+`refresh-signal: channel full; dropping signal` for a person reaching more
+than 64 Environments); or the reconciles take longer than the limit. Signing
+in again waits again and sends the signal again.
+
+A first sign-in's key is minted after the attach: with LiteLLM v1.108.1 (one
+replica, `make e2e-lite`) the first `/clients/opencode/config`, `/v1/models`
+and model call after the sign-in had every model. For a key minted before the
+attach (a team membership or an Environment added later), LiteLLM's
+`/model_group/info` (what `/clients/opencode/config` lists) kept answering
+from its in-memory pre-attach state for a few more minutes: measured 3.5–4 min
+after the operator logged `updated access group` (LiteLLM v1.99.1, no Redis),
+unchanged with `DEFAULT_ACCESS_GROUP_CACHE_TTL=60`. `TestClientsOpenCode` pokes
+`demo` and polls up to 5 min for exactly this.
 
 ### ℹ️ A `pk_` minted before the per-user shell change can reach everything
 

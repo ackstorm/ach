@@ -287,6 +287,35 @@ func TestConfig_UpstreamDownServesCacheThenBareFallback(t *testing.T) {
 	}
 }
 
+// LiteLLM lists no model for a key whose team reaches none: that answer goes
+// out as it is and never replaces the last good one.
+func TestConfig_NoModelsIsNotStoredAsLastGood(t *testing.T) {
+	stored := func(f *fixture) (map[string]any, bool) {
+		var cached map[string]any
+		ok, err := f.store.Get(context.Background(), cacheKind, userEmail, &cached)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cached, ok
+	}
+	f := newFixture(t)
+	f.user.groups = nil
+	if _, m := f.get(t, "Bearer "+goodTok); m["auth"] != "ok" || m["stale"] != false || len(m["config"].(map[string]any)) != 0 {
+		t.Fatalf("%v", m)
+	}
+	if cached, ok := stored(f); ok {
+		t.Fatalf("a body with no models was stored as the last good one: %v", cached["config"])
+	}
+
+	f = newFixture(t)
+	f.get(t, "Bearer "+goodTok)
+	f.user.groups = []litellm.ModelGroupInfo{{Name: "text-embedding", Mode: ptr("embedding")}} // nothing OpenCode can use
+	f.get(t, "Bearer "+goodTok)
+	if cached, ok := stored(f); !ok || len(models(cached)) == 0 {
+		t.Fatalf("the last good body was replaced by one with no models: %v", cached)
+	}
+}
+
 func TestConfig_AdminDownStillServesGroupValues(t *testing.T) {
 	f := newFixture(t)
 	f.admin.err = errors.New("down")

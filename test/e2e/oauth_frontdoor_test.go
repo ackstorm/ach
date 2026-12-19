@@ -320,6 +320,17 @@ func serverOutcome(t *testing.T, base, access, key string) string {
 	return status
 }
 
+// settingUp reports the setup page a first sign-in waits on, after a pause:
+// the page reloads itself until the operator has attached the person's shell
+// team, and refuses the sign-in after four minutes, so asking again ends.
+func settingUp(status int, body []byte) bool {
+	if status != http.StatusOK || !strings.Contains(string(body), `http-equiv="refresh"`) {
+		return false
+	}
+	time.Sleep(time.Second)
+	return true
+}
+
 // followToLoopback walks the authorize → Dex → as-callback redirect chain
 // (rewriting every hop's authority to the single gateway origin, like
 // ssoMintPK) until a hop points at the client's loopback redirect_uri, and
@@ -350,6 +361,10 @@ func followToLoopbackWithCount(t *testing.T, client *http.Client, base, start st
 		body, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
 		loc := resp.Header.Get("Location")
+		if settingUp(resp.StatusCode, body) {
+			hop--
+			continue
+		}
 		if resp.StatusCode/100 != 3 || loc == "" {
 			t.Fatalf("hop %d %s: %d (no redirect)\n%s", hop, next, resp.StatusCode, truncate(body, 600))
 		}
