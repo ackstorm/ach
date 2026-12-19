@@ -14,8 +14,8 @@ import (
 // OAuthStore keeps the authorization server's transient state in Redis,
 // namespaced "ach:oauth:<kind>:<id>". Kinds: client (DCR registration),
 // pending (an /authorize or device confirmation waiting on Dex), code
-// (single use), refresh (rotated on use), rotating (a refresh a grant took,
-// then the pair it was rotated to),
+// (single use), refresh (valid until the one it was rotated to is used),
+// rotating (a refresh a grant took, then the pair it was rotated to),
 // device + device_user (RFC 8628), session_gen (see SessionGen), idp_check (see Claim),
 // dex_replay (the Dex replay lock, see replayDexTokenLocked). A Redis flush
 // logs every OAuth client out — they re-run the browser flow. Accepted for v1.
@@ -110,8 +110,8 @@ redis.call('DEL', KEYS[1])
 return 1`)
 
 // claimRefresh starts a refresh grant on a token without spending it: it
-// sets the token's rotating marker and returns the record. The record is
-// deleted only together with storing the new pair (rotateRefresh), so a
+// sets the token's rotating marker and returns the record. The record
+// changes only together with storing the new pair (rotateRefresh), so a
 // replica killed mid-grant leaves a marker that expires and a token that
 // still works. claimed false: rot holds the rotating record when there is
 // one (a grant running, or the pair it issued); found false when neither.
@@ -142,26 +142,45 @@ if not rf then return {'unknown'} end
 redis.call('SET', KEYS[2], ARGV[1], 'PX', ARGV[2])
 return {'claimed', rf}`)
 
-// rotateRefresh ends a grant that issued a pair, in one transaction: the
-// spent token goes, the new one is stored, and the spent token's rotating
-// record answers with the pair for rotatingTTL.
-func (s *OAuthStore) rotateRefresh(ctx context.Context, spent, fresh string, rec oauthRefresh, refreshTTL time.Duration, rot rotation) error {
+// rotateRefresh ends a grant that issued a pair, atomically. The spent token
+// stays valid, pointing at the new one, until the new one is itself rotated:
+// a client that never saved the answer refreshes with it again. was is the
+// spent token's record: the pair an earlier grant on it issued and nobody
+// used (was.Next) goes, and so does the token before it (was.Prev), whose
+// successor has now been used. For rotatingTTL the spent token answers with
+// the pair without a grant. False when the spent token is gone: a grant on
+// the token before or after it ended first.
+func (s *OAuthStore) rotateRefresh(ctx context.Context, spent, fresh string, was, rec oauthRefresh, refreshTTL time.Duration, rot rotation) (bool, error) {
+	replaced := []string{was.Prev, was.Next}
+	was.Next = fresh
+	kb, err := json.Marshal(was)
+	if err != nil {
+		return false, err
+	}
 	rb, err := json.Marshal(rec)
 	if err != nil {
-		return err
+		return false, err
 	}
 	ob, err := json.Marshal(rot)
 	if err != nil {
-		return err
+		return false, err
 	}
-	_, err = s.RDB.TxPipelined(ctx, func(p redis.Pipeliner) error {
-		p.Set(ctx, oauthKey("refresh", fresh), rb, refreshTTL)
-		p.Set(ctx, oauthKey(rotatingKind, spent), ob, rotatingTTL)
-		p.Del(ctx, oauthKey("refresh", spent))
-		return nil
-	})
-	return err
+	keys := []string{oauthKey("refresh", spent), oauthKey("refresh", fresh), oauthKey(rotatingKind, spent)}
+	for _, token := range replaced {
+		if token != "" {
+			keys = append(keys, oauthKey("refresh", token))
+		}
+	}
+	return rotateRefreshScript.Run(ctx, s.RDB, keys, kb, rb, ob, refreshTTL.Milliseconds(), rotatingTTL.Milliseconds()).Bool()
 }
+
+var rotateRefreshScript = redis.NewScript(`
+if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
+redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[4])
+redis.call('SET', KEYS[2], ARGV[2], 'PX', ARGV[4])
+redis.call('SET', KEYS[3], ARGV[3], 'PX', ARGV[5])
+for i = 4, #KEYS do redis.call('DEL', KEYS[i]) end
+return 1`)
 
 // sessionGenKind holds a counter per user, keyed by the lower-cased email.
 const sessionGenKind = "session_gen"
