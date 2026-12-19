@@ -43,12 +43,23 @@ func TestFirstSignInWaitsOnTheSetupPage(t *testing.T) {
 		t.Fatalf("another browser: %d", w.Code)
 	}
 	w = f.do(t, "GET", setup, nil, cookie)
-	if w.Code != 200 || !strings.Contains(w.Body.String(), `<meta http-equiv="refresh" content="2">`) ||
-		!strings.Contains(w.Body.String(), "Setting up your account") {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `<noscript><meta http-equiv="refresh" content="2"></noscript>`) ||
+		!strings.Contains(w.Body.String(), "Setting up your account") || !strings.Contains(w.Body.String(), "granting access: 1 Environments to go") {
 		t.Fatalf("waiting: %d %s", w.Code, w.Body)
+	}
+	// The page's progress request reports and ends nothing.
+	progress := map[string]string{"Cookie": cookie["Cookie"], "Accept": "application/json"}
+	if w := f.do(t, "GET", setup, nil, progress); w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"done":false,"waiting":1}` {
+		t.Fatalf("progress while waiting: %d %s", w.Code, w.Body)
+	}
+	if w := f.do(t, "GET", setup, nil, map[string]string{"Accept": "application/json"}); w.Code != 400 {
+		t.Fatalf("progress for another browser: %d", w.Code)
 	}
 
 	*waiting = nil
+	if w := f.do(t, "GET", setup, nil, progress); w.Code != 200 || strings.TrimSpace(w.Body.String()) != `{"done":true,"waiting":0}` {
+		t.Fatalf("progress when set up: %d %s", w.Code, w.Body)
+	}
 	w = f.do(t, "GET", setup, nil, cookie)
 	if loc := w.Header().Get("Location"); w.Code != 302 || !strings.HasPrefix(loc, "http://127.0.0.1:5000/cb?") || !strings.Contains(loc, "code=") {
 		t.Fatalf("set up: %d %s", w.Code, loc)
