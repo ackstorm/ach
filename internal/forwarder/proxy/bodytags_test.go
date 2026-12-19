@@ -250,6 +250,13 @@ func TestStripBodyTagsRefusesClientParams(t *testing.T) {
 		add("string metadata "+k, js, `{"metadata":"{\"`+k+`\":[\"g\"]}"}`)
 		add("metadata "+k+" with tags", js, `{"metadata":{"tags":["x"],"`+k+`":1}}`)
 	}
+	for _, k := range []string{"fallbacks", "context_window_fallbacks", "content_policy_fallbacks", "router_settings_override"} {
+		add("top "+k, js, `{"model":"m","`+k+`":["g"]}`)
+		add("params "+k, js, `{"params":{"`+k+`":["g"]}}`)
+		add("extra_body "+k, js, `{"model":"m","extra_body":{"`+k+`":["g"]}}`)
+		add("form "+k, "application/x-www-form-urlencoded", "model=m&"+k+"=g")
+	}
+	add("extra_body api_key", js, `{"model":"m","extra_body":{"api_key":"x"}}`)
 	add("mcp tool", js, `{"tools":[{"type":"mcp","server_label":"s"}]}`)
 	add("mcp tool after function", js, `{"tools":[{"type":"function"},{"type":"mcp"}]}`)
 	add("mcp tool after non-object", js, `{"tools":["x",{"type":"mcp"}]}`)
@@ -271,9 +278,7 @@ func TestStripBodyTagsRefusesClientParams(t *testing.T) {
 func TestStripBodyTagsAllowsOrdinaryFields(t *testing.T) {
 	for _, in := range []string{
 		`{"model":"m","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"f"}}]}`,
-		`{"model":"m","metadata":{"trace":"t"},"extra_body":{"fallbacks":[]}}`,
-		`{"model":"m","fallbacks":["g"],"context_window_fallbacks":["g"],"content_policy_fallbacks":["g"]}`,
-		`{"model":"m","router_settings_override":{"fallbacks":[{"m":["g"]}]}}`,
+		`{"model":"m","metadata":{"trace":"t"},"extra_body":{"top_k":1}}`,
 		`{"model":"m","tools":"x"}`,
 	} {
 		got, _, err := stripped(t, "application/json", in)

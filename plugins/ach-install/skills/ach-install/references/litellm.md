@@ -145,8 +145,10 @@ order, first match wins. Empty (default) = no rewrite.
 ## Version notes
 
 ACH relies on LiteLLM's virtual keys, teams, access groups, tag budgets and
-MCP gateway. The minimum LiteLLM is 1.108: below it, a client-set `fallbacks`
-field reaches models outside the caller's Environment. Use a version at least
+MCP gateway. The minimum LiteLLM is 1.108. The forwarder refuses client-set
+fallbacks, so `general_settings.enforce_fallback_model_access: false` is safe
+behind ACH: an alias's router fallback then reaches its target even when the
+caller is granted only the alias. Use a version at least
 as new as the one the ACH release was tested against (its e2e LiteLLM values
 pin the image), and re-test
 Environments going Available after any LiteLLM upgrade.

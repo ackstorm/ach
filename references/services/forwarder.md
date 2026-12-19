@@ -44,7 +44,7 @@ A WebSocket upgrade on `/v1/responses` is answered 426 `websocket_not_supported`
 
 ## Refused per-request controls
 
-Request bodies on `/v1`, `/gemini` and `/a2a` are refused with 400 `client_param_not_allowed` when they set a LiteLLM per-request control: `api_key`, `deployment_id`, `guardrails`, `guardrail_config` (also inside `metadata`/`litellm_metadata`, string `metadata` included), or a `tools` entry of type `mcp`; form and multipart bodies refuse the same top-level names. The Environment ceiling lives on the team, not the key, so these are refused, never stripped.
+Request bodies on `/v1`, `/gemini` and `/a2a` are refused with 400 `client_param_not_allowed` when they set a LiteLLM per-request control: `api_key`, `deployment_id`, `guardrails`, `guardrail_config`, `fallbacks`, `context_window_fallbacks`, `content_policy_fallbacks`, `router_settings_override` (also inside `extra_body`; the guardrail fields also inside `metadata`/`litellm_metadata`, string `metadata` included), or a `tools` entry of type `mcp`; form and multipart bodies refuse the same top-level names. The Environment ceiling lives on the team, not the key, so these are refused, never stripped. Client fallbacks are refused because LiteLLM checks them against the team's grants only while `general_settings.enforce_fallback_model_access` is on, and that switch also skips the admin's router fallbacks to a model the caller reaches only through an alias; with the forwarder refusing them, LiteLLM can run with it off.
 
 ## Gemini routes
 

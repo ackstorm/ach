@@ -6,6 +6,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ### Breaking
 
+- The forwarder refuses request bodies on `/v1`, `/gemini` and `/a2a` that set client fallbacks (`fallbacks`, `context_window_fallbacks`, `content_policy_fallbacks`, `router_settings_override`, also inside `extra_body`) with 400 `client_param_not_allowed`. Clients drop those fields; fallbacks belong in LiteLLM's `router_settings`. With them refused, LiteLLM can run with `general_settings.enforce_fallback_model_access: false`, so a model alias's fallback reaches its target for a caller granted only the alias.
 - A refused POST to `/mcp/<n>`, `/a2a/<n>` or `/a2a/<n>/mcp` answers a JSON-RPC error with the same HTTP status: the ACH code moves from `error.code` to `error.data.code`, the message to `error.message`, and the call's `id` is echoed. Scripts that read `error.code` from those refusals read `error.data.code` instead. A refusal before sign-in and every other method keep the ACH error body.
 
 ### Added
