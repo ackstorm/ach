@@ -290,6 +290,10 @@ func (f *fakeLiteLLM) GetTeamInfo(_ context.Context, _ string) (*litellm.TeamLis
 func (f *fakeLiteLLM) CreateAccessGroup(_ context.Context, _ litellm.AccessGroupCreateRequest) (*litellm.AccessGroupResponse, error) {
 	return nil, nil
 }
+func (f *fakeLiteLLM) ListAccessGroups(context.Context) ([]litellm.AccessGroupResponse, error) {
+	return nil, nil
+}
+
 func (f *fakeLiteLLM) GetAccessGroupByName(_ context.Context, _ string) (*litellm.AccessGroupResponse, error) {
 	return nil, nil
 }

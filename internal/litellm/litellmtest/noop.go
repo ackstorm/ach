@@ -239,6 +239,11 @@ func (c *NoopClient) GetAccessGroupByName(_ context.Context, name string) (*lite
 	return nil, nil
 }
 
+// ListAccessGroups always returns no group.
+func (c *NoopClient) ListAccessGroups(context.Context) ([]litellm.AccessGroupResponse, error) {
+	return nil, nil
+}
+
 // UpdateAccessGroup logs and echoes the request back.
 func (c *NoopClient) UpdateAccessGroup(_ context.Context, id string, req litellm.AccessGroupUpdateRequest) (*litellm.AccessGroupResponse, error) {
 	c.Log.Info("stub: would update LiteLLM access group", "id", id)

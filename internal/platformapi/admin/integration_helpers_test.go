@@ -195,6 +195,10 @@ func (f *fakeLitellm) KeyGenerate(_ context.Context, _ *litellm.KeyGenerateReque
 func (f *fakeLitellm) CreateAccessGroup(_ context.Context, _ litellm.AccessGroupCreateRequest) (*litellm.AccessGroupResponse, error) {
 	return nil, nil
 }
+func (f *fakeLitellm) ListAccessGroups(context.Context) ([]litellm.AccessGroupResponse, error) {
+	return nil, nil
+}
+
 func (f *fakeLitellm) GetAccessGroupByName(_ context.Context, _ string) (*litellm.AccessGroupResponse, error) {
 	return nil, nil
 }
