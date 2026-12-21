@@ -6,18 +6,23 @@ Start with the action the user needs. For example, to look up a Zoho contact:
 
 ```bash
 ach-cli mcp search zoho contacts
+ach-cli mcp describe <server>
 ach-cli mcp describe <server.tool> -o json
 ach-cli mcp call <server.tool> - -o json < args.json
 ```
 
-Copy the dotted tool name from search. Use the input schema to construct the JSON
-object in `args.json`. You can also pass a quoted JSON object inline. Both commands accept
+Copy the dotted tool name from search. Search, `list --tools` and `describe <server>`
+show each tool's required parameters in the `REQUIRED` column (`required` in JSON);
+`describe <server>` first prints the server's instructions, which say which tool fits
+which request. Use the tool's input schema to construct the JSON object in `args.json`,
+with only the fields it names. A call with a wrong or missing field exits nonzero and
+prints the server's error in full, which lists the tool's parameters. You can also pass a quoted JSON object inline. Both commands accept
 separate `<server> <tool>` arguments. Discovery prints this form when a dotted
 name would be ambiguous. Omit the object for a tool with no arguments. JSON output includes
 the MCP content and any structured content. Check the exit status before using it.
 
 Use `ach-cli mcp list` to see the servers, `ach-cli mcp describe <server>` for one
-server's tools, or `ach-cli mcp list --tools` for the full inventory. Search ranks
+server's instructions and tools, or `ach-cli mcp list --tools` for the full inventory. Search ranks
 servers by their best match. Within each server, tools matching more words come
 first. Search and `list --tools` check current server grants and reuse tool metadata for five minutes.
 Use `--refresh` after a tool change. Servers needing sign-in appear in a single

@@ -2,9 +2,10 @@
 
 ## Use the shell from any directory
 
-Your active ACH credential can discover and call a remote tool without local MCP configuration. To look up a contact, start with `ach-cli mcp search zoho contacts`. Copy the dotted tool name into `ach-cli mcp describe <server.tool>` to inspect its input schema. You can pass a JSON object inline or read it from a file. For example, if search returns `mcp-zoho-crm-ro.crm_search_contacts`, run:
+Your active ACH credential can discover and call a remote tool without local MCP configuration. To look up a contact, start with `ach-cli mcp search zoho contacts`. Search shows each tool's required parameters; `ach-cli mcp describe <server>` adds the server's instructions. Copy the dotted tool name into `ach-cli mcp describe <server.tool>` to inspect its full description and input schema. You can pass a JSON object inline or read it from a file. For example, if search returns `mcp-zoho-crm-ro.crm_search_contacts`, run:
 
 ```bash
+ach-cli mcp describe mcp-zoho-crm-ro
 ach-cli mcp describe mcp-zoho-crm-ro.crm_search_contacts -o json
 ach-cli mcp call mcp-zoho-crm-ro.crm_search_contacts - -o json < args.json
 ```

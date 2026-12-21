@@ -4,6 +4,10 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Changed
+
+- `ach-cli mcp describe <server>` prints the server's instructions above its tools, and `mcp describe <server>`, `mcp search` and `mcp list --tools` show each tool's required parameters in a `REQUIRED` column (`required` in `-o json`; `instructions` in `describe <server> -o json`).
+
 ## [1.4.3] - 2026-12-19
 
 ### Changed

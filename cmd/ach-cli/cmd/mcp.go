@@ -28,15 +28,17 @@ func newMCPCmd() *cobra.Command {
 }
 
 type mcpToolSummary struct {
-	Name        string `json:"name"`
-	Description string `json:"description,omitempty"`
+	Name        string   `json:"name"`
+	Description string   `json:"description,omitempty"`
+	Required    []string `json:"required,omitempty"`
 	reference   string
 }
 
 type mcpServerSummary struct {
-	Name        string           `json:"name"`
-	Description string           `json:"description,omitempty"`
-	Tools       []mcpToolSummary `json:"tools,omitempty"`
+	Name         string           `json:"name"`
+	Description  string           `json:"description,omitempty"`
+	Instructions string           `json:"instructions,omitempty"`
+	Tools        []mcpToolSummary `json:"tools,omitempty"`
 }
 
 type mcpQueryFailure struct {
@@ -58,12 +60,25 @@ func (v mcpInventory) write(cmd *cobra.Command, o outputFlag) error {
 			return err
 		}
 	} else {
-		tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
-		_, _ = fmt.Fprintln(tw, "SERVER\tTOOL\tDESCRIPTION")
+		describe := cmd.Name() == "describe"
 		for _, s := range v.Servers {
-			_, _ = fmt.Fprintf(tw, "%s\t\t%s\n", s.Name, shortDescription(s.Description))
+			if describe {
+				for _, text := range []string{s.Description, s.Instructions} {
+					if text = strings.TrimSpace(text); text != "" {
+						_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s\n\n", text)
+					}
+				}
+			}
+		}
+		tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
+		_, _ = fmt.Fprintln(tw, "SERVER\tTOOL\tREQUIRED\tDESCRIPTION")
+		for _, s := range v.Servers {
+			if !describe {
+				_, _ = fmt.Fprintf(tw, "%s\t\t\t%s\n", s.Name, shortDescription(s.Description))
+			}
 			for _, tool := range s.Tools {
-				_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\n", s.Name, tool.reference, tool.Description)
+				_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n",
+					s.Name, tool.reference, strings.Join(tool.Required, ", "), tool.Description)
 			}
 		}
 		if err := tw.Flush(); err != nil {
@@ -119,7 +134,15 @@ func (s *mcpServerSummary) setToolReferences(servers []runtimeTarget, tools []*m
 }
 
 func summarizeTool(tool *mcp.Tool) mcpToolSummary {
-	return mcpToolSummary{Name: tool.Name, Description: shortDescription(tool.Description)}
+	return mcpToolSummary{Name: tool.Name, Description: shortDescription(tool.Description), Required: requiredParams(tool)}
+}
+
+func requiredParams(tool *mcp.Tool) []string {
+	var schema struct{ Required []string }
+	if data, err := json.Marshal(tool.InputSchema); err == nil {
+		_ = json.Unmarshal(data, &schema)
+	}
+	return schema.Required
 }
 
 func shortDescription(s string) string {
@@ -240,14 +263,21 @@ func runMCPInventory(cmd *cobra.Command, f credFlags, o outputFlag, expand bool,
 const mcpDiscoveryTimeout = 30 * time.Second
 
 func readMCPTools(ctx context.Context, c cred, verbose bool, name string) ([]*mcp.Tool, error) {
+	tools, _, err := readMCPServer(ctx, c, verbose, name)
+	return tools, err
+}
+
+// readMCPServer also answers the instructions the server sent at initialize.
+func readMCPServer(ctx context.Context, c cred, verbose bool, name string) ([]*mcp.Tool, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, mcpDiscoveryTimeout)
 	defer cancel()
 	cs, err := openToolSession(ctx, c, verbose, "mcp", name)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	defer func() { _ = cs.Close() }()
-	return listRuntimeTools(ctx, cs, name)
+	tools, err := listRuntimeTools(ctx, cs, name)
+	return tools, cs.InitializeResult().Instructions, err
 }
 
 func newMCPDescribeCmd() *cobra.Command {
@@ -255,7 +285,7 @@ func newMCPDescribeCmd() *cobra.Command {
 	var o outputFlag
 	cmd := &cobra.Command{
 		Use:   "describe <server> [tool] | <server.tool>",
-		Short: "Show a server's tools or a tool's complete input schema",
+		Short: "Show a server's instructions and tools, or a tool's complete input schema",
 		Args:  cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := resolveCred(cmd.Context(), f)
@@ -270,7 +300,7 @@ func newMCPDescribeCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			tools, err := readMCPTools(cmd.Context(), c, f.Verbose, server.Name)
+			tools, instructions, err := readMCPServer(cmd.Context(), c, f.Verbose, server.Name)
 			if err != nil {
 				return err
 			}
@@ -289,7 +319,7 @@ func newMCPDescribeCmd() *cobra.Command {
 				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s  %s\n%s\n\nInput schema\n", server.Name, tool.Name, tool.Description)
 				return writeJSON(cmd.OutOrStdout(), tool.InputSchema)
 			}
-			summary := mcpServerSummary{Name: server.Name, Description: server.Description}
+			summary := mcpServerSummary{Name: server.Name, Description: server.Description, Instructions: instructions}
 			for _, tool := range tools {
 				summary.Tools = append(summary.Tools, summarizeTool(tool))
 			}
