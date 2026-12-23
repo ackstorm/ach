@@ -756,8 +756,13 @@ cache for an unknown model; retry after a minute.
 The Dex token verified, but the user has no live `purpose='oauth'` pk_: they
 never signed in to ACH, the row was revoked (an IdP refusal at an ACH refresh
 does that), or it passed its 90-day cap (each Dex use slides it 7 days, never
-past `created_at + 90 days`). The forwarder never mints one. Fix: the user
+past `created_at + 90 days`). Fix: the user
 signs in once at the console (`ACH_BASE_URL/`) — that grant mints a fresh row.
+With `forwarder.trustedIdP.provision` only a revoked row (or an `idp_refusals`
+row) answers this, on purpose; a new or idle user is set up on the spot, and
+503 `account_setup_pending` that does not clear is platform-api's log line
+`oauth: trusted sign-in setup failed`, or an operator that is not attaching
+Environments.
 Check: `SELECT key_id, status, expires_at, created_at FROM personal_keys WHERE
 owner_email = '<email>' AND purpose = 'oauth' ORDER BY created_at DESC LIMIT 1;`
 

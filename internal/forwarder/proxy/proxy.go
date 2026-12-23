@@ -83,6 +83,9 @@ type Deps struct {
 	// TestTagsHeader also sends the stamped budget tags as X-Achtest-Tags
 	// (chart forwarder.testTagsHeader -> ACH_TEST_TAGS_HEADER). See headerTags.
 	TestTagsHeader bool
+	// OrganizationBudget adds the organization tag to every ACH caller's
+	// request (ACH_ORGANIZATION_MAX_BUDGET is set).
+	OrganizationBudget bool
 }
 
 // New constructs the shared *httputil.ReverseProxy. One instance per
@@ -196,7 +199,7 @@ func New(deps Deps) *httputil.ReverseProxy {
 			// Budget tags: one stamping point for every family, so /mcp,
 			// /a2a and /v2/model/info are attributed like /v1 (FWD-06's
 			// body injection only ever reached /v1 + /gemini).
-			stampTags(req, deps.TestTagsHeader)
+			stampTags(req, deps.TestTagsHeader, deps.OrganizationBudget)
 
 			// The caller's own ChatGPT login on /v1 for a chatgpt model
 			// (admitChatGPT): LiteLLM's chatgpt provider takes the ChatGPT

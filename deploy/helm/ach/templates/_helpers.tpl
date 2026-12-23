@@ -1,4 +1,40 @@
 {{/*
+The install-wide spend ceiling: the operator writes it, the forwarder stamps
+its tag when it is set.
+*/}}
+{{- define "ach.organizationBudgetEnv" -}}
+{{- with .Values.organizationBudget }}
+{{- if ne (toString .maxBudget) "" }}
+- name: ACH_ORGANIZATION_MAX_BUDGET
+  value: {{ .maxBudget | quote }}
+- name: ACH_ORGANIZATION_BUDGET_DURATION
+  value: {{ .budgetDuration | quote }}
+{{- end }}
+{{- end }}
+{{- end -}}
+
+{{/*
+The forwarder's trusted issuer; platform-api verifies the same tokens when it
+sets their users up.
+*/}}
+{{- define "ach.trustedIdPEnv" -}}
+{{- with .Values.forwarder.trustedIdP }}
+{{- if .issuer }}
+- name: ACH_TRUSTED_IDP_ISSUER
+  value: {{ .issuer | quote }}
+- name: ACH_TRUSTED_IDP_AUDIENCES
+  value: {{ .audiences | default list | toJson | quote }}
+- name: ACH_TRUSTED_IDP_CLAIM
+  value: {{ .claim | default "email" | quote }}
+{{- if .provision }}
+- name: ACH_TRUSTED_IDP_PROVISION_URL
+  value: http://ach-platform-api
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end -}}
+
+{{/*
 Shared label helpers for the ACH single-binary chart. Each per-mode
 Deployment composes the common labels with its own
 app.kubernetes.io/component value.

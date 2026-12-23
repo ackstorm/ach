@@ -48,6 +48,10 @@ type OAuthDeps struct {
 	// ExtendHook mirrors a slide of the oauth pk_ onto its LiteLLM key.
 	ExtendHook keystore.PkExtendHook
 
+	// TrustedIdP verifies the access tokens of the forwarder's trusted issuer
+	// at POST /provision; nil leaves the route unmounted.
+	TrustedIdP *keystore.IdPVerifier
+
 	// HTTPClient is a seam for tests calling broker metadata/registration;
 	// nil → a 10s stdlib client.
 	HTTPClient *http.Client
@@ -56,7 +60,7 @@ type OAuthDeps struct {
 
 	// Seams. nil → the real thing: the oauth2+oidc Dex leg, provisionUser,
 	// Auth.MintPK, db.ActiveOAuthPKAnyExpiry, db.OAuthPKCheckAndExtend,
-	// db.RevokePersonalKey + LiteLLM revoke,
+	// db.RevokePersonalKey + LiteLLM revoke, db.OAuthPKRenewable,
 	// unattachedEnvironments.
 	DexLogin      func(state, pkceVerifier string) string
 	DexExchange   func(ctx context.Context, code, pkceVerifier string) (email, name string, groups []string, dexRefresh string, err error)
@@ -66,6 +70,7 @@ type OAuthDeps struct {
 	OAuthPKLookup func(ctx context.Context, email string) (*db.PkKeyInfo, error)
 	OAuthPKExtend func(ctx context.Context, email string) (*db.PkKeyInfo, error)
 	OAuthPKRevoke func(ctx context.Context, keyID string) error
+	OAuthPKRenew  func(ctx context.Context, email string) (bool, error)
 	IdPRefusal    func(ctx context.Context, email string, refused bool) error
 	Unattached    func(ctx context.Context, email string) ([]string, error)
 	EkOwnersInUse func(ctx context.Context) ([]string, error)
@@ -107,6 +112,9 @@ func MountOAuth(d OAuthDeps) func(chi.Router) {
 		r.Get("/setup", d.setupPage)
 		r.Get("/signed-in", d.signedIn)
 		r.Post("/token", d.token)
+		if d.TrustedIdP != nil {
+			r.Post("/provision", d.provisionTrusted)
+		}
 		r.Post("/device_authorization", d.deviceAuthorization)
 		r.Get("/device", d.devicePage)
 		r.Post("/device", d.devicePage)

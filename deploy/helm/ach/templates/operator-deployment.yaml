@@ -131,6 +131,9 @@ spec:
             - name: ACH_LITELLM_CONNECTION_SECRET_KEY
               value: {{ required "litellmConnection.masterKeySecretRef.key is required" .Values.litellmConnection.masterKeySecretRef.key | quote }}
             {{- end }}
+            {{- with include "ach.organizationBudgetEnv" . }}
+            {{- . | nindent 12 }}
+            {{- end }}
             # ACH_CREDENTIAL_HASH_PEPPER — required by the operator
             # (pepperenv.Load); sourced from the security block, do NOT also
             # set it in extraEnv (duplicate env entry). The DEK is not used by

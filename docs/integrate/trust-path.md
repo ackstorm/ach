@@ -340,12 +340,20 @@ present and non-empty (trimmed, lower-cased), and `email_verified` not
 to the user's EXISTING `purpose='oauth'` pk_, so everything downstream is a
 pk_ caller: own LiteLLM key as `x-litellm-api-key`, the IdP token removed,
 `x-litellm-tags: user:<email>`, BIP JWTs on `/mcp`/`/a2a`. The forwarder never
-mints a LiteLLM key or user:
+mints a LiteLLM key or user. With `forwarder.trustedIdP.provision`
+(`ACH_TRUSTED_IDP_PROVISION_URL`, the platform-api base URL, set on both) it
+sends the token of a user without a live row to `POST /platform/oauth/provision`,
+where platform-api verifies it again, creates the user, teams and budget as a
+sign-in does, waits up to 15 s for their Environments and mints the row. A user
+whose newest oauth row was revoked, or whom the IdP refused, is not set up
+again: the chat client renews its tokens without them, so only an ACH sign-in
+counts as their return.
 
 | Case | Answer |
 |---|---|
 | token invalid (sig, alg, exp, aud, claim, `email_verified:false`) | 401 + challenge, like any bad bearer |
-| valid, user never signed in to ACH / oauth row revoked / past the 90-day cap | **403 `ach_login_required`** naming the console — no challenge (the caller already holds a valid IdP token; an ACH OAuth dance is not what it needs) |
+| valid, no live row: oauth row revoked or user refused by the IdP; without `provision`, also never signed in to ACH, 7 days idle or past the 90-day cap | **403 `ach_login_required`** naming the console — no challenge (the caller already holds a valid IdP token; an ACH OAuth dance is not what it needs) |
+| `provision` on and the account not ready yet (Environments still being attached, LiteLLM or platform-api down) | **503 `account_setup_pending`** with `Retry-After: 5` |
 | issuer discovery or JWKS unreachable (transport error / 5xx) | **503 `idp_unreachable`**; the forwarder still starts (discovery is lazy and retried) and every other credential path is untouched |
 | LiteLLM no longer lists the row's key | LiteLLM's own 401 — fail closed, no per-request `/key/list`; the user's next ACH grant re-mints (`ensureOAuthPK`) |
 

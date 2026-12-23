@@ -61,5 +61,13 @@ spec:
           annotations:
             summary: "ACH Environment {{`{{ $labels.name }}`}} is not available"
             description: "ach_environment_available == 0 for 5m — hydrate will fail. Check: kubectl describe environment {{`{{ $labels.name }}`}}."
+        - alert: ACHOrganizationBudgetHigh
+          expr: ach_organization_budget_spend_usd >= 0.8 * ach_organization_budget_max_usd
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "ACH has spent {{`{{ $value | humanize }}`}} USD, 80% or more of the organization budget"
+            description: "Past the budget LiteLLM refuses every request that spends. Raise organizationBudget.maxBudget to continue."
         {{- end }}
 {{- end }}

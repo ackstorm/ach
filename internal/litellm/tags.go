@@ -151,6 +151,12 @@ func (c *RESTClient) TagInfo(ctx context.Context, name string) (*TagInfoEntry, e
 // budgetDuration matches LiteLLM's budget_duration grammar (duration_parser.py).
 var budgetDuration = regexp.MustCompile(`^(\d+)(s|m|h|d|w|mo)$`)
 
+// ValidBudgetDuration reports whether d is a period LiteLLM accepts, or
+// NoBudgetReset.
+func ValidBudgetDuration(d string) bool {
+	return d == NoBudgetReset || budgetDuration.MatchString(d)
+}
+
 // SpendWindowStart is when the tag's enforced spend last started from zero.
 // The tag's spend starts at 0 when the tag is created (UpsertTagBudget's
 // rebind recreates it, so a rebound tag restarts there too), and LiteLLM's
@@ -346,9 +352,12 @@ func DeleteKeyBudget(ctx context.Context, c Client, keyID string) error {
 }
 
 // UserBudgetTag / TeamBudgetTag / EnvironmentBudgetTag / KeyBudgetTag are the
-// four tag namespaces ACH stamps (see references/litellm-permission-model.md).
+// tag namespaces ACH stamps (see references/litellm-permission-model.md).
 // EnvironmentBudgetTag keeps FWD-06's existing "environment:<name>" name.
 func UserBudgetTag(email string) string      { return "user:" + NormalizeEmail(email) }
 func TeamBudgetTag(alias string) string      { return "team:" + alias }
 func EnvironmentBudgetTag(env string) string { return "environment:" + env }
 func KeyBudgetTag(keyID string) string       { return "key:" + keyID }
+
+// OrganizationBudgetTag is the one tag of the whole install's spend.
+const OrganizationBudgetTag = "organization"

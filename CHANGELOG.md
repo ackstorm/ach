@@ -4,6 +4,11 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Added
+
+- `forwarder.trustedIdP.provision: true` lets people use a chat front end such as LibreChat without opening the ACH console first: their account, teams and budget are set up on their first request. Off by default. Someone whose access was revoked still has to sign in to ACH.
+- `organizationBudget` sets one spend ceiling over everyone together, on top of the user, team, Environment and key budgets. It never resets unless you give it a period. The operator exports `ach_organization_budget_spend_usd` and `ach_organization_budget_max_usd`, and the chart's alert rules warn at 80%.
+
 ## [1.5.1] - 2026-12-23
 
 ### Changed

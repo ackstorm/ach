@@ -18,9 +18,7 @@
 package cmd
 
 import (
-	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -94,22 +92,28 @@ type forwarderConfig struct {
 	OTelMetricsURL string
 	// TrustedIdP: ACH_TRUSTED_IDP_{ISSUER,AUDIENCES,CLAIM} — one external
 	// issuer whose access token resolves to the user's oauth pk_. nil = off.
-	TrustedIdP       *keystore.IdPConfig
-	DBURL            string
-	Pepper           []byte
-	KeyEncryptionKey []byte
-	MCPShareSecret   []byte // ACH_MCP_KEY_SHARE_SECRET; nil = no key_share claim
-	RedisAddr        string
-	RedisPassword    string
-	RedisTLS         bool
-	RedisDB          int
-	TrafficBindAddr  string
-	HealthBindAddr   string
-	ShutdownTimeout  time.Duration // ACH_SHUTDOWN_TIMEOUT
-	Namespace        string
-	JWTSecretDir     string // ACH_JWT_SECRET_DIR: ach-jwt-signing-keys mounted as files
-	LiteLLMBaseURL   *url.URL
-	LiteLLMMasterKey string
+	TrustedIdP *keystore.IdPConfig
+	// TrustedIdPProvisionURL: ACH_TRUSTED_IDP_PROVISION_URL — platform-api,
+	// which sets up a trusted user who has no ACH identity. "" = off.
+	TrustedIdPProvisionURL string
+	// OrganizationBudget: ACH_ORGANIZATION_MAX_BUDGET is set — stamp the
+	// organization tag; the operator writes its ceiling.
+	OrganizationBudget bool
+	DBURL              string
+	Pepper             []byte
+	KeyEncryptionKey   []byte
+	MCPShareSecret     []byte // ACH_MCP_KEY_SHARE_SECRET; nil = no key_share claim
+	RedisAddr          string
+	RedisPassword      string
+	RedisTLS           bool
+	RedisDB            int
+	TrafficBindAddr    string
+	HealthBindAddr     string
+	ShutdownTimeout    time.Duration // ACH_SHUTDOWN_TIMEOUT
+	Namespace          string
+	JWTSecretDir       string // ACH_JWT_SECRET_DIR: ach-jwt-signing-keys mounted as files
+	LiteLLMBaseURL     *url.URL
+	LiteLLMMasterKey   string
 }
 
 func validateForwarderConfig() (*forwarderConfig, error) {
@@ -139,16 +143,14 @@ func validateForwarderConfig() (*forwarderConfig, error) {
 		}
 		cfg.OTelMetricsURL = u
 	}
-	if iss := strings.TrimSpace(os.Getenv("ACH_TRUSTED_IDP_ISSUER")); iss != "" {
-		var auds []string
-		raw := cmp.Or(os.Getenv("ACH_TRUSTED_IDP_AUDIENCES"), "[]")
-		if err := json.Unmarshal([]byte(raw), &auds); err != nil || len(auds) == 0 {
-			return nil, errors.New("ACH_TRUSTED_IDP_AUDIENCES: a non-empty JSON list is required " +
-				"when ACH_TRUSTED_IDP_ISSUER is set")
-		}
-		cfg.TrustedIdP = &keystore.IdPConfig{Issuer: iss, Audiences: auds,
-			Claim: cmp.Or(strings.TrimSpace(os.Getenv("ACH_TRUSTED_IDP_CLAIM")), "email")}
+	if cfg.TrustedIdP, cfg.TrustedIdPProvisionURL, err = trustedIdPFromEnv(); err != nil {
+		return nil, err
 	}
+	budget, err := organizationBudgetFromEnv()
+	if err != nil {
+		return nil, err
+	}
+	cfg.OrganizationBudget = budget != nil
 
 	if cfg.DBURL, err = config.MustEnvNonEmpty("ACH_DB_URL"); err != nil {
 		return nil, err
@@ -327,10 +329,14 @@ func buildForwarderDeps(ctx context.Context, cfg *forwarderConfig, logger *slog.
 	// (db.OAuthPKCheckAndExtend); add a forwarder-local cache if LibreChat
 	// traffic ever makes it show.
 	if cfg.TrustedIdP != nil {
+		var provision keystore.IdPProvision
+		if cfg.TrustedIdPProvisionURL != "" {
+			provision = keystore.NewIdPProvision(cfg.TrustedIdPProvisionURL)
+		}
 		cachedResolver = keystore.NewTrustedIdPResolver(cachedResolver, keystore.NewIdPVerifier(*cfg.TrustedIdP),
 			func(ctx context.Context, email string) (*db.PkKeyInfo, error) {
 				return db.OAuthPKCheckAndExtend(ctx, pool, email)
-			}, extendHook)
+			}, extendHook, provision)
 	}
 
 	out.server = forwarder.Deps{
@@ -359,6 +365,7 @@ func buildForwarderDeps(ctx context.Context, cfg *forwarderConfig, logger *slog.
 		},
 		GeminiStripModelPrefixes: cfg.GeminiStripModelPrefixes,
 		TestTagsHeader:           cfg.TestTagsHeader,
+		OrganizationBudget:       cfg.OrganizationBudget,
 		OTelMetricsURL:           cfg.OTelMetricsURL,
 		ChatGPT: &chatgptlogin.Store{Pool: pool, DEK: cfg.KeyEncryptionKey, Logger: logger,
 			Client: chatgpt.Client{HTTP: &http.Client{Timeout: 15 * time.Second}}},

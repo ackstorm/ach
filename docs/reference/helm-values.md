@@ -104,6 +104,23 @@ The data path for model, MCP and A2A requests.
 | `forwarder.trustedIdP.issuer` | `""` | External OIDC issuer whose access tokens are accepted as `Authorization: Bearer`; empty turns it off. |
 | `forwarder.trustedIdP.audiences` | `[]` | Accepted `aud` values. Required with an issuer. |
 | `forwarder.trustedIdP.claim` | `email` | Token claim that names the ACH user. |
+| `forwarder.trustedIdP.provision` | `false` | Set up a user who never signed in to ACH on their first request, with the teams and budget an ACH sign-in gives. A revoked user still has to sign in to ACH. |
+
+## `organizationBudget`
+
+One spend ceiling over every ACH caller together, on top of the user, team,
+Environment and key budgets. Past it LiteLLM refuses every request that spends;
+the console and the admin API keep working.
+
+| Key | Default | Purpose |
+|---|---|---|
+| `organizationBudget.maxBudget` | `""` | Ceiling in USD. `""` is no ceiling. A change applies to the running budget and keeps its spend. |
+| `organizationBudget.budgetDuration` | `"none"` | `"none"` never resets; a period such as `30d` resets the spend. |
+
+It counts from the moment it is set. The operator exports
+`ach_organization_budget_spend_usd` and `ach_organization_budget_max_usd` once a
+minute for alerts. A request that carries its own LiteLLM key instead of an ACH
+credential is not counted.
 
 ## `litellmConnection`
 

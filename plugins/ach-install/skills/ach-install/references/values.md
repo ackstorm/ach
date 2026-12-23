@@ -154,9 +154,17 @@ Detail on admins, teams, budgets and redirect hosts: `references/auth.md`.
 | `forwarder.testTagsHeader` | `false` | `ACH_TEST_TAGS_HEADER`. Test clusters only: mirrors the budget tags (user e-mail included) into `X-Achtest-Tags`, which LiteLLM can forward to the model provider. |
 | `forwarder.otel.metricsURL` | `""` | `ACH_OTEL_METRICS_URL`. OTLP/HTTP metrics endpoint (e.g. Prometheus `/api/v1/otlp/v1/metrics` with `enableOTLPReceiver` + `otlp-native-delta-ingestion`, queried with `sum_over_time`) for the `/otel/v1/metrics` relay; empty = not served. Users opt in with `environment hydrate -g --telemetry`. Detail: the docs page `docs/platform/collect-tool-metrics.md`. |
 | `forwarder.trustedIdP.issuer` / `.audiences` / `.claim` | `""` / `[]` / `email` | `ACH_TRUSTED_IDP_*`. |
+| `forwarder.trustedIdP.provision` | `false` | Set up new users on their first request instead of asking for one ACH sign-in (`ACH_TRUSTED_IDP_PROVISION_URL`). |
 
 Detail: `references/litellm.md` (headers, Gemini) and `references/auth.md`
 (trusted IdP).
+
+### organizationBudget
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `organizationBudget.maxBudget` | `""` | One USD ceiling over every ACH caller together (`ACH_ORGANIZATION_MAX_BUDGET`); `""` = none. |
+| `organizationBudget.budgetDuration` | `"none"` | Reset period; `"none"` never resets. |
 
 ### gateway, contentService, migrate
 

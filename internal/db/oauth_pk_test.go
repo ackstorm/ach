@@ -90,3 +90,31 @@ func TestOAuthPK_ExpiredActiveRow(t *testing.T) {
 		t.Fatalf("resolver sees the new row: got=%+v err=%v", got, err)
 	}
 }
+
+// Only a deliberate revoke of the newest oauth row, or a refusal by the
+// identity provider, asks for an ACH sign-in: a new user, an idle row and a
+// row replaced by a later one do not.
+func TestOAuthPKRenewable(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	pool, cleanup := setupPostgresForPhase2(t, ctx)
+	defer cleanup()
+
+	mustExec(t, ctx, pool, `
+		INSERT INTO personal_keys (key_id, credential_hash, owner_email, expires_at, status, purpose, created_at)
+		VALUES ('pkid_idle', 'h1', 'idle@x.com', now() - interval '1 day', 'active', 'oauth', now() - interval '9 days'),
+		       ('pkid_gone', 'h2', 'gone@x.com', now() + interval '1 day', 'revoked', 'oauth', now()),
+		       ('pkid_cli', 'h3', 'gone@x.com', now() + interval '1 day', 'active', 'cli', now() + interval '1 second'),
+		       ('pkid_r1', 'h4', 'replaced@x.com', now(), 'revoked', 'oauth', now() - interval '90 days'),
+		       ('pkid_r2', 'h5', 'replaced@x.com', now() + interval '1 day', 'active', 'oauth', now()),
+		       ('pkid_ref', 'h6', 'refused@x.com', now() - interval '1 day', 'active', 'oauth', now())`)
+	if err := db.SetIdPRefused(ctx, pool, "refused@x.com", true); err != nil {
+		t.Fatal(err)
+	}
+	for email, want := range map[string]bool{"new@x.com": true, "idle@x.com": true, "replaced@x.com": true,
+		"gone@x.com": false, "refused@x.com": false} {
+		if got, err := db.OAuthPKRenewable(ctx, pool, email); err != nil || got != want {
+			t.Errorf("%s: %v %v, want %v", email, got, err, want)
+		}
+	}
+}
