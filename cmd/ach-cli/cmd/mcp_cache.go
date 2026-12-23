@@ -3,6 +3,7 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -18,7 +19,11 @@ import (
 	"github.com/ackstorm/ach/internal/cli/state"
 )
 
-const mcpCacheTTL = 5 * time.Minute
+// Tool lists change with a server's release, sign-in at any moment.
+const (
+	mcpCacheTTL       = 24 * time.Hour
+	mcpCacheSignInTTL = 5 * time.Minute
+)
 
 type mcpCacheEntry struct {
 	Credential   string           `json:"credentialFingerprint"`
@@ -46,7 +51,8 @@ func cachedMCPTools(ctx context.Context, c cred, verbose bool, name string, refr
 	if path == "" {
 		return readMCPTools(ctx, c, verbose, name)
 	}
-	fingerprint := fmt.Sprintf("%x", sha256.Sum256([]byte(c.Bearer)))
+	// An OAuth token changes every hour; the person it stands for does not.
+	fingerprint := fmt.Sprintf("%x", sha256.Sum256([]byte(cmp.Or(jwtSub(c.Bearer), c.Bearer))))
 	if refresh {
 		_ = os.Remove(path)
 	} else if data, err := os.ReadFile(path); err == nil {
@@ -69,7 +75,11 @@ func cachedMCPTools(ctx context.Context, c cred, verbose bool, name string, refr
 	tools, err := readMCPTools(ctx, c, verbose, name)
 	signIn := errors.Is(err, errMCPAuthRequired)
 	if err == nil || signIn {
-		entry := mcpCacheEntry{Credential: fingerprint, Expires: time.Now().Add(mcpCacheTTL), AuthRequired: signIn}
+		ttl := mcpCacheTTL
+		if signIn {
+			ttl = mcpCacheSignInTTL
+		}
+		entry := mcpCacheEntry{Credential: fingerprint, Expires: time.Now().Add(ttl), AuthRequired: signIn}
 		for _, tool := range tools {
 			entry.Tools = append(entry.Tools, mcpToolSummary{
 				Name: tool.Name, Description: tool.Description, Required: requiredParams(tool),

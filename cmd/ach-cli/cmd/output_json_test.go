@@ -228,7 +228,7 @@ func TestProfile_NilEntryJSON(t *testing.T) {
 	}
 	for _, args := range [][]string{{"list", "-o", "json"}, {"show", "x", "-o", "json"}} {
 		out, _, _, err := executeProfile(t, args...)
-		if err != nil || !strings.Contains(out, `"auth": "none"`) {
+		if err != nil || !strings.Contains(out, `"auth":"none"`) {
 			t.Errorf("%v: err=%v out=%s", args, err, out)
 		}
 	}

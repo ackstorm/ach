@@ -180,10 +180,10 @@ ach-cli environment describe <environment>   # what one contains
 ach-cli environment search <text>            # find a plugin, skill, MCP server… across all of them`}
               />
               <Step
-                note="Look up a contact or ask another agent from any folder. Use the names returned by search and the arguments in the tool schema."
+                note="Look up a contact or ask another agent from any folder. Use the names returned by search and the parameters describe shows. Every search word must match."
                 code={`ach-cli mcp search zoho contacts
 ach-cli mcp describe <server>        # its instructions and required parameters
-ach-cli mcp describe <server.tool>
+ach-cli mcp describe <server.tool>   # its parameters
 ach-cli mcp call <server.tool> - -o json < args.json
 ach-cli mcp login <server>   # when the provider asks for consent
 ach-cli mcp auth <server> --device   # approve from another device

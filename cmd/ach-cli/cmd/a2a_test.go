@@ -66,8 +66,11 @@ func TestA2ACallUsesBridge(t *testing.T) {
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return m },
 		&mcp.StreamableHTTPOptions{Stateless: true})
 	mux.Handle("/a2a/accounting/mcp", handler)
-	mux.HandleFunc("/a2a/private/mcp", func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	mux.HandleFunc("/platform/hydrate/version", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"items":[{"kind":"a2a","name":"accounting"}]}`)
+	})
+	mux.HandleFunc("/v1/agents", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `[{"agent_name":"accounting"},{"agent_name":"private"}]`)
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -75,10 +78,11 @@ func TestA2ACallUsesBridge(t *testing.T) {
 	t.Setenv("ACH_URL", srv.URL)
 	out, _, _, err := executeCommand(t, newA2ACmd(), "call", "accounting", "next step",
 		"--context-id", "thread", "-o", "json")
-	if err != nil || !json.Valid([]byte(out)) || !strings.Contains(out, "response") {
+	if err != nil || out != `{"agent":"accounting","isError":false,"output":"response"}`+"\n" {
 		t.Fatalf("call: %q, %v", out, err)
 	}
-	if _, _, code, _ := executeCommand(t, newA2ACmd(), "call", "private", "hello"); code == 0 {
-		t.Error("calling an ungranted agent succeeded")
+	_, _, _, err = executeCommand(t, newA2ACmd(), "call", "private", "hello")
+	if err == nil || err.Error() != "agent \"private\" not found\nSee 'ach-cli a2a list'." {
+		t.Errorf("ungranted agent: %v", err)
 	}
 }

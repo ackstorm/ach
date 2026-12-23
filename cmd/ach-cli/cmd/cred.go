@@ -3,6 +3,7 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -127,12 +128,15 @@ func registerOutputFlag(cmd *cobra.Command, o *outputFlag, allowed ...string) {
 	}
 }
 
-// writeJSON prints v as indented JSON (the -o json form).
+// writeJSON prints v as one line of JSON (the -o json form): its readers are
+// agents and scripts, and indentation costs an agent context.
 func writeJSON(w io.Writer, v any) error {
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
 		return &exit.CodedError{Code: exit.General, Msg: "marshal json: " + err.Error()}
 	}
-	_, _ = fmt.Fprintf(w, "%s\n", b)
+	_, _ = w.Write(b.Bytes())
 	return nil
 }

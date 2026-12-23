@@ -1467,7 +1467,7 @@ Usage:
 
 Available Commands:
   call        Call one MCP tool with an optional JSON object (use - for stdin)
-  describe    Show a server's instructions and tools, or a tool's complete input schema
+  describe    Show a server's instructions and tools, or a tool's parameters
   list        List accessible MCP servers
   login       Approve provider access for an MCP server in your browser
   search      Find servers and tools by name and description
@@ -1497,7 +1497,7 @@ Flags:
 ### ach-cli mcp describe
 
 ```text
-Show a server's instructions and tools, or a tool's complete input schema
+Show a server's instructions and tools, or a tool's parameters
 
 Usage:
   ach-cli mcp describe <server> [tool] | <server.tool> [flags]
@@ -1523,7 +1523,7 @@ Flags:
       --key string       Authenticate with an environment key (ek-…)
   -o, --output string    Output format: table|json (default "table")
       --profile string   Use this profile instead of the active one
-      --refresh          Refresh the five-minute tool inventory cache when listing tools
+      --refresh          Read every server again instead of the day-old tool cache
       --tools            Include tools grouped by server
       --verbose          Dump request headers to stderr (credentials redacted)
 ```
@@ -1559,17 +1559,21 @@ Flags:
 ### ach-cli mcp search
 
 ```text
-Find servers and tools by name and description
+Find MCP servers and tools by name and description. Every word must match.
 
 Usage:
   ach-cli mcp search <words...> [flags]
+
+Examples:
+  ach-cli mcp search contacts
+  ach-cli mcp search zoho contacts
 
 Flags:
   -h, --help             help for search
       --key string       Authenticate with an environment key (ek-…)
   -o, --output string    Output format: table|json (default "table")
       --profile string   Use this profile instead of the active one
-      --refresh          Refresh the five-minute tool inventory cache when searching tools
+      --refresh          Read every server again instead of the day-old tool cache
       --verbose          Dump request headers to stderr (credentials redacted)
 ```
 

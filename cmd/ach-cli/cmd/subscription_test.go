@@ -84,7 +84,7 @@ func TestSubscription_LoginStatusLogout(t *testing.T) {
 		t.Fatalf("status: %q %v", stdout, err)
 	}
 	stdout, _, _, err = run("status", "chatgpt", "-o", "json")
-	if err != nil || !strings.Contains(stdout, `"connected": true`) {
+	if err != nil || !strings.Contains(stdout, `"connected":true`) {
 		t.Fatalf("status json: %q %v", stdout, err)
 	}
 	if stdout, _, _, err = run("logout", "chatgpt"); err != nil || !strings.Contains(stdout, "Removed") {

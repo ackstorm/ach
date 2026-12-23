@@ -3,6 +3,7 @@
 package cmd
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -101,6 +102,9 @@ func TestMCPInventoryCacheOutcomes(t *testing.T) {
 	if err := json.Unmarshal(data, &stale); err != nil {
 		t.Fatal(err)
 	}
+	if left := time.Until(stale.Expires); left < 23*time.Hour {
+		t.Fatalf("tools expire in %s, want a day", left)
+	}
 	stale.Expires = time.Now().Add(-time.Minute)
 	data, err = json.Marshal(stale)
 	if err != nil {
@@ -112,7 +116,43 @@ func TestMCPInventoryCacheOutcomes(t *testing.T) {
 	status.Store("auth_required")
 	read(false, 1, "ach-cli mcp login crm", true, 2)
 	read(false, 1, "ach-cli mcp login crm", true, 0)
+	data, err = os.ReadFile(file)
+	if err != nil || json.Unmarshal(data, &stale) != nil || time.Until(stale.Expires) > 5*time.Minute {
+		t.Fatalf("a missing sign-in must expire in minutes: %s, %v", data, err)
+	}
 	status.Store("transport")
 	read(true, 1, "Service Unavailable", false, 2)
 	read(false, 1, "Service Unavailable", false, 2)
+}
+
+func TestMCPCacheBelongsToThePerson(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	var sessions atomic.Int32
+	server := mcp.NewServer(&mcp.Implementation{Name: "crm", Version: "1"}, nil)
+	server.AddTool(&mcp.Tool{Name: "read", InputSchema: map[string]any{"type": "object"}}, nil)
+	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sessions.Add(1)
+		handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	token := func(sub, exp string) string {
+		part := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
+		return part(`{"alg":"none"}`) + "." + part(`{"sub":"`+sub+`","exp":`+exp+`}`) + "." + part("signature")
+	}
+	for _, tc := range []struct {
+		name, bearer string
+		network      bool
+	}{
+		{"first read", token("ana@example.com", "1000"), true},
+		{"renewed token", token("ana@example.com", "2000"), false},
+		{"another person", token("leo@example.com", "2000"), true},
+		{"a key", testEK, true},
+	} {
+		before := sessions.Load()
+		_, err := cachedMCPTools(t.Context(), cred{BaseURL: srv.URL, Bearer: tc.bearer}, false, "crm", false)
+		if err != nil || (sessions.Load() > before) != tc.network {
+			t.Errorf("%s: network %v, error %v", tc.name, sessions.Load() > before, err)
+		}
+	}
 }

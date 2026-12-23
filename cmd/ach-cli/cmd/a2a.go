@@ -50,6 +50,14 @@ func newA2ACmd() *cobra.Command {
 			if out.v == outputJSON {
 				return writeJSON(cmd.OutOrStdout(), targets)
 			}
+			if len(targets) == 0 {
+				message := "No agents."
+				if len(args) > 0 {
+					message = "No matches."
+				}
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), message)
+				return nil
+			}
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			_, _ = fmt.Fprintln(w, "NAME\tDESCRIPTION\tSKILLS")
 			for _, t := range targets {
@@ -79,6 +87,13 @@ func newA2ACallCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			agents, err := runtimeCatalog(cmd.Context(), cr, f.Verbose, a2aKind)
+			if err != nil {
+				return err
+			}
+			if !slices.ContainsFunc(agents, func(a runtimeTarget) bool { return a.Name == args[0] }) {
+				return fmt.Errorf("agent %q not found\nSee 'ach-cli a2a list'.", args[0])
+			}
 			cs, err := openToolSession(cmd.Context(), cr, f.Verbose, a2aKind, args[0])
 			if err != nil {
 				return err
@@ -96,7 +111,7 @@ func newA2ACallCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return writeToolResult(cmd, out, result, fmt.Errorf("agent %s returned an error", args[0]))
+			return writeToolResult(cmd, out, result, toolOutput{Agent: args[0]}, "")
 		},
 	}
 	c.Flags().StringVar(&contextID, "context-id", "", "Continue the conversation with this context ID")

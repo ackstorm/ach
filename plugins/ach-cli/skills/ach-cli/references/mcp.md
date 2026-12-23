@@ -7,28 +7,30 @@ Start with the action the user needs. For example, to look up a Zoho contact:
 ```bash
 ach-cli mcp search zoho contacts
 ach-cli mcp describe <server>
-ach-cli mcp describe <server.tool> -o json
+ach-cli mcp describe <server.tool>
 ach-cli mcp call <server.tool> - -o json < args.json
 ```
 
-Copy the dotted tool name from search. Search, `list --tools` and `describe <server>`
-show each tool's required parameters in the `REQUIRED` column (`required` in JSON);
-`describe <server>` first prints the server's instructions, which say which tool fits
-which request. Use the tool's input schema to construct the JSON object in `args.json`,
-with only the fields it names. When a tool fails, the call exits nonzero and prints
-the server's error, then the tool's input schema on stderr: correct every field from it at once.
-A tool name the server does not have is not called; the error lists the closest names. You can also pass a quoted JSON object inline. Both commands accept
-separate `<server> <tool>` arguments. Discovery prints this form when a dotted
-name would be ambiguous. Omit the object for a tool with no arguments. JSON output includes
-the MCP content and any structured content; text output prints structured content the text
-does not carry under `Structured result:`, such as the ids a later call needs. Check the exit status before using it.
+Copy the tool name from search. Search takes one or two keywords and every word must match the
+tool or its server; when nothing matches, search a single word. Search, `list --tools` and
+`describe <server>` show each tool's required parameters in the `REQUIRED` column (`required`
+in JSON); `describe <server>` first prints the server's instructions, which say which tool fits
+which request. `describe <server.tool>` lists the parameters with their types and limits:
+build the JSON object in `args.json` with only those. You can also pass a quoted JSON object
+inline, and omit it for a tool with no arguments. Both commands accept separate
+`<server> <tool>` arguments. Discovery prints this form when a dotted name would be ambiguous.
+
+`call` prints what the tool returned. With `-o json` it is always
+`{"tool":…,"isError":…,"output":…}`, on one line: read `.output`, which is an object or a list
+when the tool returned one, else a string. Use it when a later step needs an id. When a
+tool fails, its error is on stderr, stdout is empty without `-o json`, and the exit code is 1:
+check it before using the output. Fix the arguments with `describe <server.tool>` before calling again.
 
 Use `ach-cli mcp list` to see the servers, `ach-cli mcp describe <server>` for one
-server's instructions and tools, or `ach-cli mcp list --tools` for the full inventory. Search ranks
-servers by their best match. Within each server, tools matching more words come
-first. Search and `list --tools` check current server grants and reuse tool metadata for five minutes.
-Use `--refresh` after a tool change. Servers needing sign-in appear in a single
-stderr message and in the JSON `errors` array. Discovery succeeds if the other
+server's instructions and tools, or `ach-cli mcp list --tools` for the full inventory.
+Search and `list --tools` check current server grants and reuse each server's tools for 24 hours.
+Use `--refresh` after a tool change. Servers needing sign-in appear in one `warning:` line on
+stderr and in the JSON `errors` array. Discovery succeeds if the other
 servers respond. It exits nonzero if every queried server needs sign-in or a
 query fails for another reason.
 
@@ -56,7 +58,8 @@ ach-cli a2a call <agent> 'Review the deployment'
 ach-cli a2a call <agent> 'Explain the first finding' --context-id <id>
 ```
 
-Use the context ID from the reply for a follow-up. Run these commands from the
+The reply ends with a `context_id` line: use it for a follow-up. `a2a call -o json` prints
+`{"agent":…,"isError":…,"output":…}`. Run these commands from the
 user's current directory. Local MCP configuration is optional.
 
 ## Use a server inside a configured tool

@@ -183,7 +183,7 @@ func TestList_JSON(t *testing.T) {
 		t.Errorf("--offline without --files: server = %+v, files = %+v", e.Server, e.Files)
 	}
 	// Every key is present, also when it holds nothing.
-	for _, want := range []string{`"edited": []`, `"server": null`, `"global": {}`} {
+	for _, want := range []string{`"edited":[]`, `"server":null`, `"global":{}`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %s in:\n%s", want, out)
 		}
@@ -207,7 +207,7 @@ func TestStatus_JSONNothingHydrated(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := decodeStatus(t, out)
-	if !strings.Contains(out, `"environments": []`) || got.Context == nil || got.Context.Tokens != 0 {
+	if !strings.Contains(out, `"environments":[]`) || got.Context == nil || got.Context.Tokens != 0 {
 		t.Errorf("got:\n%s", out)
 	}
 }

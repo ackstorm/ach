@@ -4,12 +4,21 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Breaking
+
+- `ach-cli mcp call -o json` and `ach-cli a2a call -o json` print one object of ACH's own, `{"tool":…,"isError":…,"output":…}` (`agent` in place of `tool` for `a2a call`), instead of the raw MCP result. `output` holds the tool's structured content, or its text when there is none, nested as JSON when it is a JSON object or list. A script that read `.structuredContent` or `.content[0].text` reads `.output`.
+- `ach-cli mcp search -o json` and `ach-cli mcp list --tools -o json` list the tools in `.tools`, each named by the reference `mcp call` takes, instead of in `.servers[].tools`; `.servers` of a search holds only the servers that match by themselves.
+- When a tool or an agent fails, `ach-cli mcp call` and `ach-cli a2a call` print its error on stderr and nothing on stdout (with `-o json`, also the object above with `"isError":true` on stdout). The exit code is still 1.
+- `ach-cli mcp search` returns only what matches every word, as `environment search` and `a2a search` do; before, one matching word was enough. Search with one or two words.
+
 ### Changed
 
-- `ach-cli mcp describe <server>` prints the server's instructions above its tools, and `mcp describe <server>`, `mcp search` and `mcp list --tools` show each tool's required parameters in a `REQUIRED` column (`required` in `-o json`; `instructions` in `describe <server> -o json`).
-- `ach-cli mcp call` prints the tool's input schema after the server's error when a tool fails, and the last line names the tool. `ach-cli a2a call` names the agent.
-- `ach-cli mcp call` with a tool name the server does not have lists the closest names instead of calling the server.
-- `ach-cli mcp call` prints structured content that the tool's text does not carry under `Structured result:`; before, only `-o json` showed it.
+- Every `ach-cli … -o json` prints its JSON on one line instead of indented, about a third shorter for an agent to read. Pipe it to `jq` to indent it.
+- `ach-cli mcp search` prints the matching servers and the matching tools as two tables, tools that match by name first. `ach-cli mcp list` prints servers only.
+- `ach-cli mcp describe <server>` prints the server's instructions above its tools (`instructions` in `-o json`), and every tool table has a `REQUIRED` column with the tool's required parameters (`required` in `-o json`).
+- `ach-cli mcp describe <server.tool>` prints each parameter with its type, description and limits, required ones first, instead of the JSON Schema. `-o json` prints the tool as the server describes it.
+- `ach-cli mcp call` with a server or a tool that does not exist, and `ach-cli a2a call` with such an agent, answer `not found` and name the command that lists the valid ones. The tool or agent is not called.
+- `ach-cli mcp search` and `ach-cli mcp list --tools` reuse each server's tools for 24 hours instead of 5 minutes, also after the session's token is renewed. `--refresh` reads them again, and a server that needs sign-in is asked again after 5 minutes or `ach-cli mcp login`.
 - `ach-cli a2a search` without words lists every agent, like `ach-cli a2a list`, instead of failing.
 - The OpenCode bootstrap skill and the `ach-cli` plugin's skill tell the assistant to find an agent with `ach-cli a2a list` and call it with `ach-cli a2a call`, with nothing to install.
 
