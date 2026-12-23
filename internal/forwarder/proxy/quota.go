@@ -101,9 +101,13 @@ func admitQuota(w http.ResponseWriter, r *http.Request, deps HandlerDeps, kc mid
 	case hit != nil:
 		_, end := quota.Window(hit.Period, now)
 		metrics.IncRequests(routeLabel, keyTypeFor(ctx), "quota_exceeded")
+		if deps.Deps.Logger != nil {
+			deps.Deps.Logger.Info("forwarder: quota reached; refusing", "quota", q.Name, "limit", limitName(*hit),
+				"calls", hit.Calls, "owner", kc.OwnerEmail, "team", team, "request_id", reqID)
+		}
 		w.Header().Set("Retry-After", strconv.Itoa(int(end.Sub(now).Seconds())+1))
 		render.Error(w, http.StatusTooManyRequests, "quota_exceeded",
-			"the "+limitName(*hit)+" call quota of BackendQuota/"+q.Name+" is reached; it resets at "+end.Format(time.RFC3339), reqID)
+			"the "+limitName(*hit)+" call quota ("+strconv.FormatInt(hit.Calls, 10)+" calls) of BackendQuota/"+q.Name+" is reached; it resets at "+end.Format(time.RFC3339), reqID)
 		return w, false
 	}
 	row := *q

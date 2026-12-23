@@ -21,6 +21,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 - `ach-cli mcp search` and `ach-cli mcp list --tools` reuse each server's tools for 24 hours instead of 5 minutes, also after the session's token is renewed. `--refresh` reads them again, and a server that needs sign-in is asked again after 5 minutes or `ach-cli mcp login`.
 - `ach-cli a2a search` without words lists every agent, like `ach-cli a2a list`, instead of failing.
 - The OpenCode bootstrap skill and the `ach-cli` plugin's skill tell the assistant to find an agent with `ach-cli a2a list` and call it with `ach-cli a2a call`, with nothing to install.
+- A call refused by a `BackendQuota` says how many calls the limit allows (`the daily perUser call quota (10 calls) of BackendQuota/image-generator is reached; it resets at …`), and the forwarder logs who was refused (`forwarder: quota reached; refusing`, with `owner`, `team`, `quota` and `limit`).
 
 ## [1.4.3] - 2026-12-19
 
