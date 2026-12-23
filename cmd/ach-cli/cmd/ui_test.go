@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/ackstorm/ach/internal/cli/hydrate"
@@ -45,4 +46,42 @@ func TestUI_Verb(t *testing.T) {
 	if b.String() != "    Finished 3 changed, 50 unchanged in 1.4s\n" {
 		t.Fatalf("%q", b.String())
 	}
+}
+
+func TestProgress(t *testing.T) {
+	const erase = "\r\x1b[K"
+	for _, tc := range []struct {
+		name string
+		tty  bool
+		wait time.Duration
+		want string
+	}{
+		{"no terminal", false, 2 * time.Second, ""},
+		{"fast answer", true, progressDelay / 2, ""},
+		{"slow answer", true, progressDelay + progressTick/2, erase + "⠋ Searching… 1/2 (0s)\r" + erase},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var out bytes.Buffer
+				p := startProgress(&out, tc.tty, "Searching")
+				p.total.Store(2)
+				p.done.Add(1)
+				time.Sleep(tc.wait)
+				p.stop()
+				p.stop()
+				if out.String() != tc.want {
+					t.Errorf("progress = %q, want %q", out.String(), tc.want)
+				}
+			})
+		})
+	}
+	synctest.Test(t, func(t *testing.T) {
+		var out bytes.Buffer
+		p := startProgress(&out, true, "Reading crm")
+		time.Sleep(83*time.Second + progressTick/2)
+		p.stop()
+		if !strings.Contains(out.String(), " Reading crm… (1m23s)\r") {
+			t.Errorf("no elapsed time in %q", out.String()[max(0, out.Len()-80):])
+		}
+	})
 }
