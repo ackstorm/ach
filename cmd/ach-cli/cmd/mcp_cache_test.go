@@ -102,8 +102,8 @@ func TestMCPInventoryCacheOutcomes(t *testing.T) {
 	if err := json.Unmarshal(data, &stale); err != nil {
 		t.Fatal(err)
 	}
-	if left := time.Until(stale.Expires); left < 23*time.Hour {
-		t.Fatalf("tools expire in %s, want a day", left)
+	if left := time.Until(stale.Expires); left > 5*time.Minute {
+		t.Fatalf("tools expire in %s, want five minutes at most", left)
 	}
 	stale.Expires = time.Now().Add(-time.Minute)
 	data, err = json.Marshal(stale)
@@ -118,7 +118,7 @@ func TestMCPInventoryCacheOutcomes(t *testing.T) {
 	read(false, 1, "ach-cli mcp login crm", true, 0)
 	data, err = os.ReadFile(file)
 	if err != nil || json.Unmarshal(data, &stale) != nil || time.Until(stale.Expires) > 5*time.Minute {
-		t.Fatalf("a missing sign-in must expire in minutes: %s, %v", data, err)
+		t.Fatalf("a missing sign-in must expire in five minutes: %s, %v", data, err)
 	}
 	status.Store("transport")
 	read(true, 1, "Service Unavailable", false, 2)

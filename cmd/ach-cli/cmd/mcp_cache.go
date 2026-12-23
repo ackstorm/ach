@@ -19,11 +19,8 @@ import (
 	"github.com/ackstorm/ach/internal/cli/state"
 )
 
-// Tool lists change with a server's release, sign-in at any moment.
-const (
-	mcpCacheTTL       = 24 * time.Hour
-	mcpCacheSignInTTL = 5 * time.Minute
-)
+// Short on purpose: a search must not hide a new tool or grant.
+const mcpCacheTTL = 5 * time.Minute
 
 type mcpCacheEntry struct {
 	Credential   string           `json:"credentialFingerprint"`
@@ -75,11 +72,7 @@ func cachedMCPTools(ctx context.Context, c cred, verbose bool, name string, refr
 	tools, err := readMCPTools(ctx, c, verbose, name)
 	signIn := errors.Is(err, errMCPAuthRequired)
 	if err == nil || signIn {
-		ttl := mcpCacheTTL
-		if signIn {
-			ttl = mcpCacheSignInTTL
-		}
-		entry := mcpCacheEntry{Credential: fingerprint, Expires: time.Now().Add(ttl), AuthRequired: signIn}
+		entry := mcpCacheEntry{Credential: fingerprint, Expires: time.Now().Add(mcpCacheTTL), AuthRequired: signIn}
 		for _, tool := range tools {
 			entry.Tools = append(entry.Tools, mcpToolSummary{
 				Name: tool.Name, Description: tool.Description, Required: requiredParams(tool),
