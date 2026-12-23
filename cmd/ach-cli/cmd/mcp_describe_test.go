@@ -81,12 +81,9 @@ shop.ping
 		{[]string{"list"}, "SERVER\nshop\n", false},
 		{[]string{"list", "-o", "json"}, `{"servers":[{"name":"shop"}]}
 `, false},
-		{[]string{"search", "shop"}, "SERVER\nshop\n", false},
-		{[]string{"search", "orders"}, `TOOL                REQUIRED          DESCRIPTION
-shop.orders_search  status, customer  Find orders.
-`, false},
-		{[]string{"search", "orders", "-o", "json"}, `{"servers":[],` +
-			`"tools":[{"name":"shop.orders_search","description":"Find orders.","required":["status","customer"]}]}
+		{[]string{"list", "--tools", "-o", "json"}, `{"servers":[{"name":"shop"}],` +
+			`"tools":[{"name":"shop.orders_search","description":"Find orders.","required":["status","customer"]},` +
+			`{"name":"shop.ping"}]}
 `, false},
 		{[]string{"describe", "shop", "orders_search"}, `Find orders.
 Dates are ISO 8601.

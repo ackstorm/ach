@@ -27,11 +27,11 @@ func TestMCPInventorySkippedServers(t *testing.T) {
 		{"sign-in and outage", 3, []mcpQueryFailure{signIn, outage}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := &cobra.Command{Use: "search"}
+			cmd := &cobra.Command{Use: "list"}
 			var out, diagnostic bytes.Buffer
 			cmd.SetOut(&out)
 			cmd.SetErr(&diagnostic)
-			inventory := mcpInventory{Servers: []mcpServerSummary{}, Errors: tc.failures, attempted: tc.attempted}
+			inventory := mcpInventory{Servers: make([]mcpServerSummary, tc.attempted), Errors: tc.failures}
 			err := inventory.write(cmd, outputFlag{v: outputJSON})
 			if (err != nil) != tc.wantErr || !json.Valid(out.Bytes()) {
 				t.Fatalf("write = %v, output %s", err, out.String())

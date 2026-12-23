@@ -25,7 +25,8 @@ func init() { rootCmd.AddCommand(newMCPCmd(), newA2ACmd()) }
 
 func newMCPCmd() *cobra.Command {
 	c := &cobra.Command{Use: "mcp", Short: "Discover and call MCP tools through ACH", RunE: helpOrUnknownSubcommand}
-	c.AddCommand(newMCPListCmd(), newMCPSearchCmd(), newMCPDescribeCmd(), newMCPCallCmd(), newMCPLoginCmd())
+	c.AddCommand(newMCPListCmd(), newSearchShortcut(kindMCP, mcpToolKind),
+		newMCPDescribeCmd(), newMCPCallCmd(), newMCPLoginCmd())
 	return c
 }
 
@@ -49,37 +50,39 @@ type mcpQueryFailure struct {
 }
 
 type mcpInventory struct {
-	Servers   []mcpServerSummary `json:"servers"`
-	Tools     []mcpToolSummary   `json:"tools,omitzero"` // nil when the command does not list tools
-	Errors    []mcpQueryFailure  `json:"errors,omitempty"`
-	attempted int
+	Servers []mcpServerSummary `json:"servers"`
+	Tools   []mcpToolSummary   `json:"tools,omitzero"` // nil when the command does not list tools
+	Errors  []mcpQueryFailure  `json:"errors,omitempty"`
 }
 
 func (v mcpInventory) write(cmd *cobra.Command, o outputFlag) error {
-	allFailed := v.attempted > 0 && len(v.Errors) == v.attempted
 	out := cmd.OutOrStdout()
 	switch {
 	case o.v == outputJSON:
 		if err := writeJSON(out, v); err != nil {
 			return err
 		}
-	case v.attempted == 0:
+	case len(v.Servers) == 0:
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "No MCP servers.")
-	case len(v.Servers)+len(v.Tools) == 0 && !allFailed:
-		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "No matches.")
 	default:
 		if err := writeMCPServers(out, v.Servers); err != nil {
 			return err
 		}
-		if len(v.Servers) > 0 && len(v.Tools) > 0 {
+		if len(v.Tools) > 0 {
 			_, _ = fmt.Fprintln(out)
 		}
 		if err := writeMCPTools(out, v.Tools); err != nil {
 			return err
 		}
 	}
+	return reportMCPFailures(cmd, v.Errors, len(v.Servers))
+}
+
+// reportMCPFailures warns about servers that need sign-in. It fails when a
+// server failed for another reason or none of the attempted ones answered.
+func reportMCPFailures(cmd *cobra.Command, errs []mcpQueryFailure, attempted int) error {
 	var signIn, failures []string
-	for _, e := range v.Errors {
+	for _, e := range errs {
 		if e.Reason == mcpAuthRequiredStatus {
 			signIn = append(signIn, e.Server)
 		} else {
@@ -88,7 +91,7 @@ func (v mcpInventory) write(cmd *cobra.Command, o outputFlag) error {
 	}
 	if len(signIn) > 0 {
 		summary := "sign-in needed: " + strings.Join(signIn, ", ")
-		if !allFailed && len(failures) == 0 {
+		if len(errs) < attempted && len(failures) == 0 {
 			_, err := fmt.Fprintln(cmd.ErrOrStderr(), "warning: "+summary)
 			return err
 		}
@@ -101,9 +104,6 @@ func (v mcpInventory) write(cmd *cobra.Command, o outputFlag) error {
 }
 
 func writeMCPServers(out io.Writer, servers []mcpServerSummary) error {
-	if len(servers) == 0 {
-		return nil
-	}
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	described := slices.ContainsFunc(servers, func(s mcpServerSummary) bool { return s.Description != "" })
 	if !described {
@@ -184,7 +184,7 @@ func newMCPListCmd() *cobra.Command {
 		Short: "List accessible MCP servers",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runMCPInventory(cmd, f, o, expand, "", refresh)
+			return runMCPInventory(cmd, f, o, expand, refresh)
 		},
 	}
 	cmd.Flags().BoolVar(&expand, "tools", false, "Include tools grouped by server")
@@ -194,94 +194,61 @@ func newMCPListCmd() *cobra.Command {
 	return cmd
 }
 
-func newMCPSearchCmd() *cobra.Command {
-	var f credFlags
-	var o outputFlag
-	var refresh bool
-	cmd := &cobra.Command{
-		Use:   "search <words...>",
-		Short: "Find servers and tools by name and description",
-		Long:  "Find MCP servers and tools by name and description. Every word must match.",
-		Example: `  ach-cli mcp search contacts
-  ach-cli mcp search zoho contacts`,
-		Args: cobra.MinimumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return runMCPInventory(cmd, f, o, true, strings.Join(args, " "), refresh)
-		},
-	}
-	cmd.Flags().BoolVar(&refresh, "refresh", false, "Read every server again instead of the five-minute tool cache")
-	registerCredFlags(cmd, &f)
-	registerOutputFlag(cmd, &o, "table", "json")
-	return cmd
-}
-
-func runMCPInventory(cmd *cobra.Command, f credFlags, o outputFlag, expand bool, query string, refresh bool) error {
+func runMCPInventory(cmd *cobra.Command, f credFlags, o outputFlag, expand, refresh bool) error {
 	c, err := resolveCred(cmd.Context(), f)
 	if err != nil {
 		return err
 	}
-	label := "Searching MCP servers"
-	if query == "" {
-		label = "Listing MCP servers"
-	}
-	status := startProgress(cmd.ErrOrStderr(), redraws(cmd.ErrOrStderr()), label)
+	status := startProgress(cmd.ErrOrStderr(), redraws(cmd.ErrOrStderr()), "Listing MCP servers")
 	defer status.stop()
 	servers, err := runtimeCatalog(cmd.Context(), c, f.Verbose, "mcp")
 	if err != nil {
 		return err
 	}
-	inventory := mcpInventory{Servers: []mcpServerSummary{}, attempted: len(servers)}
+	inventory := mcpInventory{Servers: []mcpServerSummary{}}
 	for _, s := range servers {
-		if query == "" || render.MatchTerms(query, s.Name, s.Description) {
-			inventory.Servers = append(inventory.Servers, mcpServerSummary{Name: s.Name, Description: s.Description})
+		inventory.Servers = append(inventory.Servers, mcpServerSummary{Name: s.Name, Description: s.Description})
+	}
+	if expand {
+		inventory.Tools = []mcpToolSummary{}
+		var tools [][]*mcp.Tool
+		tools, inventory.Errors = listMCPTools(cmd.Context(), c, f.Verbose, servers, refresh, status)
+		for i, s := range servers {
+			inventory.Tools = append(inventory.Tools, summarizeTools(servers, s.Name, tools[i])...)
 		}
 	}
-	if !expand {
-		status.stop()
-		return inventory.write(cmd, o)
-	}
-	type entry struct {
-		tools []*mcp.Tool
-		err   error
-	}
-	entries := make([]entry, len(servers))
+	status.stop()
+	return inventory.write(cmd, o)
+}
+
+// listMCPTools reads every server's tools, in the order of servers.
+func listMCPTools(
+	ctx context.Context, c cred, verbose bool, servers []runtimeTarget, refresh bool, status *progress,
+) ([][]*mcp.Tool, []mcpQueryFailure) {
+	tools, errs := make([][]*mcp.Tool, len(servers)), make([]error, len(servers))
 	var jobs errgroup.Group
 	jobs.SetLimit(6)
 	status.total.Store(int64(len(servers)))
 	for i, s := range servers {
 		jobs.Go(func() error {
-			entries[i].tools, entries[i].err = cachedMCPTools(cmd.Context(), c, f.Verbose, s.Name, refresh)
+			tools[i], errs[i] = cachedMCPTools(ctx, c, verbose, s.Name, refresh)
 			status.done.Add(1)
 			return nil
 		})
 	}
 	_ = jobs.Wait()
-	status.stop()
-	inventory.Tools = []mcpToolSummary{}
-	nameHits := map[string]int{}
-	for i, s := range servers {
-		for j, summary := range summarizeTools(servers, s.Name, entries[i].tools) {
-			if query != "" {
-				hits, ok := matchToolTerms(query, s, entries[i].tools[j])
-				if !ok {
-					continue
-				}
-				nameHits[summary.Name] = hits
-			}
-			inventory.Tools = append(inventory.Tools, summary)
+	failures := make([]mcpQueryFailure, 0, len(errs))
+	for i, err := range errs {
+		if err == nil {
+			continue
 		}
-		if err := entries[i].err; err != nil {
-			failure := mcpQueryFailure{Server: s.Name, Error: err.Error()}
-			if errors.Is(err, errMCPAuthRequired) {
-				failure.Reason = mcpAuthRequiredStatus
-			}
-			inventory.Errors = append(inventory.Errors, failure)
+		failure := mcpQueryFailure{Server: servers[i].Name, Error: err.Error()}
+		if errors.Is(err, errMCPAuthRequired) {
+			failure.Reason = mcpAuthRequiredStatus
 		}
+		failures = append(failures, failure)
 	}
-	slices.SortStableFunc(inventory.Tools, func(a, b mcpToolSummary) int {
-		return cmp.Compare(nameHits[b.Name], nameHits[a.Name])
-	})
-	return inventory.write(cmd, o)
+	return tools, failures
 }
 
 // matchToolTerms reports whether every word is in the tool or its server and at

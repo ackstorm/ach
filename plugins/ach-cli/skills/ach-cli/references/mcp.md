@@ -5,14 +5,15 @@
 Start with the action the user needs. For example, to look up a Zoho contact:
 
 ```bash
-ach-cli mcp search zoho contacts
+ach-cli search zoho contacts
 ach-cli mcp describe <server>
 ach-cli mcp describe <server.tool>
 ach-cli mcp call <server.tool> - -o json < args.json
 ```
 
 Copy the tool name from search. Search takes one or two keywords and every word must match the
-tool or its server; when nothing matches, search a single word. Search, `list --tools` and
+tool or its server; when nothing matches, search a single word. `KIND` says what each row is:
+`mcp-tool` for a tool, `mcp` for a server, `a2a` for an agent. `list --tools` and
 `describe <server>` show each tool's required parameters in the `REQUIRED` column (`required`
 in JSON); `describe <server>` first prints the server's instructions, which say which tool fits
 which request. `describe <server.tool>` lists the parameters with their types and limits:
@@ -30,7 +31,7 @@ Use `ach-cli mcp list` to see the servers, `ach-cli mcp describe <server>` for o
 server's instructions and tools, or `ach-cli mcp list --tools` for the full inventory.
 Search and `list --tools` check current server grants and reuse each server's tools for five minutes.
 Use `--refresh` after a tool change. Servers needing sign-in appear in one `warning:` line on
-stderr and in the JSON `errors` array. Discovery succeeds if the other
+stderr. Discovery succeeds if the other
 servers respond. It exits nonzero if every queried server needs sign-in or a
 query fails for another reason.
 
@@ -53,7 +54,7 @@ For an A2A agent, list them or search by name, description or skill, then send a
 
 ```bash
 ach-cli a2a list
-ach-cli a2a search <words...>
+ach-cli search <words...> --kind a2a
 ach-cli a2a call <agent> 'Review the deployment'
 ach-cli a2a call <agent> 'Explain the first finding' --context-id <id>
 ```
@@ -102,7 +103,7 @@ Hydrate again (`ach-cli environment hydrate`), then list again. If it is still m
 
 ```bash
 ach-cli environment describe <environment>    # the MCP servers each Environment provides
-ach-cli environment search <server>           # which of your Environments has it
+ach-cli search <server> --kind mcp            # which of your Environments has it
 ```
 
 If none of the user's Environments provides it, it is not available to them: say so and

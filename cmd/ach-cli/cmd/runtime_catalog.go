@@ -28,9 +28,21 @@ type runtimeTarget struct {
 // LiteLLM permissions. Only names present in both inventories are callable.
 func runtimeCatalog(ctx context.Context, c cred, verbose bool, kind string) ([]runtimeTarget, error) {
 	hc := newAPIClient(c.BaseURL, c.Bearer, envHTTPClient, verbose, os.Stderr)
-	grants, err := runtimeGrants(ctx, hc, c.Bearer, kind)
+	items, err := catalogItems(ctx, hc, c.Bearer, false)
 	if err != nil {
 		return nil, err
+	}
+	return runtimeTargets(ctx, hc, items, kind)
+}
+
+func runtimeTargets(
+	ctx context.Context, hc *httpclient.Client, items []render.CatalogItem, kind string,
+) ([]runtimeTarget, error) {
+	grants := map[string]bool{}
+	for _, item := range items {
+		if item.Kind == kind {
+			grants[item.Name] = true
+		}
 	}
 	targets := []runtimeTarget{}
 	if len(grants) == 0 {
@@ -102,38 +114,32 @@ func agentSkillLabel(skill any) string {
 	return ""
 }
 
-func runtimeGrants(ctx context.Context, hc *httpclient.Client, bearer, kind string) (map[string]bool, error) {
+// catalogItems lists what the credential's Environments serve: all the person's
+// (every Environment with admin), or the one an ek- key is bound to.
+func catalogItems(ctx context.Context, hc *httpclient.Client, bearer string, admin bool) ([]render.CatalogItem, error) {
 	prefix, err := classifyBearer(bearer)
 	if err != nil {
 		return nil, err
 	}
-	names := make(map[string]bool)
+	var items []render.CatalogItem
 	if prefix == keys.PrefixEk {
-		v, err := fetchEnvVersion(ctx, hc, "")
+		v, err := postEnvVersion(ctx, hc, "")
 		if err != nil {
 			return nil, err
 		}
-		for item := range v.Items {
-			if name, ok := strings.CutPrefix(item, kind+"/"); ok {
-				names[name] = true
-			}
+		for _, item := range v.Items {
+			items = append(items, render.CatalogItem{Kind: item.Kind, Name: item.Name, Environment: v.Environment})
 		}
-		return names, nil
+		return items, nil
 	}
 	envs, err := fetchAll[render.CatalogView](ctx, hc, "", func(cursor string) string {
-		return buildEnvListPath(defaultEnvListLimit, cursor, false)
+		return buildEnvListPath(defaultEnvListLimit, cursor, admin)
 	})
 	if err != nil {
 		return nil, err
 	}
 	for _, env := range envs {
-		members := env.Runtime.MCPServers
-		if kind == a2aKind {
-			members = env.Runtime.A2AAgents
-		}
-		for _, name := range members {
-			names[name] = true
-		}
+		items = append(items, env.Items()...)
 	}
-	return names, nil
+	return items, nil
 }

@@ -120,7 +120,7 @@ ach-cli a2a list
 timeout 900 ach-cli a2a call <agent> '<message>'
 ```
 
-`ach-cli mcp search` never shows agents, and calling one needs no hydrate. A call can take
+Calling an agent needs no hydrate. A call can take
 several minutes: run it in the background and tell the user. Its stderr shows the agent's
 progress (`[02:05] Still working...`); the reply comes on stdout when it ends. An agent that is not in the list: tell the user it was not found. A hydrated
 Environment also writes each agent as an MCP server named `a2a-<agent>`: until the user signs

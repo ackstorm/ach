@@ -177,18 +177,17 @@ ach-cli subscription logout chatgpt`}
                 note="See what your teams may use. An Environment you need but do not see is granted by a platform administrator, not by signing in again."
                 code={`ach-cli environment list
 ach-cli environment describe <environment>   # what one contains
-ach-cli environment search <text>            # find a plugin, skill, MCP server… across all of them`}
+ach-cli search <words...>                    # find a skill, plugin, model, MCP tool, agent… in all of them`}
               />
               <Step
                 note="Look up a contact or ask another agent from any folder. Use the names returned by search and the parameters describe shows. Every search word must match."
-                code={`ach-cli mcp search zoho contacts
+                code={`ach-cli search zoho contacts
 ach-cli mcp describe <server>        # its instructions and required parameters
 ach-cli mcp describe <server.tool>   # its parameters
 ach-cli mcp call <server.tool> - -o json < args.json
 ach-cli mcp login <server>   # when the provider asks for consent
 ach-cli mcp auth <server> --device   # approve from another device
 ach-cli a2a list             # agents: called, not installed
-ach-cli a2a search <words...>
 ach-cli a2a call <agent> '<message>'`}
               />
               <Step

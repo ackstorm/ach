@@ -22,7 +22,7 @@ If your platform team serves the plugins through an Environment, hydrating it
 installs them, for every tool ACH supports:
 
 ```bash
-ach-cli environment search ach-cli           # which Environment has it
+ach-cli search ach-cli --kind plugin         # which Environment has it
 ach-cli environment hydrate <environment> --target <tool>
 ```
 

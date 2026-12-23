@@ -27,6 +27,7 @@ Available Commands:
   mcp          Discover and call MCP tools through ACH
   profile      Manage your profiles (~/.config/ach/config.yaml)
   refresh      Re-read your identity provider groups and update your access
+  search       Find anything your Environments offer: MCP tools, agents, skills, models…
   subscription Connect your own ChatGPT subscription
   token        Print the active profile's token, or its key (credential helper)
   tui          Browse, hydrate and update Environments in a full-screen terminal view
@@ -53,7 +54,6 @@ Usage:
 Available Commands:
   call        Send a message to an agent
   list        List agents visible to the active credential
-  search      Find agents by name, description or skill; without words, list them all
 
 Flags:
   -h, --help   help for a2a
@@ -88,22 +88,6 @@ Usage:
 
 Flags:
   -h, --help             help for list
-      --key string       Authenticate with an environment key (ek-…)
-  -o, --output string    Output format: table|json (default "table")
-      --profile string   Use this profile instead of the active one
-      --verbose          Dump request headers to stderr (credentials redacted)
-```
-
-### ach-cli a2a search
-
-```text
-Find agents by name, description or skill; without words, list them all
-
-Usage:
-  ach-cli a2a search [words...] [flags]
-
-Flags:
-  -h, --help             help for search
       --key string       Authenticate with an environment key (ek-…)
   -o, --output string    Output format: table|json (default "table")
       --profile string   Use this profile instead of the active one
@@ -543,7 +527,6 @@ Available Commands:
   fetch       Fetch one content artifact and write its raw bytes to stdout
   hydrate     Install an Environment's content and MCP/A2A config into your agent tool
   list        List environments visible to the active credential
-  search      Find plugins, skills, MCP servers and more across your environments
   status      Show what is installed here and whether it is up to date
   uninstall   Remove the projected resource set for the active workspace+environment
 
@@ -742,32 +725,6 @@ Flags:
   -h, --help             help for list
       --key string       Authenticate with an environment key (ek-…)
       --limit int        Per-page limit (server cap is 500) (default 100)
-  -o, --output string    Output format: table|json (default "table")
-      --profile string   Use this profile instead of the active one
-      --verbose          Dump request headers to stderr (credentials redacted)
-```
-
-### ach-cli environment search
-
-```text
-Find what your environments offer by name.
-
-Matches <text>, case-insensitively, against each environment's name and
-description and the name of every plugin, skill, instruction, prompt, artifact, MCP
-server, model and A2A agent it serves. Several words must all match.
-Only names are searched, not what is written inside a skill or plugin.
-
-Usage:
-  ach-cli environment search <text> [flags]
-
-Examples:
-  ach-cli environment search finops
-  ach-cli environment search web design -o json
-
-Flags:
-      --admin            Search every environment, not only your teams' (admins only)
-  -h, --help             help for search
-      --key string       Authenticate with an environment key (ek-…)
   -o, --output string    Output format: table|json (default "table")
       --profile string   Use this profile instead of the active one
       --verbose          Dump request headers to stderr (credentials redacted)
@@ -1470,7 +1427,6 @@ Available Commands:
   describe    Show a server's instructions and tools, or a tool's parameters
   list        List accessible MCP servers
   login       Approve provider access for an MCP server in your browser
-  search      Find servers and tools by name and description
 
 Flags:
   -h, --help   help for mcp
@@ -1553,27 +1509,6 @@ Flags:
       --key string       Authenticate with an environment key (ek-…)
       --no-browser       Print the authorization URL and accept the final browser URL in this terminal
       --profile string   Use this profile instead of the active one
-      --verbose          Dump request headers to stderr (credentials redacted)
-```
-
-### ach-cli mcp search
-
-```text
-Find MCP servers and tools by name and description. Every word must match.
-
-Usage:
-  ach-cli mcp search <words...> [flags]
-
-Examples:
-  ach-cli mcp search contacts
-  ach-cli mcp search zoho contacts
-
-Flags:
-  -h, --help             help for search
-      --key string       Authenticate with an environment key (ek-…)
-  -o, --output string    Output format: table|json (default "table")
-      --profile string   Use this profile instead of the active one
-      --refresh          Read every server again instead of the five-minute tool cache
       --verbose          Dump request headers to stderr (credentials redacted)
 ```
 
@@ -1712,6 +1647,34 @@ Flags:
   -h, --help             help for refresh
       --key string       Authenticate with an environment key (ek-…)
       --profile string   Use this profile instead of the active one
+      --verbose          Dump request headers to stderr (credentials redacted)
+```
+
+## ach-cli search
+
+```text
+Find what your Environments offer, by name and description. Every word must match.
+Without words, list everything.
+
+Kinds: environment, plugin, skill, instruction, prompt, artifact, mcp, model, a2a, mcp-tool.
+Only mcp-tool opens the MCP servers, and caches their tools for five minutes.
+
+Usage:
+  ach-cli search [words...] [flags]
+
+Examples:
+  ach-cli search zoho
+  ach-cli search zoho contacts --kind mcp-tool
+  ach-cli search --kind model
+
+Flags:
+      --admin            Search every Environment, not only your teams' (admins only)
+  -h, --help             help for search
+      --key string       Authenticate with an environment key (ek-…)
+      --kind strings     Only these kinds, separated by commas
+  -o, --output string    Output format: table|json (default "table")
+      --profile string   Use this profile instead of the active one
+      --refresh          Read every MCP server again instead of the five-minute tool cache
       --verbose          Dump request headers to stderr (credentials redacted)
 ```
 
