@@ -11,6 +11,8 @@ may use, and installs ("hydrates") an Environment into an agent tool.
 
 Never ask for, print, paste or commit a key or token. A key is shown once, on the
 user's own terminal, and stays there.
+Never run `ach-cli token` in the conversation or open `~/.config/ach/config.yaml`: both show
+credentials. `ach-cli whoami` shows the URL and the sign-in. If a sign-in is missing, ask the user.
 
 Commands that wait for a browser (`ach-cli login`, MCP sign-in) hang the session in the
 foreground. Never run them directly: [login](references/login.md) and
@@ -35,6 +37,8 @@ it. Pass only those parameters to `ach-cli mcp call <server.tool>` inline or fro
 `- < args.json`. It prints what the tool returned; with `-o json`, read `.output`. A failure
 prints the error on stderr and exits 1. These commands use the active ACH credential from any directory.
 They work without installing a local server, hydrating an Environment, or editing the repo.
+When you use them because the session lacks the server, say so in one line. An agent or script you
+deliver that relies on `ach-cli` needs each user's own sign-in: say that too.
 See [MCP tools and A2A agents](references/mcp.md).
 
 An A2A agent is called, not installed: find it with `ach-cli a2a list` (or `ach-cli search
@@ -120,6 +124,9 @@ the user signs in to it once **in the tool**; `ach-cli mcp login` is another sig
 `opencode service restart` or `opencode reload` from inside a session: it can run the turn twice.
 In OpenChamber a plain `opencode mcp list` or `mcp auth` talks to another OpenCode server: follow
 [mcp](references/mcp.md), or have the user press **Sign in** in OpenChamber's MCP panel.
+
+Say "installed", never "connected" or "ready", until one read-only call has returned data the way
+you will use it: from this session, or with `ach-cli mcp call`. A list or a config file is not proof.
 
 ## Defaults worth knowing
 

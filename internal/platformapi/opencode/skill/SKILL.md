@@ -22,6 +22,8 @@ folder layouts, keys), run `ach-cli --skill` once `ach-cli` is installed: it pri
 guide that matches the installed `ach-cli`.
 
 Never ask for, print, paste or commit a key or token.
+Never run `ach-cli token` in the conversation or open `~/.config/ach/config.yaml`: both show
+credentials. `ach-cli whoami` shows the URL and the sign-in. If a sign-in is missing, ask the user.
 
 Commands that wait for a browser (`ach-cli login`, `opencode mcp auth <server>`) hang the
 session in the foreground. Never run them directly: start them in the background, give
@@ -196,7 +198,10 @@ to press **Sign in** next to the server in OpenChamber's MCP panel instead.
      they run `opencode mcp auth <server>` in their own terminal on this machine and paste the
      address into its prompt.
 4. Check with `opencode mcp list --server <url>`, then call one read-only tool of the server from
-   this session. `connected` in the list is not enough.
+   this session.
+
+Say "installed", never "connected" or "ready", until one read-only call has returned data the way
+you will use it: from this session, or with `ach-cli mcp call`. A list or a config file is not proof.
 
 If the browser shows "OpenChamber cannot finish this sign-in from here", that server was set up
 with OpenChamber's **Sign in** button: the user presses that button again. A server shown as

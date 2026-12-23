@@ -35,6 +35,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 - `ach-cli` no longer asks for `opencode service restart`: OpenCode loads added MCP servers and plugins by itself (checked on OpenCode 2.6.7). What a new server needs is its sign-in.
 - The OpenCode bootstrap skill and the `ach-cli` plugin's skill explain when to install an Environment globally and when in a folder, warn that an install in an OpenChamber chat is temporary and works only there, and sign in to MCP servers on OpenChamber's own OpenCode server.
 - `ach-cli mcp login` says that its sign-in serves `ach-cli` only; Claude Code, Codex and OpenCode sign in to the server on their own.
+- The OpenCode bootstrap skill and the `ach-cli` plugin's skill tell the assistant to prove a server with one call before saying it is ready, to say when it uses `ach-cli` in place of the session's tools, and never to print `ach-cli token` or open the `ach-cli` config file.
 
 ### Fixed
 
