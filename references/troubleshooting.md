@@ -843,8 +843,9 @@ Call the agent at `/a2a/<name>`, the URL its agent card advertises
 ### ❌ A call answers 429 `quota_exceeded` or 503 `quota_unavailable`
 
 429: a limit of the `BackendQuota` on that MCP server or A2A agent is reached
-(the message names the limit, `perUser`, `perTeam <team>` or `total`, its period
-and the quota, and when it resets; `Retry-After` gives the seconds; on a POST
+(the message names the limit, `perUser`, `perTeam <team>` or `total`, its period,
+its number of calls and the quota, and when it resets; the forwarder logs who was
+refused as `forwarder: quota reached; refusing`, with `owner`; `Retry-After` gives the seconds; on a POST
 to `/mcp` or `/a2a` the body is a JSON-RPC error with the code in
 `error.data.code`; MCP Go SDK clients such as `ach-cli mcp call` show only `Too
 Many Requests`, because that SDK ignores the body of a 429). A team

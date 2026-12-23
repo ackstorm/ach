@@ -1523,7 +1523,7 @@ Flags:
       --key string       Authenticate with an environment key (ek-…)
   -o, --output string    Output format: table|json (default "table")
       --profile string   Use this profile instead of the active one
-      --refresh          Read every server again instead of the day-old tool cache
+      --refresh          Read every server again instead of the five-minute tool cache
       --tools            Include tools grouped by server
       --verbose          Dump request headers to stderr (credentials redacted)
 ```
@@ -1573,7 +1573,7 @@ Flags:
       --key string       Authenticate with an environment key (ek-…)
   -o, --output string    Output format: table|json (default "table")
       --profile string   Use this profile instead of the active one
-      --refresh          Read every server again instead of the day-old tool cache
+      --refresh          Read every server again instead of the five-minute tool cache
       --verbose          Dump request headers to stderr (credentials redacted)
 ```
 

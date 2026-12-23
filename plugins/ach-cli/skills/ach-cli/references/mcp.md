@@ -28,7 +28,7 @@ check it before using the output. Fix the arguments with `describe <server.tool>
 
 Use `ach-cli mcp list` to see the servers, `ach-cli mcp describe <server>` for one
 server's instructions and tools, or `ach-cli mcp list --tools` for the full inventory.
-Search and `list --tools` check current server grants and reuse each server's tools for 24 hours.
+Search and `list --tools` check current server grants and reuse each server's tools for five minutes.
 Use `--refresh` after a tool change. Servers needing sign-in appear in one `warning:` line on
 stderr and in the JSON `errors` array. Discovery succeeds if the other
 servers respond. It exits nonzero if every queried server needs sign-in or a

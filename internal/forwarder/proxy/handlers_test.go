@@ -163,6 +163,10 @@ func requestWithKC(t *testing.T, method, path string, kc middleware.KeyContext, 
 func upstreamSpy() (*httptest.Server, *upstreamRec) {
 	rec := &upstreamRec{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// A development host may probe every port that opens; no route forwards to "/".
+		if r.URL.Path == "/" {
+			return
+		}
 		rec.mu.Lock()
 		defer rec.mu.Unlock()
 		rec.calls++

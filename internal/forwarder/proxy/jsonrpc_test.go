@@ -39,7 +39,7 @@ func TestJSONRPCRefusals_RefusedCallIsJSONRPCError(t *testing.T) {
 	}
 	if w.Code != http.StatusTooManyRequests || resp.JSONRPC != "2.0" || string(resp.ID) != `"call-7"` ||
 		resp.Error.Code != -32000 || resp.Error.Data.Code != "quota_exceeded" ||
-		!strings.Contains(resp.Error.Message, "call quota of BackendQuota/q is reached") {
+		!strings.Contains(resp.Error.Message, " calls) of BackendQuota/q is reached") {
 		t.Fatalf("status %d body %s; want 429 and a JSON-RPC error for id call-7", w.Code, w.Body)
 	}
 }

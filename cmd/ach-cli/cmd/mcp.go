@@ -188,7 +188,7 @@ func newMCPListCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&expand, "tools", false, "Include tools grouped by server")
-	cmd.Flags().BoolVar(&refresh, "refresh", false, "Read every server again instead of the day-old tool cache")
+	cmd.Flags().BoolVar(&refresh, "refresh", false, "Read every server again instead of the five-minute tool cache")
 	registerCredFlags(cmd, &f)
 	registerOutputFlag(cmd, &o, "table", "json")
 	return cmd
@@ -209,7 +209,7 @@ func newMCPSearchCmd() *cobra.Command {
 			return runMCPInventory(cmd, f, o, true, strings.Join(args, " "), refresh)
 		},
 	}
-	cmd.Flags().BoolVar(&refresh, "refresh", false, "Read every server again instead of the day-old tool cache")
+	cmd.Flags().BoolVar(&refresh, "refresh", false, "Read every server again instead of the five-minute tool cache")
 	registerCredFlags(cmd, &f)
 	registerOutputFlag(cmd, &o, "table", "json")
 	return cmd

@@ -18,11 +18,11 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 - `ach-cli mcp describe <server>` prints the server's instructions above its tools (`instructions` in `-o json`), and every tool table has a `REQUIRED` column with the tool's required parameters (`required` in `-o json`).
 - `ach-cli mcp describe <server.tool>` prints each parameter with its type, description and limits, required ones first, instead of the JSON Schema. `-o json` prints the tool as the server describes it.
 - `ach-cli mcp call` with a server or a tool that does not exist, and `ach-cli a2a call` with such an agent, answer `not found` and name the command that lists the valid ones. The tool or agent is not called.
-- `ach-cli mcp search` and `ach-cli mcp list --tools` reuse each server's tools for 24 hours instead of 5 minutes, also after the session's token is renewed. `--refresh` reads them again, and a server that needs sign-in is asked again after 5 minutes or `ach-cli mcp login`.
 - `ach-cli mcp search`, `mcp list` and `mcp describe` show a spinner on a terminal when the answer takes more than half a second, with the elapsed time and how many MCP servers have answered (`⠹ Searching MCP servers… 31/48 (23s)`). The line goes to stderr and is erased before the results; without a terminal nothing changes.
 - `ach-cli a2a call` and `ach-cli mcp call` show the progress messages the agent or server sends while they wait: in the spinner on a terminal, and as `[02:05] Still working...` lines on stderr without one, so an assistant can tell a long call is alive. stdout carries only the result.
 - `ach-cli a2a search` without words lists every agent, like `ach-cli a2a list`, instead of failing.
 - The OpenCode bootstrap skill and the `ach-cli` plugin's skill tell the assistant to find an agent with `ach-cli a2a list` and call it with `ach-cli a2a call`, with nothing to install.
+- A call refused by a `BackendQuota` says how many calls the limit allows (`the daily perUser call quota (10 calls) of BackendQuota/image-generator is reached; it resets at …`), and the forwarder logs who was refused (`forwarder: quota reached; refusing`, with `owner`, `team`, `quota` and `limit`).
 
 ## [1.4.3] - 2026-12-19
 
