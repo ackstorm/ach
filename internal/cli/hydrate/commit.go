@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -262,31 +263,21 @@ func checkWorkspacePaths(root, achDir, statePath, platform string) error {
 // adapter are nil; the caller layer (W3-05) supplies concrete impls.
 //
 // Step 14 is implicit return.
-func (c *commit) run(ctx context.Context) (Result, error) {
-	var result Result
-
+func (c *commit) run(ctx context.Context) (result Result, err error) {
 	// Record PlatformID up-front so the field is populated even on
 	// early-exit paths (T-07-W5-01-02 — caller-supplied value reflected
 	// in --verbose stderr only; residual log-spoofing accepted).
 	result.PlatformID = c.opts.Platform
 	result.Environment = c.opts.Environment
 
-	cleanup := c.dryRunCleanup() // stat before step 1 creates <achDir>
+	cleanup := c.newDirCleanup() // stat before step 1 creates <achDir>
 
 	// Step 1: lock.
 	lease, err := c.step1Lock(ctx)
 	if err != nil {
 		return result, err
 	}
-	defer func() {
-		// A dry run stages plugins/skills under <achDir>/tmp; sweep them on
-		// every exit (step 13 only runs on success), still under the lock.
-		if c.opts.DryRun {
-			_ = state.SweepTmp(c.achDir)
-		}
-		_ = lease.Release()
-		cleanup()
-	}()
+	defer func() { c.release(lease, cleanup, c.opts.DryRun || err != nil) }()
 	c.maybeKill(1)
 
 	// Step 2: sweep tmp.
@@ -631,12 +622,25 @@ func (noopLease) Release() error { return nil }
 // ErrLockContended + ErrLockTimeout both map to exit.General (1) per
 // spec §6.7; the user-facing message is set here so the caller layer
 // can rely on a stable surface.
-// dryRunCleanup returns what a dry run must undo so it leaves no trace: the
-// <achDir> step 1 creates for the lock, when it did not exist before. Every
+// release ends a run. Plugins and skills are staged under <achDir>/tmp: step 13
+// sweeps them after a real success, leaveNoTrace does it here, under the lock.
+func (c *commit) release(lease lock.Lease, cleanup func(), leaveNoTrace bool) {
+	if leaveNoTrace {
+		_ = state.SweepTmp(c.achDir)
+	}
+	_ = lease.Release()
+	if leaveNoTrace {
+		cleanup()
+	}
+}
+
+// newDirCleanup returns what a dry run or a failed one must undo so it leaves
+// no trace: the <achDir> step 1 creates for the lock, when it did not exist
+// before. Every
 // removal is non-recursive, so a concurrent real hydrate that took the lock
 // after ours keeps its files (the dir then simply stays).
-func (c *commit) dryRunCleanup() func() {
-	if _, err := os.Stat(c.achDir); !c.opts.DryRun || !errors.Is(err, os.ErrNotExist) {
+func (c *commit) newDirCleanup() func() {
+	if _, err := os.Stat(c.achDir); !errors.Is(err, os.ErrNotExist) {
 		return func() {}
 	}
 	return func() {
@@ -1176,6 +1180,9 @@ func (c *commit) composeNextState(existing *state.File, m *manifest.Manifest, re
 		if (existing == nil || len(existing.Only) > 0) && !slices.Contains(next.Only, it.Key()) {
 			next.Only = append(slices.Clone(next.Only), it.Key())
 		}
+		if v := c.opts.EnvVersion; v != nil && (next.EnvVersion != nil || len(next.Only) > 0) {
+			next.EnvVersion = withItemVersion(next.EnvVersion, v, it.Key())
+		}
 		if !adapterRan {
 			return next
 		}
@@ -1610,4 +1617,18 @@ func personBearer(bearer string) bool {
 	}
 	prefix, err := keys.ClassifyBearer(bearer)
 	return err == nil && prefix == keys.PrefixPk
+}
+
+// withItemVersion is recorded with one item's revision taken from current. The
+// other items keep theirs: they were not hydrated, so they may be behind.
+func withItemVersion(recorded, current *state.EnvVersion, key string) *state.EnvVersion {
+	next := &state.EnvVersion{Items: map[string]string{}}
+	if recorded != nil {
+		next.Version = recorded.Version
+		maps.Copy(next.Items, recorded.Items)
+	}
+	if rev, ok := current.Items[key]; ok {
+		next.Items[key] = rev
+	}
+	return next
 }

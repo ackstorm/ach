@@ -106,7 +106,10 @@ or remove exactly that later without touching the user's own settings.
   Environment yet the tool is autodetected (none or several is an error). `ACH_TARGET` is the same.
 - One item, not the whole Environment: `environment hydrate <env> --only mcp/<name>` (or
   `a2a/`, `plugin/`, `skill/`) puts just that item in the folder, and later hydrates keep
-  the folder to the picked items ([hydrate](references/hydrate.md)).
+  the folder to the picked items ([hydrate](references/hydrate.md)). When the user names a
+  server, plugin or skill, run `ach-cli search <name>` to get its Environment and install only
+  that item. Never write the entry by hand or with the tool's own `mcp add`, and never guess an
+  Environment's name from the server's. Hydrate a whole Environment only when the user names it.
 - Models: by default a tool keeps its own model login. `--models` also sends that tool's
   model traffic through ACH (Claude Code and Codex; needs `ach-cli` on the `PATH`). For Codex
   it needs `-g`: Codex reads its model provider only from the user config. It never sets

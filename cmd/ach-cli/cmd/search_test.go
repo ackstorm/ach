@@ -18,6 +18,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ackstorm/ach/internal/cli/config"
+	"github.com/ackstorm/ach/internal/cli/httpclient"
+	"github.com/ackstorm/ach/internal/cli/hydrate"
 )
 
 // searchGateway serves two Environments (three to an admin) and counts the MCP sessions.
@@ -140,6 +142,8 @@ func TestSearchOutput(t *testing.T) {
 		{"smart -o json", `[{"kind":"model","name":"acme.smart","environments":["cloud","sales"]}]` + "\n", "", ""},
 		{"contacts", "KIND      NAME                  ENVIRONMENT  DESCRIPTION\n" +
 			"mcp-tool  zoho.search_contacts  sales        Search by company\n", "", ""},
+		{"zoho --kind mcp", "KIND  NAME  ENVIRONMENT  DESCRIPTION\nmcp   zoho  sales        Sales records\n",
+			"Install one: ach-cli environment hydrate <environment> --only <kind>/<name>\n", ""},
 		{"report", "KIND   NAME          ENVIRONMENT  DESCRIPTION\nskill  price-report  cloud, +1\n",
 			"Install one: ach-cli environment hydrate <environment> --only <kind>/<name>\n", ""},
 		{"nope", "", "No matches.\n", ""},
@@ -153,6 +157,30 @@ func TestSearchOutput(t *testing.T) {
 		if out != tc.stdout || stderr != tc.stderr || (err == nil) != (tc.err == "") ||
 			(err != nil && !strings.HasPrefix(err.Error(), tc.err)) {
 			t.Errorf("search %s: stdout %q, stderr %q, error %v", tc.args, out, stderr, err)
+		}
+	}
+}
+
+func TestHydrateNamesTheItemThatIsNotAnEnvironment(t *testing.T) {
+	searchGateway(t)
+	prev := hydrateRunFn
+	t.Cleanup(func() { hydrateRunFn = prev })
+	hydrateRunFn = func(context.Context, hydrate.Opts) (hydrate.Result, error) {
+		return hydrate.Result{}, &httpclient.ServerError{Status: 404, Code: "environment_not_found"}
+	}
+	for name, want := range map[string]string{
+		"zoho": "no Environment named \"zoho\"; sales has it as an MCP server\n" +
+			"Install it: ach-cli environment hydrate sales --only mcp/zoho",
+		"ledger": "no Environment named \"ledger\"; cloud has it as an agent\nCall it: ach-cli a2a call ledger '<message>'",
+		"price-report": "no Environment named \"price-report\"; cloud has it as a skill\n" +
+			"Install it: ach-cli environment hydrate cloud --only skill/price-report",
+		"nope":       "environment_not_found",
+		"acme.smart": "environment_not_found",
+	} {
+		t.Chdir(t.TempDir())
+		_, _, _, err := executeCommand(t, newHydrateCmd(), name, "--target", "claude-code", "--no-warnings")
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("hydrate %s: %v, want %q", name, err, want)
 		}
 	}
 }

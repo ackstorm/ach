@@ -185,7 +185,8 @@ ach-cli environment uninstall <environment> --only mcp/<name>
 
 `--only` installs or refreshes that one item and touches nothing else of the
 Environment. Use it to take a single MCP server into a folder without the
-rest, or to refresh one skill.
+rest, or to refresh one skill. `ach-cli search <name>` shows which Environment
+has it; hydrating the item's own name fails and prints the command to use.
 
 A folder that got an Environment through `--only` remembers the items you
 picked: `ach-cli environment hydrate` without `--only`, and `ach-cli launch
