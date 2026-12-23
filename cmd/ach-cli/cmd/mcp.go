@@ -302,7 +302,7 @@ func matchToolTerms(query string, server runtimeTarget, tool *mcp.Tool) (nameHit
 	return nameHits, ok
 }
 
-const mcpDiscoveryTimeout = 30 * time.Second
+var mcpDiscoveryTimeout = 30 * time.Second
 
 func readMCPTools(ctx context.Context, c cred, verbose bool, name string) ([]*mcp.Tool, error) {
 	tools, _, err := readMCPServer(ctx, c, verbose, name)

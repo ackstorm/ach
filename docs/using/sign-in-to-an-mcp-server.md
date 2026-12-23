@@ -83,6 +83,20 @@ server (for example a Google or GitHub account); approve it there.
 Finish the sign-in in the browser that opened it. A link copied into another
 browser or browser profile is refused.
 
+This is the tool's own sign-in. `ach-cli mcp login` is a different one: it
+serves `ach-cli mcp call` and does not connect the server in your tool.
+
+### In OpenChamber
+
+Press **Sign in** next to the server in the MCP panel. You can also ask the
+assistant to do it: it gives you a link, and a card where you paste the address
+your browser ends on. Do not paste that address in the chat.
+
+OpenChamber runs its own OpenCode server. `opencode mcp auth <server>` typed in
+a terminal signs in to another one, and OpenChamber keeps showing **Sign in**;
+add `--server http://127.0.0.1:<port>` with the port of OpenChamber's
+`opencode serve` process to reach the right one.
+
 ## Verify
 
 List again. The server shows as connected, and its tools appear in the tool.

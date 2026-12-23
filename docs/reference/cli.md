@@ -1536,6 +1536,8 @@ ACH profile. A local browser returns to the CLI automatically. Over SSH,
 use --device to confirm a code in any browser. With --no-browser, open
 the authorization URL on your own machine and paste the final loopback
 URL into this terminal, even if the browser says it could not connect.
+This sign-in is for ach-cli mcp call. Claude Code, Codex and OpenCode each
+sign in to the server on their own.
 Use the exact server name shown by ach-cli mcp list for your active credential.
 
 Usage:

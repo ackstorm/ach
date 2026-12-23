@@ -21,7 +21,22 @@ search inside a skill or a plugin.
 
 All three take `-o json`.
 
-## Install one for every project
+## Global or a folder
+
+| | Global (`-g`) | A folder |
+|---|---|---|
+| Available | always, in every folder | only from that folder down |
+| Use it for | what you want at hand everywhere: the organisation's baseline, your team's Environment, tools you use every day | what only some work needs: one customer, system or task |
+
+Every global tool is loaded in every session, so keep global what you really use
+everywhere.
+
+In OpenChamber, a chat started without choosing a folder is not a folder of yours:
+it runs in its own directory, and what you install there is temporary and works only in
+that chat. Open a session in a folder (OpenChamber calls it a project) or install
+globally.
+
+## Install one globally
 
 ```bash
 ach-cli environment hydrate <environment> -g --target <tool>
@@ -102,9 +117,14 @@ A Prompt is a different thing: it is served to whoever names it, for example an
 agent whose system prompt is that Prompt, and `ach-cli` does not write it into a
 tool.
 
-OpenCode loads MCP servers when its service starts. After a hydrate, an
-`environment uninstall` (or a `local plugin` install, update or uninstall) that
-adds or removes one, run `opencode service restart`.
+OpenCode loads the MCP servers, skills and plugins a hydrate adds by itself,
+with no restart. When you hydrate with your sign-in, each new MCP server gives
+no tools until you [sign in to it](sign-in-to-an-mcp-server.md#sign-in) once in
+the tool; hydrate names them:
+
+```
+        hint sign in once to each new MCP server (mcp-zoho-crm-ro): opencode mcp auth <name>
+```
 
 Hydrate adds the folders it writes (`.ach/`, `.claude/`, `.agents/`, …) to a
 `.gitignore` in that folder, whole: they can hold your key. Skills your team
@@ -121,7 +141,7 @@ included, instead of being split into files. Hydrate lists it like any plugin
 |---|---|---|
 | Claude Code | registers the folder `.ach/<env>/native/claude-code/` in `.claude/settings.json` | trust the folder; the note reads `Claude Code loads <plugin> once you trust this folder` |
 | pi | adds the plugin folder to `packages` in `.pi/settings.json` | start pi with `pi -a`; the note reads `pi loads <plugin> only in a trusted project (pi -a)` |
-| OpenCode | adds the plugin folder to `plugins` in `.opencode/opencode.json` | run `opencode service restart`; the note reads `OpenCode loads <plugin> when its service starts (opencode service restart)` |
+| OpenCode | adds the plugin folder to `plugins` in `.opencode/opencode.json` | nothing |
 | Codex | runs `codex plugin marketplace add` and `codex plugin add` | approve the plugin's hooks when Codex asks; the note reads `Codex installs plugins for your user: <plugin> is active in every folder, and Codex may ask you to approve its hooks` |
 | Antigravity | copies the plugin to `.agents/plugins/<plugin>/` | nothing |
 

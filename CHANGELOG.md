@@ -23,6 +23,14 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 - `ach-cli a2a search` without words lists every agent, like `ach-cli a2a list`, instead of failing.
 - The OpenCode bootstrap skill and the `ach-cli` plugin's skill tell the assistant to find an agent with `ach-cli a2a list` and call it with `ach-cli a2a call`, with nothing to install.
 - A call refused by a `BackendQuota` says how many calls the limit allows (`the daily perUser call quota (10 calls) of BackendQuota/image-generator is reached; it resets at …`), and the forwarder logs who was refused (`forwarder: quota reached; refusing`, with `owner`, `team`, `quota` and `limit`).
+- `ach-cli environment hydrate` names the MCP servers and agents it added and where to sign in to them, on every hydrate that adds one and not only on the first. In an OpenChamber session it points to OpenChamber's MCP panel.
+- `ach-cli` no longer asks for `opencode service restart`: OpenCode loads added MCP servers and plugins by itself (checked on OpenCode 2.6.7). What a new server needs is its sign-in.
+- The OpenCode bootstrap skill and the `ach-cli` plugin's skill explain when to install an Environment globally and when in a folder, warn that an install in an OpenChamber chat is temporary and works only there, and sign in to MCP servers on OpenChamber's own OpenCode server.
+- `ach-cli mcp login` says that its sign-in serves `ach-cli` only; Claude Code, Codex and OpenCode sign in to the server on their own.
+
+### Fixed
+
+- `ach-cli mcp login` no longer fails when the sign-in was saved but the server is slow to list its tools: it prints a warning and exits 0.
 
 ## [1.4.3] - 2026-12-19
 

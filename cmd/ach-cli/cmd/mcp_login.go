@@ -34,6 +34,8 @@ ACH profile. A local browser returns to the CLI automatically. Over SSH,
 use --device to confirm a code in any browser. With --no-browser, open
 the authorization URL on your own machine and paste the final loopback
 URL into this terminal, even if the browser says it could not connect.
+This sign-in is for ach-cli mcp call. Claude Code, Codex and OpenCode each
+sign in to the server on their own.
 Use the exact server name shown by ach-cli mcp list for your active credential.`,
 		Example: "  ach-cli mcp login mcp-zoho-crm-ro",
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -65,10 +67,16 @@ Use the exact server name shown by ach-cli mcp list for your active credential.`
 				return err
 			}
 			tools, err := cachedMCPTools(ctx, c, flags.Verbose, name, true)
+			if errors.Is(err, context.DeadlineExceeded) {
+				_, err = fmt.Fprintf(cmd.ErrOrStderr(), "warning: signed in to %s, but it did not list its tools in time; "+
+					"check later with ach-cli mcp describe %s\n", name, name)
+				return err
+			}
 			if err != nil {
 				return fmt.Errorf("check access to %s with the active ACH credential: %w", name, err)
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Authenticated MCP session for %s (%d tools).\n", name, len(tools))
+			_, err = fmt.Fprintf(cmd.OutOrStdout(),
+				"Signed in to %s for ach-cli (%d tools). A coding tool signs in to it on its own.\n", name, len(tools))
 			return err
 		},
 	}

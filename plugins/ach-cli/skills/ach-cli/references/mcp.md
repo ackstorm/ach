@@ -76,8 +76,11 @@ Always list what the tool already has before adding anything. A server that is l
 already configured, even when it says it needs authentication: only sign in to it.
 Adding it again creates a duplicate under another name.
 
+Signing in here is the tool's own sign-in, once per server. `ach-cli mcp login` is another one,
+only for `ach-cli mcp call`: it does not connect a server in Claude Code, Codex or OpenCode.
+
 The Codex and OpenCode sign-in commands wait for a browser and hang the session in the
-foreground. Never run them directly: use the recipe below the table.
+foreground. Never run them directly: use the recipes below.
 
 | Tool | List | Sign in |
 |---|---|---|
@@ -85,16 +88,62 @@ foreground. Never run them directly: use the recipe below the table.
 | Codex | `codex mcp list` | `codex mcp login <server>` |
 | OpenCode | `opencode mcp list` | `opencode mcp auth <server>` |
 
-One server at a time, with the tool's sign-in command:
+Codex, one server at a time:
 
 ```bash
 LOG="${TMPDIR:-/tmp}/mcp-auth-<server>.log"
-nohup opencode mcp auth <server> </dev/null >"$LOG" 2>&1 &    # or: codex mcp login <server>
+nohup codex mcp login <server> </dev/null >"$LOG" 2>&1 &
 for i in $(seq 1 20); do grep -q http "$LOG" && break; sleep 1; done; cat "$LOG"
 ```
 
 Give the link to the user and wait for them to say they approved; do not poll. Then
 check the tool's list.
+
+### OpenCode
+
+**In OpenChamber** (`OPENCODE_CLIENT` is `openchamber`), OpenChamber runs its own OpenCode server.
+A plain `opencode mcp` command talks to a different one: it says "connected" and this session
+gets nothing. Find OpenChamber's server; the address this prints is `<url>` below:
+
+```bash
+p=$$
+while [ "${p:-0}" -gt 1 ]; do
+  port=$(ps -o args= -p "$p" | sed -n 's/.*opencode serve .*--port[ =]\([0-9][0-9]*\).*/\1/p')
+  [ -n "$port" ] && { echo "http://127.0.0.1:$port"; break; }
+  p=$(ps -o ppid= -p "$p" | tr -d ' ')
+done
+```
+
+Its password is already in the environment: never print it. If this prints nothing, ask the user
+to press **Sign in** next to the server in OpenChamber's MCP panel instead.
+
+**Anywhere else**, leave `--server <url>` out of the commands below.
+
+1. From the folder of the install, `opencode mcp list --server <url>` shows which servers need
+   sign-in. "No MCP servers configured" right after an install: wait 3 seconds and run it again.
+2. Start the sign-in in the background, one server at a time:
+
+   ```bash
+   LOG="${TMPDIR:-/tmp}/mcp-auth-<server>.log"
+   nohup opencode mcp auth <server> --server <url> </dev/null >"$LOG" 2>&1 &
+   for i in $(seq 1 20); do grep -q http "$LOG" && break; sleep 1; done; cat "$LOG"
+   ```
+
+3. Give the user the authorization link. If their browser is on another machine (OpenChamber,
+   SSH), it ends on a `http://127.0.0.1` page that does not open: they copy that full address.
+   It never goes in the chat.
+   - With the `openchamber_secret` tool: call it right after giving the link (action
+     `secret.run`), asking for the address as `CALLBACK_URL` and running
+     `curl -sS "$CALLBACK_URL"`.
+   - Without it: in OpenChamber, the user presses **Sign in** in the MCP panel instead. Elsewhere
+     they run `opencode mcp auth <server>` in their own terminal on this machine and paste the
+     address into its prompt.
+4. Check with `opencode mcp list --server <url>`, then call one read-only tool of the server from
+   this session. `connected` in the list is not enough.
+
+If the browser shows "OpenChamber cannot finish this sign-in from here", that server was set up
+with OpenChamber's **Sign in** button: the user presses that button again. A server shown as
+disabled is turned on in the same panel. Never edit its entry.
 
 ## A server the tool does not show
 

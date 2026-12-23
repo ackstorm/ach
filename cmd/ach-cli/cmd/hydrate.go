@@ -755,7 +755,7 @@ func firstNotice(results []hydrate.Result) string {
 }
 
 // summaryMeta carries the scope + credential context the post-hydrate output
-// needs: the header's scope, the Models line and the first-run hints
+// needs: the header's scope, the Models line and the hints
 // (suppressed by --no-warnings). Computed at the cobra layer from the resolved
 // inputs so renderHydrate stays a pure renderer.
 type summaryMeta struct {
@@ -819,7 +819,7 @@ func hydrateHeader(u *ui, env string, targets []string, meta summaryMeta) {
 // renderHydrate prints everything after the header: the item changes (one
 // block per target when there are several), the Finished line, then the
 // Models line, the Environment's notice, the engine's held-back notes (on eu,
-// stderr) and, on a first hydrate only, the hints.
+// stderr) and the hints.
 func renderHydrate(u, eu *ui, results []hydrate.Result, meta summaryMeta, took time.Duration,
 	engineErr *bytes.Buffer) {
 	u.targetItems(results, "up to date")
@@ -940,6 +940,11 @@ func modelsLine(u *ui, results []hydrate.Result, meta summaryMeta) {
 	}
 }
 
+// openChamberLogin replaces OpenCode's command in an OpenChamber session, whose
+// OpenCode server is not the one a plain `opencode mcp auth` signs in.
+const openChamberLogin = "press Sign in in OpenChamber's MCP panel, or ask the assistant " +
+	"(a plain opencode mcp auth signs in to another OpenCode)"
+
 // mcpLoginCmd is each tool's one-time MCP sign-in command.
 var mcpLoginCmd = map[string]string{
 	"claude-code": "claude mcp login <name>",
@@ -947,23 +952,16 @@ var mcpLoginCmd = map[string]string{
 	"opencode":    "opencode mcp auth <name>",
 }
 
-// hydrateHints are the next steps worth saying once: after a clone (how to
-// update), and on a first hydrate (MCP sign-in for a person, ek- for a pk-).
+// hydrateHints are the next steps: after a clone (how to update), on any
+// hydrate that adds MCP servers a person signs in to, and on a first hydrate
+// with a pk- (ek- for a workload).
 func hydrateHints(results []hydrate.Result, meta summaryMeta) []string {
 	var hints []string
 	if meta.cloneDir != "" {
 		hints = append(hints, fmt.Sprintf("cd %s && ach-cli environment hydrate  — to update later", meta.cloneDir))
 	}
-	first := false
-	var logins []string
-	for _, r := range results {
-		first = first || r.FirstRun
-		if c, ok := mcpLoginCmd[r.PlatformID]; ok && addsMCP(r) {
-			logins = append(logins, c)
-		}
-	}
-	if !meta.dryRun && opencodeServersChanged(results) {
-		hints = append(hints, opencodeRestartHint)
+	if h := signInHint(results); h != "" && meta.oauth && !meta.dryRun {
+		hints = append(hints, h)
 	}
 	for _, r := range results {
 		if !meta.dryRun && r.PlatformID == codexTarget && r.InstructionLoaderWritten {
@@ -971,33 +969,47 @@ func hydrateHints(results []hydrate.Result, meta summaryMeta) []string {
 			break
 		}
 	}
-	if !first {
-		return hints
-	}
-	switch {
-	case meta.oauth:
-		// An OAuth session also classifies as pk-, but the ek- hint is for
-		// unattended workloads, never a person's interactive session.
-		if len(logins) > 0 {
-			hints = append(hints, "MCP servers sign in on first use: "+strings.Join(logins, " / "))
-		}
-	case meta.keyPrefix == keys.PrefixPk:
+	// An OAuth session also classifies as pk-, but the ek- hint is for
+	// unattended workloads, never a person's interactive session.
+	first := slices.ContainsFunc(results, func(r hydrate.Result) bool { return r.FirstRun })
+	if first && !meta.oauth && meta.keyPrefix == keys.PrefixPk {
 		hints = append(hints, "pk- is not Environment-scoped; Environment workloads (CI/agents) want an ek- key")
 	}
 	return hints
 }
 
-func addsMCP(r hydrate.Result) bool {
-	for _, c := range r.Changes {
-		if c.Op == hydrate.OpAdd && c.Kind == kindMCP {
-			return true
+// signInHint names the MCP servers and A2A agents (written as MCP servers) this
+// run added and where each tool signs in to them; "" when it added none.
+func signInHint(results []hydrate.Result) string {
+	var names, logins []string
+	for _, r := range results {
+		login, ok := mcpLoginCmd[r.PlatformID]
+		if !ok {
+			continue
+		}
+		if r.PlatformID == opencodeTarget && os.Getenv("OPENCODE_CLIENT") == "openchamber" {
+			login = openChamberLogin
+		}
+		for _, c := range r.Changes {
+			if c.Op == hydrate.OpAdd && (c.Kind == kindMCP || c.Kind == kindA2A) {
+				names = append(names, c.Name)
+				if !slices.Contains(logins, login) {
+					logins = append(logins, login)
+				}
+			}
 		}
 	}
-	return false
+	if len(names) == 0 {
+		return ""
+	}
+	slices.Sort(names)
+	return fmt.Sprintf("sign in once to each new MCP server (%s): %s",
+		strings.Join(slices.Compact(names), ", "), strings.Join(logins, " / "))
 }
 
 const (
 	kindMCP        = "mcp"
+	kindA2A        = "a2a"
 	opencodeTarget = "opencode"
 	codexTarget    = "codex"
 )
@@ -1006,32 +1018,6 @@ const (
 // which Codex runs only once the user approves it.
 const codexHookHint = "codex, then /hooks  — approve the ACH instructions hook; " +
 	"a project hook also needs a trusted project"
-
-// opencodeRestartHint is printed when ach-cli adds or removes an MCP server
-// for OpenCode (hydrate, environment uninstall and local plugin commands).
-const opencodeRestartHint = "opencode service restart  — OpenCode loads MCP servers when its service starts"
-
-// opencodeServersChanged reports an OpenCode result that added or removed a
-// server.
-func opencodeServersChanged(results []hydrate.Result) bool {
-	for _, r := range results {
-		if r.PlatformID == opencodeTarget && changesServers(r) {
-			return true
-		}
-	}
-	return false
-}
-
-// changesServers reports an MCP server or A2A agent (written as an MCP server)
-// added or removed.
-func changesServers(r hydrate.Result) bool {
-	for _, c := range r.Changes {
-		if (c.Kind == kindMCP || c.Kind == "a2a") && (c.Op == hydrate.OpAdd || c.Op == hydrate.OpRemove) {
-			return true
-		}
-	}
-	return false
-}
 
 func countNoun(n int, singular, plural string) string {
 	if n == 1 {

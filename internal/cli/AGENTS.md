@@ -132,16 +132,12 @@ updated, `-` removed, `!` kept/edited, `✓` installed in status), collapsed to
 `… N more (--verbose)` after 8. `Finished` closes every successful run with the
 result + elapsed time; the Environment's notice, the engine's `note:`/`warning:`
 lines (buffered by the CLI, re-emitted as `Note`/`Warning`) and `hint`s come
-AFTER it. Hints only on a first hydrate of that Environment+target (or a clone), except
-`opencode service restart`, printed on any hydrate or `environment uninstall`
-(not `--dry-run`) that adds or removes an MCP server or A2A agent for OpenCode,
-and `codex, then /hooks`, printed on any hydrate (not
-`--dry-run`) that writes the Codex instructions hook (`InstructionLoaderWritten`)
-(`opencodeServersChanged`). `local plugin
-install|update|uninstall` print the same hint (`opencodeRestartHint`, on stderr,
-once per run, not `--dry-run`) when the opencode record's server keys change
-(`mcp.servers.<id>`, or `mcp.<id>` from before the OpenCode 2 format)
-(`serverHints`).
+AFTER it. Hints: a hydrate (not `--dry-run`) that adds MCP servers or A2A agents
+with an OAuth session names them and each tool's sign-in command (`signInHint`;
+with `OPENCODE_CLIENT=openchamber` it points to OpenChamber's MCP panel instead of
+`opencode mcp auth`); one that writes the Codex instructions hook
+(`InstructionLoaderWritten`) prints `codex, then /hooks`; a clone and a first
+hydrate with a `pk-` have their own.
 Color only on a TTY without `NO_COLOR`. Errors from every command are
 `error: <msg>` + `hint: …` (`exit.DispatchAndRender`).
 The item list is not tracked by the engine: `hydrate.DiffItems(prev, next)`
@@ -612,7 +608,7 @@ command (`ErrToolMissing`) warns, records no row, and the next hydrate tries aga
 |---|---|---|
 | claude-code | `extraKnownMarketplaces["ach-<env>-<8 hex>"]` (directory source = `.ach/<env>/native/claude-code`) and `enabledPlugins["<plugin>@ach-<env>-<8 hex>"]` in `.claude/settings.json` | loads once the folder is trusted |
 | pi | absolute folder in `packages` of `.pi/settings.json` | loads only in a trusted project (`pi -a`) |
-| opencode | absolute folder in `plugins` of `.opencode/opencode.json` | loads when the service starts (`opencode service restart`) |
+| opencode | absolute folder in `plugins` of `.opencode/opencode.json` | loads by itself |
 | codex | `codex plugin marketplace add <abs>/.ach/<env>/native/codex`, then `codex plugin add <plugin>@ach-<env>-<8 hex>`; uninstall runs `plugin remove`, then `marketplace remove` | active for the user; Codex may ask to approve the plugin's hooks |
 | antigravity | copy at `.agents/plugins/<plugin>/` plus the marker `.ach-native` | none |
 
@@ -767,8 +763,17 @@ is not ground truth.**
   subagent. An unknown key such as `enabled` is dropped silently, and an entry
   with an unknown `type` is dropped whole. `opencode mcp list` prints "No MCP
   servers configured" in a container without a login even for a server written
-  by `opencode mcp add`, so it is not a usable check there. OpenCode loads MCP
-  servers when its service starts: `opencode service restart` after a change.
+  by `opencode mcp add`, so it is not a usable check there. A running
+  server loads an MCP server or a plugin folder added to the project or global config,
+  and reloads a plugin whose files change, without a restart (measured on 2.6.7);
+  an MCP server stays `needs_auth` and gives no tools until its own sign-in.
+- OpenChamber 2.11.2 runs its own `opencode serve --port <n>`, apart from the
+  background service `opencode mcp list|auth` uses. A sign-in through the service is
+  stored but OpenChamber's server keeps `needs_auth`; `opencode mcp auth <name>
+  --server http://127.0.0.1:<n>` connects it at once. Its session shells carry
+  `OPENCODE_CLIENT=openchamber` and the server's `OPENCODE_PASSWORD`; the port is only
+  in the server's command line. OpenChamber's Sign in button writes an `oauth` block
+  into the entry in `opencode.json`; `--server` writes nothing.
 - Antigravity CLI 1.5.14: `~/.gemini/config/mcp_config.json` loads, with
   `serverUrl` and also with `url` + `"type": "http"`; `agy mcp add` writes only
   that user file (`{"disabled": false, "serverUrl": …}`) and has no scope flag.
