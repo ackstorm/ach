@@ -386,9 +386,10 @@ release-cut: ## Cut a release: open the `chore(release): vX.Y.Z` PR, wait for ev
 	sha=$$(git rev-parse release/v$(VERSION)); \
 	for i in $$(seq 1 30); do \
 		ci=$$(gh run list --commit $$sha --workflow ci.yml --json databaseId -q '.[0].databaseId'); \
-		[ -n "$$ci" ] && break; sleep 10; \
+		e2e=$$(gh run list --commit $$sha --workflow e2e.yml --json databaseId -q '.[0].databaseId'); \
+		[ -n "$$ci" ] && [ -n "$$e2e" ] && break; sleep 10; \
 	done; \
-	[ -n "$$ci" ] || { echo "ERROR: no ci run started for $$sha within 5 min" >&2; exit 1; }; \
+	[ -n "$$ci" ] && [ -n "$$e2e" ] || { echo "ERROR: ci or e2e did not start for $$sha within 5 min" >&2; exit 1; }; \
 	echo "Waiting for every workflow run on $$sha (up to 60 min)..."; \
 	for run in $$(gh run list --commit $$sha --json databaseId -q '.[].databaseId'); do \
 		timeout 3600 gh run watch $$run --exit-status --interval 30 >/dev/null || \
@@ -817,10 +818,7 @@ e2e-full: ## cluster-up → e2e-run (cluster KEPT up; run `make cluster-down` to
 	# No trap/teardown: the cluster is intentionally left running after the
 	# suite (pass OR fail) so a red run can be diagnosed live. Reclaim with
 	# `make cluster-down`. For a clean-room run: `make cluster-down && make
-	# e2e-full`. NOTE: NO workflow calls this target, or runs e2e at all —
-	# ci.yml dropped e2e (#110) and nightly.yml (which did run cluster-up /
-	# e2e-run / cluster-down as separate steps) was deleted 2026-07-17. This
-	# target is the only e2e path there is; nothing runs it but a human.
+	# e2e-full`. e2e.yml calls this target on release/v* branches and on demand.
 	$(MAKE) cluster-up
 	$(MAKE) e2e-run
 
