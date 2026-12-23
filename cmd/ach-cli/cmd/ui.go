@@ -138,7 +138,7 @@ const (
 
 // progress is one status line redrawn in place while a command waits; only a
 // terminal shows it, and only once the wait passes progressDelay. It leaves the
-// cursor at column 0, so a warning printed meanwhile overwrites it.
+// cursor after the text: at column 0 a block cursor hides the spinner.
 type progress struct {
 	w           io.Writer
 	tty         bool
@@ -189,7 +189,7 @@ func (p *progress) run() {
 				label = ansi.Truncate(label, max(0, width-3-ansi.StringWidth(tail)), "")
 			}
 		}
-		_, _ = fmt.Fprintf(p.w, "\r\x1b[K%c %s%s\r", frames[i%len(frames)], label, tail)
+		_, _ = fmt.Fprintf(p.w, "\r\x1b[K%c %s%s", frames[i%len(frames)], label, tail)
 		select {
 		case <-p.quit:
 			_, _ = fmt.Fprint(p.w, "\r\x1b[K")
