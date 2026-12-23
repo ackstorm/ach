@@ -10,6 +10,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 - `ach-cli mcp call` prints the tool's input schema after the server's error when a tool fails, and the last line names the tool. `ach-cli a2a call` names the agent.
 - `ach-cli mcp call` with a tool name the server does not have lists the closest names instead of calling the server.
 - `ach-cli mcp call` prints structured content that the tool's text does not carry under `Structured result:`; before, only `-o json` showed it.
+- `ach-cli a2a search` without words lists every agent, like `ach-cli a2a list`, instead of failing.
+- The OpenCode bootstrap skill and the `ach-cli` plugin's skill tell the assistant to find an agent with `ach-cli a2a list` and call it with `ach-cli a2a call`, with nothing to install.
 
 ## [1.4.3] - 2026-12-19
 

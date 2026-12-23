@@ -53,7 +53,7 @@ Usage:
 Available Commands:
   call        Send a message to an agent
   list        List agents visible to the active credential
-  search      Find agents by name, description or skill
+  search      Find agents by name, description or skill; without words, list them all
 
 Flags:
   -h, --help   help for a2a
@@ -97,10 +97,10 @@ Flags:
 ### ach-cli a2a search
 
 ```text
-Find agents by name, description or skill
+Find agents by name, description or skill; without words, list them all
 
 Usage:
-  ach-cli a2a search <words...> [flags]
+  ach-cli a2a search [words...] [flags]
 
 Flags:
   -h, --help             help for search
