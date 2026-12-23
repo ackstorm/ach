@@ -122,9 +122,8 @@ func TestToolSessionLegacyGateway(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := json.Marshal(r)
-	if err != nil || !strings.Contains(string(b), "9007199254740993") || !strings.Contains(string(b), `"extension":true`) {
-		t.Fatalf("result %s, error %v", b, err)
+	if !strings.Contains(string(r.Raw), "9007199254740993") {
+		t.Fatalf("result %s", r.Raw)
 	}
 	_, err = callRuntimeTool(t.Context(), cs, "first", json.RawMessage(`{}`))
 	if err == nil || strings.Contains(err.Error(), "example-session") {

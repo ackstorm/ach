@@ -20,7 +20,6 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -186,11 +185,9 @@ empty "environments" list under -o json) and exits 0.`,
 				}
 				return serr
 			}
-			js, jerr := json.MarshalIndent(report, "", "  ")
-			if jerr != nil {
-				return &exit.CodedError{Code: exit.General, Msg: fmt.Sprintf("list: render JSON: %v", jerr), Wrapped: jerr}
+			if err := writeJSON(w, report); err != nil {
+				return err
 			}
-			_, _ = fmt.Fprintln(w, string(js))
 			return serr
 		},
 	}

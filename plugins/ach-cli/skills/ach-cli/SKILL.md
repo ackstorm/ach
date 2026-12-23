@@ -27,12 +27,12 @@ login` reads it on its own), or ask the user for it. Never guess a URL.
 
 When a user asks for a lookup and the server is missing from the session, run
 `ach-cli mcp search <words...>`. For a contact lookup, try `ach-cli mcp search zoho contacts`.
-Search shows each tool's required parameters. Run `ach-cli mcp describe <server>` to read the
-server's instructions, then `ach-cli mcp describe <server.tool>` for the tool's full description
-and input schema before calling it. Pass only the fields the schema names to
-`ach-cli mcp call <server.tool>` inline or from a file with `- < args.json`; when a
-tool fails, the CLI prints the server's error and the tool's input schema: correct every field
-from it at once. These commands use the active ACH credential from any directory.
+Use one or two keywords: every word must match. Search shows each tool's required parameters.
+Run `ach-cli mcp describe <server>` to read the server's instructions, then
+`ach-cli mcp describe <server.tool>` for the tool's description and parameters before calling
+it. Pass only those parameters to `ach-cli mcp call <server.tool>` inline or from a file with
+`- < args.json`. It prints what the tool returned; with `-o json`, read `.output`. A failure
+prints the error on stderr and exits 1. These commands use the active ACH credential from any directory.
 They work without installing a local server, hydrating an Environment, or editing the repo.
 See [MCP tools and A2A agents](references/mcp.md).
 

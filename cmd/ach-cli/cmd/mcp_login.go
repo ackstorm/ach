@@ -51,7 +51,7 @@ Use the exact server name shown by ach-cli mcp list for your active credential.`
 				return err
 			}
 			if !slices.ContainsFunc(targets, func(target runtimeTarget) bool { return target.Name == name }) {
-				return fmt.Errorf("MCP server %q is unavailable to the active credential", name)
+				return mcpServerNotFound(name)
 			}
 			resource := strings.TrimRight(c.BaseURL, "/") + "/mcp/" + url.PathEscape(name)
 			client := oauthlogin.Client{BaseURL: c.BaseURL, LoginHint: jwtSub(c.Bearer)}

@@ -308,7 +308,7 @@ func TestKeysList_QueryStatusAndColumns(t *testing.T) {
 	}
 
 	out, _, _, err = executeKeys(t, "", "list", "-o", "json")
-	if err != nil || !strings.Contains(out, `"key_id": "ekid_1"`) {
+	if err != nil || !strings.Contains(out, `"key_id":"ekid_1"`) {
 		t.Errorf("json: %v\n%s", err, out)
 	}
 }

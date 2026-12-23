@@ -2,17 +2,25 @@
 
 ## Use the shell from any directory
 
-Your active ACH credential can discover and call a remote tool without local MCP configuration. To look up a contact, start with `ach-cli mcp search zoho contacts`. Search shows each tool's required parameters; `ach-cli mcp describe <server>` adds the server's instructions. Copy the dotted tool name into `ach-cli mcp describe <server.tool>` to inspect its full description and input schema. You can pass a JSON object inline or read it from a file. For example, if search returns `mcp-zoho-crm-ro.crm_search_contacts`, run:
+Your active ACH credential can discover and call a remote tool without local MCP configuration. To look up a contact, start with `ach-cli mcp search zoho contacts`. Search shows each tool's required parameters; `ach-cli mcp describe <server>` adds the server's instructions. Copy the tool name into `ach-cli mcp describe <server.tool>` to read its description and parameters. You can pass a JSON object inline or read it from a file. For example, if search returns `mcp-zoho-crm-ro.crm_search_contacts`, run:
 
 ```bash
 ach-cli mcp describe mcp-zoho-crm-ro
-ach-cli mcp describe mcp-zoho-crm-ro.crm_search_contacts -o json
+ach-cli mcp describe mcp-zoho-crm-ro.crm_search_contacts
 ach-cli mcp call mcp-zoho-crm-ro.crm_search_contacts - -o json < args.json
 ```
 
-When a tool fails, `mcp call` prints the server's error and the tool's input schema. A tool name the server does not have is not called: the error lists the closest names. Structured content that the tool's text does not carry follows it under `Structured result:`.
+`mcp call` prints what the tool returned, as it returned it. With `-o json` it prints one object with the same fields for every tool:
 
-Search groups results by server, with the strongest matching group first. Within each group, tools matching more words come first. A tool can match words from its own name and description and from the server's. Search and `mcp list --tools` check your server grants on every run and reuse tool metadata for five minutes. Add `--refresh` to read the inventory again. If some servers need sign-in, the command lists them on stderr and succeeds when the other servers respond. In JSON, check `errors` for the skipped names. If every queried server needs sign-in or any query fails for another reason, the command exits nonzero.
+```json
+{"tool":"mcp-zoho-crm-ro.crm_search_contacts","isError":false,"output":{"count":1}}
+```
+
+`output` holds the tool's structured content, or its text when there is none, nested as JSON when it is a JSON object or list. When a tool fails, its error goes to stderr and the exit code is 1.
+
+Search takes one or more words, and every word must match the tool or its server. It lists the matching servers first and then the matching tools, those that match by name on top. When nothing matches, try a single word.
+
+Search and `mcp list --tools` check your server grants on every run and reuse each server's tools for 24 hours. Add `--refresh` to read them again. If some servers need sign-in, the command names them on stderr and succeeds when the other servers respond. In JSON, check `errors` for the skipped names. If every queried server needs sign-in or any query fails for another reason, the command exits nonzero.
 
 If the server asks for provider consent, run `ach-cli mcp login <server>` with your personal login, approve access in the browser, and retry.
 

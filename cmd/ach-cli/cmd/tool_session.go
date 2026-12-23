@@ -29,8 +29,6 @@ type runtimeToolResult struct {
 	Raw json.RawMessage
 }
 
-func (r runtimeToolResult) MarshalJSON() ([]byte, error) { return r.Raw.MarshalJSON() }
-
 func openToolSession(ctx context.Context, c cred, verbose bool, kind, name string) (*toolSession, error) {
 	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\%?#") {
 		return nil, fmt.Errorf("invalid %s name %q", kind, name)

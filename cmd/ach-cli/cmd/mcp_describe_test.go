@@ -69,79 +69,41 @@ func TestMCPDescribeGolden(t *testing.T) {
 		{[]string{"describe", "shop"}, `Shop orders.
 Find an order with orders_search.
 
-SERVER  TOOL                REQUIRED          DESCRIPTION
-shop    shop.orders_search  status, customer  Find orders.
-shop    shop.ping
+TOOL                REQUIRED          DESCRIPTION
+shop.orders_search  status, customer  Find orders.
+shop.ping
 `, false},
-		{[]string{"describe", "shop", "-o", "json"}, `{
-  "name": "shop",
-  "instructions": "Shop orders.\nFind an order with orders_search.",
-  "tools": [
-    {
-      "name": "shop.orders_search",
-      "description": "Find orders.",
-      "required": [
-        "status",
-        "customer"
-      ]
-    },
-    {
-      "name": "shop.ping"
-    }
-  ]
-}
+		{[]string{"describe", "shop", "-o", "json"}, `{"name":"shop",` +
+			`"instructions":"Shop orders.\nFind an order with orders_search.",` +
+			`"tools":[{"name":"shop.orders_search","description":"Find orders.","required":["status","customer"]},` +
+			`{"name":"shop.ping"}]}
 `, false},
-		{[]string{"search", "orders"}, `SERVER  TOOL                REQUIRED          DESCRIPTION
-shop
-shop    shop.orders_search  status, customer  Find orders.
+		{[]string{"list"}, "SERVER\nshop\n", false},
+		{[]string{"list", "-o", "json"}, `{"servers":[{"name":"shop"}]}
 `, false},
-		{[]string{"describe", "shop", "orders_search"}, `shop  shop.orders_search
-Find orders.
+		{[]string{"search", "shop"}, "SERVER\nshop\n", false},
+		{[]string{"search", "orders"}, `TOOL                REQUIRED          DESCRIPTION
+shop.orders_search  status, customer  Find orders.
+`, false},
+		{[]string{"search", "orders", "-o", "json"}, `{"servers":[],` +
+			`"tools":[{"name":"shop.orders_search","description":"Find orders.","required":["status","customer"]}]}
+`, false},
+		{[]string{"describe", "shop", "orders_search"}, `Find orders.
 Dates are ISO 8601.
 
-Input schema
-{
-  "properties": {
-    "customer": {
-      "properties": {
-        "email": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "email"
-      ],
-      "type": "object"
-    },
-    "limit": {
-      "default": 50,
-      "maximum": 200,
-      "minimum": 1,
-      "type": "integer"
-    },
-    "note": {
-      "description": "Free text",
-      "type": "string"
-    },
-    "status": {
-      "enum": [
-        "open",
-        "paid"
-      ],
-      "type": "string"
-    }
-  },
-  "required": [
-    "status",
-    "customer"
-  ],
-  "type": "object"
-}
+PARAMETERS
+  customer <object> -required-
+    properties: {"email":{"type":"string"}}
+    required: email
+  status <string> -required-
+    enum: open, paid
+  limit <integer>
+    default: 50, maximum: 200, minimum: 1
+  note <string>
+    Free text
 `, false},
-		{[]string{"call", "shop", "orders_search", `{"customer":{}}`}, `1 validation error for call[orders_search]
-status
-  Missing required argument
-` + paramsLine + "\n", true},
+		{[]string{"describe", "shop.ping"}, "No parameters.\n", false},
+		{[]string{"call", "shop", "orders_search", `{"customer":{}}`}, "", true},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
 			parent := newMCPCmd()

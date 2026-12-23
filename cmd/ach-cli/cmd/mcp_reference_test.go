@@ -43,7 +43,7 @@ func TestMCPCommandReferences(t *testing.T) {
 		fails  bool
 	}{
 		{[]string{"describe", "crm.eu"}, "", "auth_status", false},
-		{[]string{"describe", "crm.eu.auth_status"}, "", "Input schema", false},
+		{[]string{"describe", "crm.eu.auth_status"}, "", "No parameters.", false},
 		{[]string{"call", "crm.eu.auth_status"}, "", "auth_status {}", false},
 		{[]string{"call", "crm.eu.contacts", `{"n":9007199254740993}`}, "", `crm.eu.contacts {"n":9007199254740993}`, false},
 		{[]string{"call", "crm.eu.sales.lookup", "-"}, "{\"n\":1}\n", `sales.lookup {"n":1}`, false},
@@ -53,12 +53,12 @@ func TestMCPCommandReferences(t *testing.T) {
 		{[]string{"call", "crm.eu", "null"}, "", "null {}", false},
 		{[]string{"call", "crm.eu.auth_status", "[]"}, "", "valid JSON object", true},
 		{[]string{"call", "crm.eu.auth_status", "null"}, "", "valid JSON object", true},
-		{[]string{"describe", "crm.other", "lookup"}, "", `MCP server "crm.other" is unavailable to this credential`, true},
-		{[]string{"call", "crm.other", "lookup"}, "", `MCP server "crm.other" is unavailable to this credential`, true},
-		{[]string{"describe", "hidden"}, "", `MCP server "hidden" is unavailable to this credential`, true},
-		{[]string{"call", "hidden", "tool"}, "", `MCP server "hidden" is unavailable to this credential`, true},
-		{[]string{"call", "hidden.tool", "{}"}, "", `MCP server "hidden.tool" is unavailable to this credential`, true},
-		{[]string{"call", "nonexistent", "tool"}, "", `MCP server "nonexistent" is unavailable to this credential`, true},
+		{[]string{"describe", "crm.other", "lookup"}, "", `MCP server "crm.other" not found`, true},
+		{[]string{"call", "crm.other", "lookup"}, "", `MCP server "crm.other" not found`, true},
+		{[]string{"describe", "hidden"}, "", `MCP server "hidden" not found`, true},
+		{[]string{"call", "hidden", "tool"}, "", `MCP server "hidden" not found`, true},
+		{[]string{"call", "hidden.tool", "{}"}, "", `MCP server "hidden" not found`, true},
+		{[]string{"call", "nonexistent", "tool"}, "", `MCP server "nonexistent" not found`, true},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
 			cmd := newMCPCmd()

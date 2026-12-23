@@ -14,7 +14,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func TestMCPSearchRanksToolsAndServers(t *testing.T) {
+func TestMCPSearchMatchesEveryWord(t *testing.T) {
 	credTestEnv(t)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/platform/hydrate/version", func(w http.ResponseWriter, _ *http.Request) {
@@ -22,7 +22,8 @@ func TestMCPSearchRanksToolsAndServers(t *testing.T) {
  {"kind":"mcp","name":"aws-ec2"},{"kind":"mcp","name":"zoho"},{"kind":"mcp","name":"billing"}]}`))
 	})
 	mux.HandleFunc("/v1/mcp/server", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`[{"server_name":"billing"},{"server_name":"zoho"},{"server_name":"aws-ec2"}]`))
+		_, _ = w.Write([]byte(`[{"server_name":"billing"},{"server_name":"zoho","description":"Sales records"},
+ {"server_name":"aws-ec2"}]`))
 	})
 	for server, tools := range map[string]map[string]string{
 		"aws-ec2": {
@@ -53,12 +54,16 @@ func TestMCPSearchRanksToolsAndServers(t *testing.T) {
 		query string
 		want  []string
 	}{
-		{"Ec2 instance PRICE price", []string{
-			"aws-ec2", "instance_price", "a_rates", "z_rates", "instance_details", "billing", "price",
-		}},
-		{"who is the contact at a company", []string{"zoho", "search_contacts", "find_company"}},
-		{"auth revoke", []string{"zoho", "auth_revoke"}},
-		{"unfindable", nil},
+		// Names first, then descriptions; a word can come from the server.
+		{"PRICE", []string{"aws-ec2.instance_price", "billing.price", "aws-ec2.a_rates", "aws-ec2.z_rates"}},
+		{"ec2 price", []string{"aws-ec2.instance_price", "aws-ec2.a_rates", "aws-ec2.z_rates"}},
+		{"sales contacts", []string{"zoho.search_contacts"}},
+		{"instance contacts", nil},
+		// A server's own words do not list all its tools.
+		{"zoho", []string{"zoho"}},
+		{"zoho sales", []string{"zoho"}},
+		{"ec2", []string{"aws-ec2"}},
+		{"price,rates", nil},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			args := append([]string{"search", "-o", "json"}, strings.Fields(tc.query)...)
@@ -70,9 +75,9 @@ func TestMCPSearchRanksToolsAndServers(t *testing.T) {
 			var names []string
 			for _, server := range inventory.Servers {
 				names = append(names, server.Name)
-				for _, tool := range server.Tools {
-					names = append(names, tool.Name)
-				}
+			}
+			for _, tool := range inventory.Tools {
+				names = append(names, tool.Name)
 			}
 			if !slices.Equal(names, tc.want) {
 				t.Errorf("matches = %v, want %v", names, tc.want)
@@ -80,7 +85,7 @@ func TestMCPSearchRanksToolsAndServers(t *testing.T) {
 		})
 	}
 	out, stderr, _, err := executeCommand(t, newMCPCmd(), "search", "unfindable")
-	if err != nil || !strings.Contains(out+stderr, "fewer words") {
-		t.Errorf("no-match hint: %v, stdout %q, stderr %q", err, out, stderr)
+	if err != nil || out != "" || stderr != "No matches.\n" {
+		t.Errorf("no match: %v, stdout %q, stderr %q", err, out, stderr)
 	}
 }

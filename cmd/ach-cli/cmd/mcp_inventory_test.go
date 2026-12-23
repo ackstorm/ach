@@ -43,7 +43,7 @@ func TestMCPInventorySkippedServers(t *testing.T) {
 			if err != nil {
 				message = err.Error()
 			}
-			if !strings.Contains(message, "1 server skipped, sign-in needed: calendar") ||
+			if !strings.Contains(message, "sign-in needed: calendar") ||
 				!strings.Contains(out.String(), "auth_required") || strings.Count(strings.TrimSpace(message), "\n") != 0 {
 				t.Fatalf("diagnostic %q, output %s", message, out.String())
 			}
@@ -58,14 +58,9 @@ func TestMCPDisplayedReferencesDisambiguateTargets(t *testing.T) {
 	servers := []runtimeTarget{{Name: "crm"}, {Name: "crm.eu"}}
 	tools := []*mcp.Tool{{Name: "eu.lookup"}, {Name: "eu"}, {Name: "read"}, {Name: "crm.read"}, {Name: "contacts"}}
 	want := []string{"crm eu.lookup", "crm eu", "crm read", "crm.read", "crm.contacts"}
-	summary := mcpServerSummary{Name: "crm"}
-	for _, tool := range tools {
-		summary.Tools = append(summary.Tools, summarizeTool(tool))
-	}
-	summary.setToolReferences(servers, tools)
-	for i, tool := range summary.Tools {
-		if tool.reference != want[i] {
-			t.Errorf("%s displayed as %q, want %q", tool.Name, tool.reference, want[i])
+	for i, tool := range summarizeTools(servers, "crm", tools) {
+		if tool.Name != want[i] {
+			t.Errorf("%s displayed as %q, want %q", tools[i].Name, tool.Name, want[i])
 		}
 	}
 }

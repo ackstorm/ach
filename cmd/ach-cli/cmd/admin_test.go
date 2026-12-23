@@ -801,7 +801,7 @@ func TestAdminKeysList_JSONKeepsReasons(t *testing.T) {
 	if err != nil || code != exit.OK {
 		t.Fatalf("code=%d err=%v", code, err)
 	}
-	if !strings.Contains(out, `"reasons": [`) || !strings.Contains(out, `"idp_refused"`) {
+	if !strings.Contains(out, `"reasons":[`) || !strings.Contains(out, `"idp_refused"`) {
 		t.Fatalf("reasons missing:\n%s", out)
 	}
 }

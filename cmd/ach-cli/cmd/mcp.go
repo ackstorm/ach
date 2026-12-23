@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"reflect"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -18,6 +17,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
+
+	"github.com/ackstorm/ach/internal/cli/render"
 )
 
 func init() { rootCmd.AddCommand(newMCPCmd(), newA2ACmd()) }
@@ -32,7 +33,6 @@ type mcpToolSummary struct {
 	Name        string   `json:"name"`
 	Description string   `json:"description,omitempty"`
 	Required    []string `json:"required,omitempty"`
-	reference   string
 }
 
 type mcpServerSummary struct {
@@ -50,61 +50,46 @@ type mcpQueryFailure struct {
 
 type mcpInventory struct {
 	Servers   []mcpServerSummary `json:"servers"`
+	Tools     []mcpToolSummary   `json:"tools,omitzero"` // nil when the command does not list tools
 	Errors    []mcpQueryFailure  `json:"errors,omitempty"`
 	attempted int
 }
 
 func (v mcpInventory) write(cmd *cobra.Command, o outputFlag) error {
 	allFailed := v.attempted > 0 && len(v.Errors) == v.attempted
-	if o.v == outputJSON {
-		if err := writeJSON(cmd.OutOrStdout(), v); err != nil {
+	out := cmd.OutOrStdout()
+	switch {
+	case o.v == outputJSON:
+		if err := writeJSON(out, v); err != nil {
 			return err
 		}
-	} else {
-		describe := cmd.Name() == "describe"
-		for _, s := range v.Servers {
-			if describe {
-				for _, text := range []string{s.Description, s.Instructions} {
-					if text = strings.TrimSpace(text); text != "" {
-						_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s\n\n", text)
-					}
-				}
-			}
-		}
-		tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
-		_, _ = fmt.Fprintln(tw, "SERVER\tTOOL\tREQUIRED\tDESCRIPTION")
-		for _, s := range v.Servers {
-			if !describe {
-				_, _ = fmt.Fprintf(tw, "%s\t\t\t%s\n", s.Name, shortDescription(s.Description))
-			}
-			for _, tool := range s.Tools {
-				_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n",
-					s.Name, tool.reference, strings.Join(tool.Required, ", "), tool.Description)
-			}
-		}
-		if err := tw.Flush(); err != nil {
+	case v.attempted == 0:
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "No MCP servers.")
+	case len(v.Servers)+len(v.Tools) == 0 && !allFailed:
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "No matches.")
+	default:
+		if err := writeMCPServers(out, v.Servers); err != nil {
 			return err
 		}
-		if cmd.Name() == "search" && len(v.Servers) == 0 && !allFailed {
-			_, _ = fmt.Fprintln(cmd.OutOrStdout(), "No matches. Try fewer words, for example `ach-cli mcp search contacts`.")
+		if len(v.Servers) > 0 && len(v.Tools) > 0 {
+			_, _ = fmt.Fprintln(out)
+		}
+		if err := writeMCPTools(out, v.Tools); err != nil {
+			return err
 		}
 	}
-	var skipped, failures []string
+	var signIn, failures []string
 	for _, e := range v.Errors {
 		if e.Reason == mcpAuthRequiredStatus {
-			skipped = append(skipped, e.Server)
+			signIn = append(signIn, e.Server)
 		} else {
 			failures = append(failures, e.Server+": "+e.Error)
 		}
 	}
-	if len(skipped) > 0 {
-		noun := "servers"
-		if len(skipped) == 1 {
-			noun = "server"
-		}
-		summary := fmt.Sprintf("%d %s skipped, sign-in needed: %s", len(skipped), noun, strings.Join(skipped, ", "))
+	if len(signIn) > 0 {
+		summary := "sign-in needed: " + strings.Join(signIn, ", ")
 		if !allFailed && len(failures) == 0 {
-			_, err := fmt.Fprintln(cmd.ErrOrStderr(), summary)
+			_, err := fmt.Fprintln(cmd.ErrOrStderr(), "warning: "+summary)
 			return err
 		}
 		failures = append(failures, summary)
@@ -115,27 +100,62 @@ func (v mcpInventory) write(cmd *cobra.Command, o outputFlag) error {
 	return nil
 }
 
-// Show the split form if the dotted reference resolves to a different server or tool.
-func (s *mcpServerSummary) setToolReferences(servers []runtimeTarget, tools []*mcp.Tool) {
+func writeMCPServers(out io.Writer, servers []mcpServerSummary) error {
+	if len(servers) == 0 {
+		return nil
+	}
+	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	described := slices.ContainsFunc(servers, func(s mcpServerSummary) bool { return s.Description != "" })
+	if !described {
+		_, _ = fmt.Fprintln(tw, "SERVER")
+	} else {
+		_, _ = fmt.Fprintln(tw, "SERVER\tDESCRIPTION")
+	}
+	for _, s := range servers {
+		if !described {
+			_, _ = fmt.Fprintln(tw, s.Name)
+		} else {
+			_, _ = fmt.Fprintf(tw, "%s\t%s\n", s.Name, shortDescription(s.Description))
+		}
+	}
+	return tw.Flush()
+}
+
+func writeMCPTools(out io.Writer, tools []mcpToolSummary) error {
+	if len(tools) == 0 {
+		return nil
+	}
+	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "TOOL\tREQUIRED\tDESCRIPTION")
+	for _, t := range tools {
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\n", t.Name, strings.Join(t.Required, ", "), t.Description)
+	}
+	return tw.Flush()
+}
+
+// summarizeTools names each tool the way call and describe take it: the dotted
+// reference, or "<server> <tool>" when the dotted one resolves to a different
+// server or tool.
+func summarizeTools(servers []runtimeTarget, server string, tools []*mcp.Tool) []mcpToolSummary {
 	wireNames := make(map[string]bool, len(tools))
 	for _, tool := range tools {
 		wireNames[tool.Name] = true
 	}
-	for i, tool := range s.Tools {
+	summaries := make([]mcpToolSummary, 0, len(tools))
+	for _, tool := range tools {
 		ref := tool.Name
-		if !strings.HasPrefix(ref, s.Name+".") {
-			ref = s.Name + "." + ref
+		if !strings.HasPrefix(ref, server+".") {
+			ref = server + "." + ref
 		}
 		target, suffix, _ := resolveMCPReference(servers, ref, true, true)
-		if suffix == "" || target.Name != s.Name || (ref != tool.Name && wireNames[ref]) {
-			ref = s.Name + " " + tool.Name
+		if suffix == "" || target.Name != server || (ref != tool.Name && wireNames[ref]) {
+			ref = server + " " + tool.Name
 		}
-		s.Tools[i].reference = ref
+		summaries = append(summaries, mcpToolSummary{
+			Name: ref, Description: shortDescription(tool.Description), Required: requiredParams(tool),
+		})
 	}
-}
-
-func summarizeTool(tool *mcp.Tool) mcpToolSummary {
-	return mcpToolSummary{Name: tool.Name, Description: shortDescription(tool.Description), Required: requiredParams(tool)}
+	return summaries
 }
 
 func requiredParams(tool *mcp.Tool) []string {
@@ -149,8 +169,8 @@ func requiredParams(tool *mcp.Tool) []string {
 func shortDescription(s string) string {
 	first, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
 	text := []rune(strings.Join(strings.Fields(first), " "))
-	if len(text) > 160 {
-		return string(text[:159]) + "…"
+	if len(text) > 80 {
+		return string(text[:79]) + "…"
 	}
 	return string(text)
 }
@@ -168,7 +188,7 @@ func newMCPListCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&expand, "tools", false, "Include tools grouped by server")
-	cmd.Flags().BoolVar(&refresh, "refresh", false, "Refresh the five-minute tool inventory cache when listing tools")
+	cmd.Flags().BoolVar(&refresh, "refresh", false, "Read every server again instead of the day-old tool cache")
 	registerCredFlags(cmd, &f)
 	registerOutputFlag(cmd, &o, "table", "json")
 	return cmd
@@ -181,16 +201,15 @@ func newMCPSearchCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "search <words...>",
 		Short: "Find servers and tools by name and description",
-		Args:  cobra.MinimumNArgs(1),
+		Long:  "Find MCP servers and tools by name and description. Every word must match.",
+		Example: `  ach-cli mcp search contacts
+  ach-cli mcp search zoho contacts`,
+		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			query := strings.Join(strings.Fields(strings.Join(args, " ")), " ")
-			if query == "" {
-				return errors.New("enter at least one search word")
-			}
-			return runMCPInventory(cmd, f, o, true, query, refresh)
+			return runMCPInventory(cmd, f, o, true, strings.Join(args, " "), refresh)
 		},
 	}
-	cmd.Flags().BoolVar(&refresh, "refresh", false, "Refresh the five-minute tool inventory cache when searching tools")
+	cmd.Flags().BoolVar(&refresh, "refresh", false, "Read every server again instead of the day-old tool cache")
 	registerCredFlags(cmd, &f)
 	registerOutputFlag(cmd, &o, "table", "json")
 	return cmd
@@ -207,58 +226,70 @@ func runMCPInventory(cmd *cobra.Command, f credFlags, o outputFlag, expand bool,
 	}
 	inventory := mcpInventory{Servers: []mcpServerSummary{}, attempted: len(servers)}
 	for _, s := range servers {
-		if strings.EqualFold(query, s.Name) {
+		if query == "" || render.MatchTerms(query, s.Name, s.Description) {
 			inventory.Servers = append(inventory.Servers, mcpServerSummary{Name: s.Name, Description: s.Description})
-			return inventory.write(cmd, o)
 		}
 	}
-	type entry struct {
-		summary mcpServerSummary
-		score   int
-		err     error
+	if !expand {
+		return inventory.write(cmd, o)
 	}
-	terms := mcpSearchTerms(query)
+	type entry struct {
+		tools []*mcp.Tool
+		err   error
+	}
 	entries := make([]entry, len(servers))
 	var jobs errgroup.Group
 	jobs.SetLimit(6)
 	for i, s := range servers {
-		e := &entries[i]
-		e.summary = mcpServerSummary{Name: s.Name, Description: s.Description}
-		if expand {
-			jobs.Go(func() error {
-				tools, err := cachedMCPTools(cmd.Context(), c, f.Verbose, s.Name, refresh)
-				e.err = err
-				if query != "" {
-					e.summary.Tools, e.score = matchingMCPTools(s, tools, terms)
-				} else {
-					for _, tool := range tools {
-						e.summary.Tools = append(e.summary.Tools, summarizeTool(tool))
-					}
-				}
-				if o.v != outputJSON {
-					e.summary.setToolReferences(servers, tools)
-				}
-				return nil
-			})
-		}
+		jobs.Go(func() error {
+			entries[i].tools, entries[i].err = cachedMCPTools(cmd.Context(), c, f.Verbose, s.Name, refresh)
+			return nil
+		})
 	}
 	_ = jobs.Wait()
-	if query != "" {
-		slices.SortStableFunc(entries, func(a, b entry) int { return cmp.Compare(b.score, a.score) })
-	}
-	for _, e := range entries {
-		if query == "" || e.score > 0 {
-			inventory.Servers = append(inventory.Servers, e.summary)
+	inventory.Tools = []mcpToolSummary{}
+	nameHits := map[string]int{}
+	for i, s := range servers {
+		for j, summary := range summarizeTools(servers, s.Name, entries[i].tools) {
+			if query != "" {
+				hits, ok := matchToolTerms(query, s, entries[i].tools[j])
+				if !ok {
+					continue
+				}
+				nameHits[summary.Name] = hits
+			}
+			inventory.Tools = append(inventory.Tools, summary)
 		}
-		if e.err != nil {
-			failure := mcpQueryFailure{Server: e.summary.Name, Error: e.err.Error()}
-			if errors.Is(e.err, errMCPAuthRequired) {
+		if err := entries[i].err; err != nil {
+			failure := mcpQueryFailure{Server: s.Name, Error: err.Error()}
+			if errors.Is(err, errMCPAuthRequired) {
 				failure.Reason = mcpAuthRequiredStatus
 			}
 			inventory.Errors = append(inventory.Errors, failure)
 		}
 	}
+	slices.SortStableFunc(inventory.Tools, func(a, b mcpToolSummary) int {
+		return cmp.Compare(nameHits[b.Name], nameHits[a.Name])
+	})
 	return inventory.write(cmd, o)
+}
+
+// matchToolTerms reports whether every word is in the tool or its server and at
+// least one is in the tool itself, so a server's name does not match all its
+// tools. nameHits counts the words in the tool's own name.
+func matchToolTerms(query string, server runtimeTarget, tool *mcp.Tool) (nameHits int, ok bool) {
+	// A gateway-qualified name repeats the server on every tool.
+	name := strings.TrimPrefix(strings.TrimPrefix(tool.Name, server.Name+"."), server.Name+"/")
+	if !render.MatchTerms(query, server.Name, server.Description, name, tool.Description) {
+		return 0, false
+	}
+	for _, word := range strings.Fields(query) {
+		if render.MatchTerms(word, name) {
+			nameHits++
+		}
+		ok = ok || render.MatchTerms(word, name, tool.Description)
+	}
+	return nameHits, ok
 }
 
 const mcpDiscoveryTimeout = 30 * time.Second
@@ -286,7 +317,7 @@ func newMCPDescribeCmd() *cobra.Command {
 	var o outputFlag
 	cmd := &cobra.Command{
 		Use:   "describe <server> [tool] | <server.tool>",
-		Short: "Show a server's instructions and tools, or a tool's complete input schema",
+		Short: "Show a server's instructions and tools, or a tool's parameters",
 		Args:  cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := resolveCred(cmd.Context(), f)
@@ -312,23 +343,26 @@ func newMCPDescribeCmd() *cobra.Command {
 					return err
 				}
 				if tool == nil {
-					return fmt.Errorf("tool %q is unavailable on %s", name, server.Name)
+					return mcpToolNotFound(server.Name, cmp.Or(toolSuffix, name))
 				}
 				if o.v == outputJSON {
 					return writeJSON(cmd.OutOrStdout(), tool)
 				}
-				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s  %s\n%s\n\nInput schema\n", server.Name, tool.Name, tool.Description)
-				return writeJSON(cmd.OutOrStdout(), tool.InputSchema)
+				return writeMCPTool(cmd.OutOrStdout(), tool)
 			}
-			summary := mcpServerSummary{Name: server.Name, Description: server.Description, Instructions: instructions}
-			for _, tool := range tools {
-				summary.Tools = append(summary.Tools, summarizeTool(tool))
+			summary := mcpServerSummary{
+				Name: server.Name, Description: server.Description, Instructions: instructions,
+				Tools: summarizeTools(servers, server.Name, tools),
 			}
 			if o.v == outputJSON {
 				return writeJSON(cmd.OutOrStdout(), summary)
 			}
-			summary.setToolReferences(servers, tools)
-			return (mcpInventory{Servers: []mcpServerSummary{summary}}).write(cmd, o)
+			for _, text := range []string{summary.Description, summary.Instructions} {
+				if text = strings.TrimSpace(text); text != "" {
+					_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s\n\n", text)
+				}
+			}
+			return writeMCPTools(cmd.OutOrStdout(), summary.Tools)
 		},
 	}
 	registerCredFlags(cmd, &f)
@@ -353,7 +387,18 @@ func resolveMCPReference(
 	if best.Name != "" {
 		return best, strings.TrimPrefix(name, best.Name+"."), nil
 	}
-	return runtimeTarget{}, "", fmt.Errorf("MCP server %q is unavailable to this credential", name)
+	if allowTool {
+		name, _, _ = strings.Cut(name, ".")
+	}
+	return runtimeTarget{}, "", mcpServerNotFound(name)
+}
+
+func mcpServerNotFound(name string) error {
+	return fmt.Errorf("MCP server %q not found\nSee 'ach-cli mcp list'.", name)
+}
+
+func mcpToolNotFound(server, name string) error {
+	return fmt.Errorf("tool %q not found in %s\nSee 'ach-cli mcp describe %s'.", name, server, server)
 }
 
 // Gateways may prefix a tool with its server and a dot or slash.
@@ -464,18 +509,14 @@ func newMCPCallCmd() *cobra.Command {
 				return err
 			}
 			if tool == nil {
-				return unknownMCPTool(servers, server, tools, cmp.Or(toolSuffix, name))
+				return mcpToolNotFound(server.Name, cmp.Or(toolSuffix, name))
 			}
 			result, err := callRuntimeTool(cmd.Context(), cs, tool.Name, arguments)
 			if err != nil {
 				return err
 			}
-			schema, err := json.Marshal(tool.InputSchema)
-			if err != nil {
-				return err
-			}
-			return writeToolResult(cmd, o, result,
-				fmt.Errorf("%s failed. Its input schema:\n%s", mcpToolReference(servers, server, tools, tool), schema))
+			ref := summarizeTools(servers, server.Name, tools)[slices.Index(tools, tool)].Name
+			return writeToolResult(cmd, o, result, toolOutput{Tool: ref}, "See 'ach-cli mcp describe "+ref+"'.")
 		},
 	}
 	registerCredFlags(cmd, &f)
@@ -483,90 +524,67 @@ func newMCPCallCmd() *cobra.Command {
 	return cmd
 }
 
-func mcpToolReference(servers []runtimeTarget, server runtimeTarget, tools []*mcp.Tool, tool *mcp.Tool) string {
-	s := mcpServerSummary{Name: server.Name, Tools: []mcpToolSummary{summarizeTool(tool)}}
-	s.setToolReferences(servers, tools)
-	return s.Tools[0].reference
+// toolOutput is the -o json form of a call. Output is what the tool returned:
+// its structured content, else its text, nested as JSON when it is JSON.
+type toolOutput struct {
+	Tool    string `json:"tool,omitempty"`
+	Agent   string `json:"agent,omitempty"`
+	IsError bool   `json:"isError"`
+	Output  any    `json:"output"`
 }
 
-func unknownMCPTool(servers []runtimeTarget, server runtimeTarget, tools []*mcp.Tool, name string) error {
-	words := strings.NewReplacer("_", " ", "-", " ", ".", " ", "/", " ").Replace(name)
-	matches, _ := matchingMCPTools(server, tools, mcpSearchTerms(words))
-	s := mcpServerSummary{Name: server.Name, Tools: matches[:min(len(matches), 5)]}
-	s.setToolReferences(servers, tools)
-	var b strings.Builder
-	fmt.Fprintf(&b, "%s has no tool %q.", server.Name, name)
-	if len(s.Tools) > 0 {
-		b.WriteString(" Closest:")
+// writeToolResult prints what the tool returned. A result the tool marks as an
+// error becomes the command's error, followed by see when set.
+func writeToolResult(cmd *cobra.Command, o outputFlag, result *runtimeToolResult, v toolOutput, see string) error {
+	var raw struct {
+		Content           []json.RawMessage
+		StructuredContent json.RawMessage
 	}
-	for _, tool := range s.Tools {
-		fmt.Fprintf(&b, "\n  %s  %s", tool.reference, tool.Description)
+	if err := json.Unmarshal(result.Raw, &raw); err != nil {
+		return err
 	}
-	fmt.Fprintf(&b, "\nAll tools: ach-cli mcp describe %s", server.Name)
-	return errors.New(b.String())
-}
-
-// structuredOnly returns the structured content that no text part carries, or nil.
-func structuredOnly(result *runtimeToolResult, texts []string) (json.RawMessage, error) {
-	if result.StructuredContent == nil {
-		return nil, nil
-	}
-	carried := []any{result.StructuredContent}
-	// FastMCP wraps a result that is not an object as {"result": …}.
-	if object, ok := result.StructuredContent.(map[string]any); ok && len(object) == 1 && object["result"] != nil {
-		carried = append(carried, object["result"])
-	}
-	for _, text := range texts {
-		var parsed any
-		if json.Unmarshal([]byte(text), &parsed) != nil {
-			parsed = text
-		}
-		for _, value := range carried {
-			if value == text || reflect.DeepEqual(value, parsed) {
-				return nil, nil
-			}
+	structured := result.StructuredContent != nil
+	parts, allText := make([]string, len(result.Content)), true
+	for i, part := range result.Content {
+		if text, ok := part.(*mcp.TextContent); ok {
+			parts[i] = text.Text
+		} else {
+			parts[i], allText = string(raw.Content[i]), false
 		}
 	}
-	var raw struct{ StructuredContent json.RawMessage }
-	err := json.Unmarshal(result.Raw, &raw)
-	return raw.StructuredContent, err
-}
-
-// writeToolResult prints a tool's result and returns failure when the tool reports an error.
-func writeToolResult(cmd *cobra.Command, o outputFlag, result *runtimeToolResult, failure error) error {
+	text := strings.Join(parts, "\n")
+	if text == "" && structured {
+		text = string(raw.StructuredContent)
+	}
 	if o.v == outputJSON {
-		if err := writeJSON(cmd.OutOrStdout(), result.Raw); err != nil {
+		v.IsError = result.IsError
+		switch trimmed := strings.TrimSpace(text); {
+		case structured:
+			v.Output = raw.StructuredContent
+		case !allText:
+			v.Output = raw.Content
+		case strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "["):
+			v.Output = text
+			if json.Valid([]byte(trimmed)) {
+				v.Output = json.RawMessage(trimmed)
+			}
+		default:
+			v.Output = text
+		}
+		if err := writeJSON(cmd.OutOrStdout(), v); err != nil {
 			return err
 		}
-	} else {
-		var lines []string
-		for _, part := range result.Content {
-			if item, ok := part.(*mcp.TextContent); ok {
-				lines = append(lines, item.Text)
-			} else {
-				lines = nil
-				break
-			}
-		}
-		if len(lines) > 0 {
-			if _, err := fmt.Fprintln(cmd.OutOrStdout(), strings.Join(lines, "\n")); err != nil {
-				return err
-			}
-			structured, err := structuredOnly(result, lines)
-			if err != nil {
-				return err
-			}
-			if structured != nil {
-				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Structured result:\n%s\n", structured); err != nil {
-					return err
-				}
-			}
-		} else if err := writeJSON(cmd.OutOrStdout(), result.Raw); err != nil {
+	} else if !result.IsError && text != "" {
+		if _, err := fmt.Fprintln(cmd.OutOrStdout(), text); err != nil {
 			return err
 		}
 	}
-	if result.IsError {
-		return failure
+	if !result.IsError {
+		return nil
 	}
-	return nil
+	message := cmp.Or(strings.TrimSpace(text), "the call failed without a message")
+	if see != "" {
+		message += "\n" + see
+	}
+	return errors.New(message)
 }

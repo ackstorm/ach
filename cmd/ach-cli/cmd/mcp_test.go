@@ -22,7 +22,7 @@ func TestMCPFromEmptyDirectory(t *testing.T) {
 	t.Chdir(dir)
 	credTestEnv(t)
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	var queries, calls atomic.Int32
+	var calls atomic.Int32
 	mux := http.NewServeMux()
 	mux.HandleFunc("/platform/hydrate/version", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"environment":"sales","items":[{"kind":"mcp","name":"zoho"},{"kind":"mcp","name":"down"}]}`))
@@ -51,10 +51,7 @@ func TestMCPFromEmptyDirectory(t *testing.T) {
 	})
 	options := &mcp.StreamableHTTPOptions{Stateless: true}
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return m }, options)
-	mux.HandleFunc("/mcp/zoho", func(w http.ResponseWriter, r *http.Request) {
-		queries.Add(1)
-		h.ServeHTTP(w, r)
-	})
+	mux.Handle("/mcp/zoho", h)
 	mux.HandleFunc("/mcp/down", func(w http.ResponseWriter, r *http.Request) { http.Error(w, "unavailable", 503) })
 	mux.HandleFunc("/mcp/hidden", func(w http.ResponseWriter, r *http.Request) { http.Error(w, "forbidden", 403) })
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -77,12 +74,13 @@ func TestMCPFromEmptyDirectory(t *testing.T) {
 		return out, code, err
 	}
 	out, code, err := run("search", "ZOHO", "-o", "json")
-	if code != exit.OK || !strings.Contains(out, "zoho") || queries.Load() != 0 {
+	if code == exit.OK || !strings.Contains(out, "zoho") || strings.Contains(out, "contacts") {
 		t.Fatalf("server search: %v %s", err, out)
 	}
 	out, code, err = run("search", "ZoHo", "contacts", "-o", "json")
 	if code == exit.OK || !json.Valid([]byte(out)) ||
-		!strings.Contains(out, "crm.list_contacts") || !strings.Contains(out, "down") || strings.Contains(out, "hidden") {
+		!strings.Contains(out, "zoho.crm.list_contacts") || !strings.Contains(out, "down") ||
+		strings.Contains(out, "hidden") {
 		t.Fatalf("partial tool search: %v %s", err, out)
 	}
 	out, code, err = run("describe", "zoho", "crm.list_contacts", "-o", "json")
