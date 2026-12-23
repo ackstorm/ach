@@ -224,7 +224,7 @@ func runMCPInventory(cmd *cobra.Command, f credFlags, o outputFlag, expand bool,
 	if query == "" {
 		label = "Listing MCP servers"
 	}
-	status := startProgress(cmd.ErrOrStderr(), isTerminal(cmd.ErrOrStderr()), label)
+	status := startProgress(cmd.ErrOrStderr(), redraws(cmd.ErrOrStderr()), label)
 	defer status.stop()
 	servers, err := runtimeCatalog(cmd.Context(), c, f.Verbose, "mcp")
 	if err != nil {
@@ -334,7 +334,7 @@ func newMCPDescribeCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			status := startProgress(cmd.ErrOrStderr(), isTerminal(cmd.ErrOrStderr()), "Reading "+args[0])
+			status := startProgress(cmd.ErrOrStderr(), redraws(cmd.ErrOrStderr()), "Reading "+args[0])
 			defer status.stop()
 			servers, err := runtimeCatalog(cmd.Context(), c, f.Verbose, "mcp")
 			if err != nil {
@@ -493,7 +493,7 @@ func newMCPCallCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			status := startProgress(cmd.ErrOrStderr(), isTerminal(cmd.ErrOrStderr()), "Calling "+strings.Join(names, " "))
+			status := startProgress(cmd.ErrOrStderr(), redraws(cmd.ErrOrStderr()), "Calling "+strings.Join(names, " "))
 			defer status.stop()
 			ctx, cancel := context.WithTimeout(cmd.Context(), mcpDiscoveryTimeout)
 			defer cancel()

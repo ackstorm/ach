@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/term"
@@ -152,6 +153,9 @@ type progress struct {
 	once        sync.Once
 }
 
+// redraws reports whether w is a terminal that can erase and rewrite a line.
+func redraws(w io.Writer) bool { return isTerminal(w) && os.Getenv("TERM") != "dumb" }
+
 func startProgress(w io.Writer, tty bool, label string) *progress {
 	p := &progress{w: w, tty: tty, began: time.Now(), quit: make(chan struct{})}
 	p.label.Store(&label)
@@ -198,7 +202,12 @@ func (p *progress) run() {
 // note shows a message the server sent about a call: in the spinner on a
 // terminal, else as a "[mm:ss] message" line, so an assistant sees the call is alive.
 func (p *progress) note(who, message string) {
-	message = shortDescription(ansi.Strip(message))
+	message = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, shortDescription(ansi.Strip(message)))
 	if message == "" {
 		return
 	}

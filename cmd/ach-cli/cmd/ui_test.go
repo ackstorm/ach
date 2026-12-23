@@ -90,7 +90,7 @@ func TestProgressNote(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var out bytes.Buffer
 		p := startProgress(&out, false, "")
-		p.note("bot", "\x1b[31mStill working...\x1b[0m\nsecond line")
+		p.note("bot", "\x1b[31mStill\a working\b...\u009b\x1b[0m\nsecond line")
 		time.Sleep(progressRepeat / 2)
 		p.note("bot", "Still working...")
 		time.Sleep(progressRepeat)

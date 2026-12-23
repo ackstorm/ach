@@ -88,7 +88,7 @@ func newA2ACallCmd() *cobra.Command {
 				return err
 			}
 			waiting := "Waiting for " + args[0]
-			tty := isTerminal(cmd.ErrOrStderr())
+			tty := redraws(cmd.ErrOrStderr())
 			status := startProgress(cmd.ErrOrStderr(), tty, waiting)
 			defer status.stop()
 			agents, err := runtimeCatalog(cmd.Context(), cr, f.Verbose, a2aKind)
