@@ -79,7 +79,7 @@ func TestMCPFromEmptyDirectory(t *testing.T) {
 	}
 	out, code, err = run("search", "ZoHo", "contacts", "-o", "json")
 	if code == exit.OK || !json.Valid([]byte(out)) ||
-		!strings.Contains(out, "zoho.crm.list_contacts") || !strings.Contains(out, "down") ||
+		!strings.Contains(out, "zoho.crm.list_contacts") || !strings.Contains(err.Error(), "down: ") ||
 		strings.Contains(out, "hidden") {
 		t.Fatalf("partial tool search: %v %s", err, out)
 	}

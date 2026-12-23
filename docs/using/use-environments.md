@@ -12,7 +12,7 @@ You need to be [signed in](sign-in.md). `<tool>` below is one of
 ```bash
 ach-cli environment list                    # the Environments your teams may use
 ach-cli environment describe <environment>  # what one contains
-ach-cli environment search <text>           # which Environment has a plugin, skill, MCP server…
+ach-cli search <words...>                    # which Environment has a plugin, skill, MCP server…
 ```
 
 `search` matches the name and description of each Environment and the name of

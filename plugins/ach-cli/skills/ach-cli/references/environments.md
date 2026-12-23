@@ -6,16 +6,17 @@ plugins, skills, prompts, instructions, artifacts (context).
 ```bash
 ach-cli environment list                       # the Environments your teams may use
 ach-cli environment describe <environment>     # what one contains
-ach-cli environment search <text>              # find a plugin, skill, MCP server… across all of them
+ach-cli search <words...>                      # find anything across all of them
 ```
 
-- `environment search finops` matches each Environment's name and description and the NAME of
-  everything it serves (plugins, skills, prompts, instructions, artifacts, MCP servers, models, A2A
-  agents), case-insensitively; several words must all match. It searches names only, not
-  what a skill or plugin says inside.
+- `ach-cli search finops` matches the name and description of each Environment, MCP server, agent
+  and MCP tool, and the name of every plugin, skill, prompt, instruction, artifact and model,
+  case-insensitively; every word must match. It does not search what a skill or plugin says inside.
+  `--kind skill,plugin` keeps only those kinds, and without words it lists them all.
+  `ENVIRONMENT` names the first Environment that has it and how many more do; `-o json` lists all.
 - `environment describe --metadata-only` skips the content lookup and is faster when you only
   need the description and runtime.
-- `-o json` on `environment list`, `environment search` and `environment describe` gives output you can parse.
+- `-o json` on `environment list`, `search` and `environment describe` gives output you can parse.
   `environment describe -o json` prints `{"environment","runtime","context"}`: the environment's
   `name`, `namespace`, `status`, `description` and `conditions` (`[]` when none), then the
   runtime and context lists the table shows. `runtime` and `context` are `null` when the
