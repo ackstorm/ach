@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-23
+
 ### Added
 
 - `forwarder.trustedIdP.provision: true` lets people use a chat front end such as LibreChat without opening the ACH console first: their account, teams and budget are set up on their first request. Off by default. Someone whose access was revoked still has to sign in to ACH.
