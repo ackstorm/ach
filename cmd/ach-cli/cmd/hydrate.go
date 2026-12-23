@@ -495,10 +495,7 @@ func runHydrateEngine(cmd *cobra.Command, in hydrateInputs, baseURL, bearer, eff
 		return err
 	}
 	took := time.Since(start)
-	if meta.oauth && !meta.dryRun && !meta.noWarnings {
-		c := cred{BaseURL: baseURL, Bearer: bearer}
-		meta.needConsent = serversWithoutConsent(cmd.Context(), c, results, cmd.ErrOrStderr())
-	}
+	meta.askConsent(cmd, cred{BaseURL: baseURL, Bearer: bearer}, results)
 	renderHydrate(u, newUI(cmd.ErrOrStderr(), in.verbose), results, meta, took, &engineErr)
 	return nil
 }
@@ -668,8 +665,11 @@ func runHydrateWorkspace(cmd *cobra.Command, in hydrateInputs, baseURL, bearer s
 		}
 	}
 	u.verb("Finished", "%d of %d in %s", len(envs)-failed, len(envs), elapsed(time.Since(start)))
-	modelsLine(u, all, newSummaryMeta(in, bearer))
+	meta := newSummaryMeta(in, bearer)
+	modelsLine(u, all, meta)
 	newUI(cmd.ErrOrStderr(), in.verbose).relay(&notes)
+	meta.askConsent(cmd, cred{BaseURL: baseURL, Bearer: bearer}, all)
+	printHints(u, all, meta)
 	if failed > 0 {
 		return &exit.CodedError{
 			Code: exit.General,
@@ -843,10 +843,15 @@ func renderHydrate(u, eu *ui, results []hydrate.Result, meta summaryMeta, took t
 		}
 	}
 	eu.relay(engineErr)
-	if !meta.noWarnings {
-		for _, h := range hydrateHints(results, meta) {
-			u.verb("hint", "%s", h)
-		}
+	printHints(u, results, meta)
+}
+
+func printHints(u *ui, results []hydrate.Result, meta summaryMeta) {
+	if meta.noWarnings {
+		return
+	}
+	for _, h := range hydrateHints(results, meta) {
+		u.verb("hint", "%s", h)
 	}
 }
 
@@ -973,6 +978,13 @@ func hydrateHints(results []hydrate.Result, meta summaryMeta) []string {
 		hints = append(hints, "pk- is not Environment-scoped; Environment workloads (CI/agents) want an ek- key")
 	}
 	return hints
+}
+
+// askConsent fills needConsent for a person's own hydrate that wrote something.
+func (m *summaryMeta) askConsent(cmd *cobra.Command, c cred, results []hydrate.Result) {
+	if m.oauth && !m.dryRun && !m.noWarnings {
+		m.needConsent = serversWithoutConsent(cmd.Context(), c, results, cmd.ErrOrStderr())
+	}
 }
 
 // serversWithoutConsent asks the MCP servers this run added for their tools and

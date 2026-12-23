@@ -4,6 +4,17 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Changed
+
+- `ach-cli token --url <ACH URL>` prints only a sign-in, never an environment key. To print a profile's key, use `--profile`.
+
+### Fixed
+
+- Hydrated MCP servers always use your sign-in. With a profile holding an `ek-` key for the same ACH, active or first by name, they got the key instead. No new hydrate is needed.
+- `ach-cli environment hydrate` without a name also says which of the MCP servers it added need your permission, and that a new Codex instructions hook needs approval.
+- `ach-cli search` with an environment key finds the key's own Environment.
+- `ach-cli mcp describe` and the tables of `search`, `mcp list` and `a2a list` drop terminal escape sequences from the text a server wrote.
+
 ## [1.5.0] - 2026-12-23
 
 ### Breaking

@@ -41,7 +41,8 @@ func schemaFields(raw json.RawMessage) ([]schemaField, error) {
 
 // writeMCPTool prints a tool like kubectl explain: its description, then each
 // parameter with its type, its description and the rest of its schema.
-func writeMCPTool(w io.Writer, tool *mcp.Tool) error {
+func writeMCPTool(out io.Writer, tool *mcp.Tool) error {
+	w := new(bytes.Buffer)
 	raw, err := json.Marshal(tool.InputSchema)
 	if err != nil {
 		return err
@@ -111,7 +112,8 @@ func writeMCPTool(w io.Writer, tool *mcp.Tool) error {
 		_, _ = fmt.Fprintln(w)
 		writeConstraints(w, "", rest)
 	}
-	return nil
+	_, err = io.WriteString(out, plain(w.String()))
+	return err
 }
 
 // writeConstraints prints scalar keywords on one line and each nested one on its own.

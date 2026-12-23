@@ -93,7 +93,8 @@ for a key.`,
 		},
 	}
 	cmd.Flags().StringVar(&flagProfile, "profile", "", "Use this profile instead of the active one")
-	cmd.Flags().StringVar(&flagURL, "url", "", "Use the profile of the ACH at this URL, the active one if it is on it")
+	cmd.Flags().StringVar(&flagURL, "url", "",
+		"Use your sign-in to the ACH at this URL, the active profile's first; never a key")
 	cmd.MarkFlagsMutuallyExclusive("profile", "url")
 	registerOutputFlag(cmd, &out, "table", outputJSON, outputHeaders, outputBearer, outputOAuth)
 	return cmd

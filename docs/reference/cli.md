@@ -1775,7 +1775,7 @@ Flags:
   -h, --help             help for token
   -o, --output string    Output format: table|json|headers|bearer|oauth (default "table")
       --profile string   Use this profile instead of the active one
-      --url string       Use the profile of the ACH at this URL, the active one if it is on it
+      --url string       Use your sign-in to the ACH at this URL, the active profile's first; never a key
 ```
 
 ## ach-cli tui

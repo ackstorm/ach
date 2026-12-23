@@ -348,11 +348,12 @@ func ResolveActive(f *File, flagProfile, envProfile string) (string, *Profile, e
 	return "", nil, ErrNoProfile
 }
 
-// ResolveURL returns the profile of the ACH at rawURL: the active one when it is
-// on that ACH, else the first by name that is.
+// ResolveURL returns the profile signed in to the ACH at rawURL: the active one,
+// else the first by name. A machine profile (an ek- key) never answers: the
+// caller asks for the person's own session.
 func ResolveURL(f *File, rawURL, envProfile string) (string, *Profile, error) {
 	want := strings.TrimRight(rawURL, "/")
-	on := func(p *Profile) bool { return p != nil && strings.TrimRight(p.URL, "/") == want }
+	on := func(p *Profile) bool { return p != nil && p.OAuth != nil && strings.TrimRight(p.URL, "/") == want }
 	if name, p, err := ResolveActive(f, "", envProfile); err == nil && on(p) {
 		return name, p, nil
 	}

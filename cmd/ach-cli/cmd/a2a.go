@@ -50,7 +50,7 @@ func newA2AListCmd() *cobra.Command {
 			for _, t := range targets {
 				description := strings.Join(strings.Fields(t.Description), " ")
 				skills := strings.Join(strings.Fields(strings.Join(t.Skills, ", ")), " ")
-				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\n", t.Name, description, skills)
+				_, _ = fmt.Fprint(w, plain(fmt.Sprintf("%s\t%s\t%s\n", t.Name, description, skills)))
 			}
 			return w.Flush()
 		},

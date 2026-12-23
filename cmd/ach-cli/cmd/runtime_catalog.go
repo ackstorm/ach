@@ -127,6 +127,7 @@ func catalogItems(ctx context.Context, hc *httpclient.Client, bearer string, adm
 		if err != nil {
 			return nil, err
 		}
+		items = append(items, render.CatalogItem{Kind: "environment", Name: v.Environment, Environment: v.Environment})
 		for _, item := range v.Items {
 			items = append(items, render.CatalogItem{Kind: item.Kind, Name: item.Name, Environment: v.Environment})
 		}
