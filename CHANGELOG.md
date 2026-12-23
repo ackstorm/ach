@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-23
+
 ### Changed
 
 - `ach-cli token --url <ACH URL>` prints only a sign-in, never an environment key. To print a profile's key, use `--profile`.
