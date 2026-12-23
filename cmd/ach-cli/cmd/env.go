@@ -275,19 +275,10 @@ func buildEnvListPath(limit int, cursor string, all bool) string {
 
 // findEnvironmentByName reads GET /platform/environments/{name}, which
 // applies the server's read rule (admins read any Environment, anyone
-// else needs a shared team → 403 unauthorized_team). A 404 maps to a
-// CodedError{General} "not found" hint; every other error passes through.
+// else needs a shared team → 403 unauthorized_team).
 func findEnvironmentByName(ctx context.Context, hc *httpclient.Client, name string) (render.EnvView, error) {
 	var view render.EnvView
 	err := hc.Do(ctx, http.MethodGet, pathEnvironments+"/"+url.PathEscape(name), nil, &view)
-	var sErr *httpclient.ServerError
-	if errors.As(err, &sErr) && sErr.Status == http.StatusNotFound {
-		return render.EnvView{}, &exit.CodedError{
-			Code: exit.General,
-			Msg: fmt.Sprintf("environment %q not found; run `ach-cli environment list` "+
-				"to see the Environments you can use", name),
-		}
-	}
 	return view, err
 }
 

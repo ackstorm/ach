@@ -44,7 +44,6 @@ package cmd
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -602,46 +601,11 @@ func hydrateEnv(cmd *cobra.Command, in hydrateInputs, baseURL, bearer, effective
 
 		res, err := hydrateRunFn(cmd.Context(), opts)
 		if err != nil {
-			return nil, notAnEnvironment(cmd.Context(), baseURL, bearer, effectiveEnv, err)
+			return nil, err
 		}
 		results = append(results, res)
 	}
 	return results, nil
-}
-
-// notAnEnvironment replaces err when the server knows no Environment called
-// name but one of the caller's Environments serves an item called so: people
-// ask for a server or a plugin by its own name.
-func notAnEnvironment(ctx context.Context, baseURL, bearer, name string, err error) error {
-	var sErr *httpclient.ServerError
-	if !errors.As(err, &sErr) || sErr.Code != "environment_not_found" {
-		return err
-	}
-	items, listErr := catalogItems(ctx, newAPIClient(baseURL, bearer, envHTTPClient, false, io.Discard), bearer, false)
-	if listErr != nil {
-		return err
-	}
-	for _, item := range items {
-		if item.Name != name {
-			continue
-		}
-		next := fmt.Sprintf("Install it: ach-cli environment hydrate %s --only %s/%s", item.Environment, item.Kind, name)
-		what := "a " + item.Kind
-		switch item.Kind {
-		case kindMCP:
-			what = "an MCP server"
-		case a2aKind:
-			what, next = "an agent", fmt.Sprintf("Call it: ach-cli a2a call %s '<message>'", name)
-		case string(kindPlugin), string(kindSkill):
-		default:
-			continue // not installed or called by name
-		}
-		return &exit.CodedError{
-			Code: exit.Dispatch(err),
-			Msg:  fmt.Sprintf("no Environment named %q; %s has it as %s\n%s", name, item.Environment, what, next),
-		}
-	}
-	return err
 }
 
 // runHydrateWorkspace drives the bare `environment hydrate` (no positional <name>, no
