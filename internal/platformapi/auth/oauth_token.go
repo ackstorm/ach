@@ -462,7 +462,7 @@ func (d OAuthDeps) issue(w http.ResponseWriter, r *http.Request, u oauthUser, cl
 	// Uncancelable: a re-mint revokes the old pk_ before it mints the new
 	// one, and a client hanging up in between must not leave the user with
 	// none.
-	if err := d.ensureOAuthPK(context.WithoutCancel(r.Context()), sub, userID); err != nil {
+	if err := d.ensureOAuthPK(context.WithoutCancel(r.Context()), sub, userID, nil); err != nil {
 		if errors.Is(err, ErrMintLiteLLM) {
 			oauthError(w, 503, "temporarily_unavailable", "litellm unreachable")
 			return false
@@ -538,7 +538,11 @@ func writeTokenPair(w http.ResponseWriter, access, refresh string, expiresIn tim
 // refresh): a row whose key vanished from LiteLLM (deleted in its UI, a
 // second release on another LiteLLM sharing this DB, a reset) would
 // otherwise be replayed forever as "Invalid proxy server token".
-func (d OAuthDeps) ensureOAuthPK(ctx context.Context, sub, userID string) error {
+//
+// allowed, when not nil, is asked again once the old row is out of the way: a
+// caller whose user has not just signed in must not mint over a revoke that
+// landed since it checked.
+func (d OAuthDeps) ensureOAuthPK(ctx context.Context, sub, userID string, allowed func() error) error {
 	d.seedUserBudgetTag(ctx, sub)
 	cur, err := d.lookupOAuthPK(ctx, sub)
 	if err != nil {
@@ -566,6 +570,11 @@ func (d OAuthDeps) ensureOAuthPK(ctx context.Context, sub, userID string) error 
 		d.Auth.Logger.Info("oauth: replacing the oauth pk_", "reason", reason, "key_id", cur.KeyID, "sub", sub)
 		if err := d.revokeOAuthPK(ctx, cur.KeyID); err != nil {
 			return err
+		}
+		if allowed != nil {
+			if err := allowed(); err != nil {
+				return err
+			}
 		}
 	}
 	_, _, err = d.mint(ctx, sub, userID, "oauth")
@@ -651,7 +660,7 @@ func (d OAuthDeps) revokeOAuthPK(ctx context.Context, keyID string) error {
 	if d.OAuthPKRevoke != nil {
 		return d.OAuthPKRevoke(ctx, keyID)
 	}
-	info, err := db.RevokePersonalKey(ctx, d.Auth.Pool, keyID)
+	info, err := db.ReplacePersonalKey(ctx, d.Auth.Pool, keyID)
 	if err != nil || info == nil || info.LiteLLMToken == nil {
 		return err
 	}

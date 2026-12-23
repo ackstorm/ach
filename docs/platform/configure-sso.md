@@ -235,6 +235,7 @@ A user who is not an admin gets `not_admin` from the last command.
 - [`platformApi`](../reference/helm-values.md#platformapi) in the Helm values
   reference.
 - [`forwarder.trustedIdP`](../reference/helm-values.md#forwarder), for a chat
-  front end that signs users in with the same Dex.
+  front end that signs users in with the same Dex. `provision: true` spares its
+  users a first sign-in to ACH.
 - [Rotate the JWT signing keys](rotate-jwt-signing-keys.md)
 - [Troubleshoot an ACH install](troubleshoot.md#sign-in-failures)

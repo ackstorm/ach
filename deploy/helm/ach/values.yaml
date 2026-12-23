@@ -330,17 +330,35 @@ forwarder:
   # and path included); verified RS256 against the issuer's discovery JWKS,
   # `exp`, `aud` in `audiences`, `claim` non-empty and `email_verified` not
   # false. The claim value (lower-cased) must be a user who has signed in to
-  # ACH at least once: it resolves to that user's oauth pk_ — same budget,
+  # ACH at least once, unless `provision` is on: it resolves to that user's
+  # oauth pk_ — same budget,
   # Environment access and revocation as an ACH login; each use slides that
   # row 7 days, capped 90 days after it was minted (an ACH login near or past
   # its expiry mints a fresh one). No live row →
   # 403 ach_login_required (names the console); issuer down → 503
   # idp_unreachable (the forwarder still starts). Empty issuer = off; an
   # issuer without audiences refuses to start.
+  # provision: true has platform-api set up a user with no live row on their
+  # first request, as an ACH sign-in would (LiteLLM user, teams, budget), so
+  # they never open the console. It needs claim: email. A user whose row was revoked, or whom the
+  # identity provider refused, still needs an ACH sign-in. For the
+  # platformApi.teams.sso groups the client must request the `groups` scope.
   trustedIdP:
     issuer: ""
     audiences: []
     claim: email
+    provision: false
+
+# organizationBudget: ONE spend ceiling over every ACH caller together, on top
+# of the user, team, Environment and key budgets. The forwarder stamps the
+# LiteLLM tag "organization" on each request and the operator keeps this value
+# on it (a change here applies on rollout, and an edit in LiteLLM is reverted).
+# Past it LiteLLM refuses every request that spends; the console and the admin
+# API keep working. Turn it on before the traffic it must count: spend from
+# before the tag had a budget is not in it.
+organizationBudget:
+  maxBudget: ""           # USD; "" = no ceiling, 0 = refuse all once any spend lands
+  budgetDuration: "none"  # "none" = never resets; or a period such as 30d
 
 # litellmConnection — the SINGLE place to configure the ACH↔LiteLLM wire.
 # Configure endpoint + master-key Secret ref here ONCE; the chart fans it

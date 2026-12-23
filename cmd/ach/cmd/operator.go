@@ -336,7 +336,12 @@ func runOperator(_ *cobra.Command, _ []string) error {
 	// G7: register the ACH-domain operator collectors (ach_environment_available
 	// + ach_operator_external_ref_refresh_total) on controller-runtime's metrics
 	// Registry so the operator /metrics surfaces them.
+	organizationBudget, err := organizationBudgetFromEnv()
+	if err != nil {
+		return err
+	}
 	deps := operatorDeps{
+		orgBudget:        organizationBudget,
 		namespace:        watchNS,
 		pool:             dbPool,
 		connCache:        connCache,
@@ -466,6 +471,7 @@ type operatorDeps struct {
 	pluginMaxSizeMiB int
 	skillMaxSizeMiB  int
 	orphan           *orphan.Runnable
+	orgBudget        *litellm.TagBudget // nil: no ceiling on the whole install
 }
 
 // operatorChannels holds one resync/refresh channel per ACH kind.
@@ -589,7 +595,7 @@ func newOperatorReconcilers(c client.Client, d operatorDeps, ch operatorChannels
 
 // newOperatorRunnables builds the operator's background loops against c.
 func newOperatorRunnables(c client.Client, d operatorDeps, ch operatorChannels) []manager.Runnable {
-	return []manager.Runnable{
+	runnables := []manager.Runnable{
 		d.snapshotter,
 		d.orphan,
 		&achcontroller.EnvironmentBudgetGauges{
@@ -633,6 +639,15 @@ func newOperatorRunnables(c client.Client, d operatorDeps, ch operatorChannels) 
 			DropLiteLLMReads: connection.NewClient(d.connCache).DropReadCache,
 		},
 	}
+	if d.orgBudget != nil {
+		runnables = append(runnables, &achcontroller.OrganizationBudget{
+			Budget:  *d.orgBudget,
+			LiteLLM: d.liteLLM,
+			Metrics: d.metrics,
+			Log:     ctrl.Log.WithName("organization-budget"),
+		})
+	}
+	return runnables
 }
 
 // refreshChannels builds the refresh-signal kind→channel map.

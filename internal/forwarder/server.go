@@ -57,6 +57,8 @@ type Deps struct {
 	// TestTagsHeader mirrors the budget tags into X-Achtest-Tags
 	// (ACH_TEST_TAGS_HEADER). See proxy.Deps.
 	TestTagsHeader bool
+	// OrganizationBudget stamps the organization budget tag. See proxy.Deps.
+	OrganizationBudget bool
 	// ChatGPT hands out callers' ChatGPT logins. See proxy.HandlerDeps.
 	ChatGPT proxy.ChatGPTTokens
 	// OTelMetricsURL is the OTLP/HTTP metrics endpoint /otel/v1/metrics
@@ -93,6 +95,7 @@ func New(deps Deps) http.Handler {
 
 			GeminiStripModelPrefixes: deps.GeminiStripModelPrefixes,
 			TestTagsHeader:           deps.TestTagsHeader,
+			OrganizationBudget:       deps.OrganizationBudget,
 		},
 		Signer:      deps.Signer,
 		BIPResolver: deps.BIPResolver,

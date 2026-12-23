@@ -39,7 +39,7 @@ func (d OAuthDeps) probeGrant(ctx context.Context, email, userID, key string) pr
 
 // runProbe returns the outcome and the last HTTP status (0 when none came back).
 func (d OAuthDeps) runProbe(ctx context.Context, email, userID, key string) (probeOutcome, int) {
-	if err := d.ensureOAuthPK(ctx, email, userID); err != nil {
+	if err := d.ensureOAuthPK(ctx, email, userID, nil); err != nil {
 		d.Auth.Logger.Warn("oauth: probe: ensure pk_ failed", "err", err)
 		return probeOther, 0
 	}

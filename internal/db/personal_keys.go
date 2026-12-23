@@ -150,17 +150,28 @@ func GetPersonalKey(ctx context.Context, pool *pgxpool.Pool, keyID string) (*PkK
 // the LiteLLM-side compensation and the Redis DEL are downstream best-effort
 // (the handler in Plan 03-09 owns that orchestration).
 func RevokePersonalKey(ctx context.Context, pool *pgxpool.Pool, keyID string) (*PkKeyInfo, error) {
+	return revokePersonalKey(ctx, pool, keyID, false)
+}
+
+// ReplacePersonalKey is RevokePersonalKey for a row about to get a successor:
+// OAuthPKRenewable does not count it as somebody revoking the person.
+func ReplacePersonalKey(ctx context.Context, pool *pgxpool.Pool, keyID string) (*PkKeyInfo, error) {
+	return revokePersonalKey(ctx, pool, keyID, true)
+}
+
+func revokePersonalKey(ctx context.Context, pool *pgxpool.Pool, keyID string, replaced bool) (*PkKeyInfo, error) {
 	const sql = `
 		UPDATE personal_keys SET
 		    status     = 'revoked',
-		    revoked_at = now()
+		    revoked_at = now(),
+		    replaced   = $2
 		 WHERE key_id = $1
 		   AND status = 'active'
 		RETURNING key_id, owner_email, expires_at, litellm_user_id, litellm_token,
 		          status, created_at, last_used_at, revoked_at
 	`
 	r := &PkKeyInfo{}
-	err := pool.QueryRow(ctx, sql, keyID).Scan(
+	err := pool.QueryRow(ctx, sql, keyID, replaced).Scan(
 		&r.KeyID, &r.OwnerEmail, &r.ExpiresAt, &r.LiteLLMUserID, &r.LiteLLMToken,
 		&r.Status, &r.CreatedAt, &r.LastUsedAt, &r.RevokedAt,
 	)

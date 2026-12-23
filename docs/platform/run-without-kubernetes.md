@@ -87,7 +87,12 @@ required ones:
 
 Optional: `POD_NAMESPACE` (default `ach`), `ACH_STATE_DIR` (default
 `/var/lib/ach`), `ACH_JWT_SECRET_DIR` (default `$ACH_STATE_DIR/jwt`),
-`ACH_CACHE_ROOT` (default `/var/cache/ach`), and the
+`ACH_CACHE_ROOT` (default `/var/cache/ach`), `METRICS_BIND_ADDRESS` (for
+example `:8086`; the operator's `/metrics`, with the Environment and
+organization budgets, off by default), `ACH_ORGANIZATION_MAX_BUDGET` and
+`ACH_ORGANIZATION_BUDGET_DURATION` (`organizationBudget` in the chart),
+`ACH_TRUSTED_IDP_PROVISION_URL` (`http://127.0.0.1:8083`;
+`forwarder.trustedIdP.provision` in the chart), and the
 other service variables in [Helm values](../reference/helm-values.md). As with
 the chart, nobody may create an environment key until you set
 `ACH_USER_MAX_KEYS` (keys per person, default 0), and there is no admin until

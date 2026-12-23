@@ -74,7 +74,8 @@ func tagsForContext(ctx context.Context) []string {
 }
 
 // stampTags writes the tag header (and, with mirror, its test mirror) onto
-// the upstream request. Fail-open by construction: with no tags it stamps none.
+// the upstream request; organization adds the whole install's tag to them.
+// Fail-open by construction: with no tags it stamps none.
 //
 // It DELETES both headers first, unconditionally. They are ACH's own
 // control plane — the budget ceilings the whole feature enforces are keyed
@@ -86,13 +87,16 @@ func tagsForContext(ctx context.Context) []string {
 // chooses its own attribution. LiteLLM's pass-through also merges a plain
 // "tags" header into the request tags and charges each of them, so that one
 // goes too.
-func stampTags(req *http.Request, mirror bool) {
+func stampTags(req *http.Request, mirror, organization bool) {
 	req.Header.Del(tagsHeader)
 	req.Header.Del(headerTags)
 	req.Header.Del("Tags")
 	tags := tagsForContext(req.Context())
 	if len(tags) == 0 {
 		return
+	}
+	if organization {
+		tags = append(tags, litellm.OrganizationBudgetTag)
 	}
 	joined := strings.Join(tags, ",")
 	req.Header.Set(tagsHeader, joined)

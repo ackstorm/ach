@@ -15,12 +15,16 @@ import "github.com/prometheus/client_golang/prometheus"
 //	ach_environment_budget_spend_usd{environment}          1 series per budgeted Environment
 //	ach_environment_budget_max_usd{environment}
 //	ach_environment_budget_reset_timestamp_seconds{environment}
+//	ach_organization_budget_spend_usd                      with an organization budget
+//	ach_organization_budget_max_usd
 type OperatorCollectors struct {
 	EnvironmentAvailable       *prometheus.GaugeVec
 	ExternalRefRefresh         *prometheus.CounterVec
 	EnvironmentBudgetSpend     *prometheus.GaugeVec
 	EnvironmentBudgetMax       *prometheus.GaugeVec
 	EnvironmentBudgetResetTime *prometheus.GaugeVec
+	OrganizationBudgetSpend    *prometheus.GaugeVec
+	OrganizationBudgetMax      *prometheus.GaugeVec
 }
 
 // NewOperatorCollectors constructs and registers the operator metrics
@@ -55,8 +59,18 @@ func NewOperatorCollectors(reg prometheus.Registerer) *OperatorCollectors {
 			Name: "ach_environment_budget_reset_timestamp_seconds",
 			Help: "Unix time of the Environment's next LiteLLM tag budget reset.",
 		}, []string{"environment"}),
+		// No labels, but a Vec: without a budget there is no series, not a 0.
+		OrganizationBudgetSpend: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Name: "ach_organization_budget_spend_usd",
+			Help: "Spend of the whole install against its budget in the current cycle (USD).",
+		}, nil),
+		OrganizationBudgetMax: prometheus.NewGaugeVec(prometheus.GaugeOpts{
+			Name: "ach_organization_budget_max_usd",
+			Help: "Ceiling of the whole install's budget (USD).",
+		}, nil),
 	}
 	reg.MustRegister(c.EnvironmentAvailable, c.ExternalRefRefresh,
-		c.EnvironmentBudgetSpend, c.EnvironmentBudgetMax, c.EnvironmentBudgetResetTime)
+		c.EnvironmentBudgetSpend, c.EnvironmentBudgetMax, c.EnvironmentBudgetResetTime,
+		c.OrganizationBudgetSpend, c.OrganizationBudgetMax)
 	return c
 }

@@ -159,6 +159,11 @@ spec:
             - name: ACH_CONSOLE_APPS
               value: {{ . | toJson | quote }}
             {{- end }}
+            {{- if (.Values.forwarder.trustedIdP).provision }}
+            {{- with include "ach.trustedIdPEnv" . }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            {{- end }}
             {{- with .Values.platformApi.userDefaults }}
             {{- if ne (toString .maxBudget) "" }}
             - name: ACH_USER_MAX_BUDGET

@@ -534,6 +534,13 @@ func buildPlatformAPIDeps(ctx context.Context, cfg *platformAPIConfig, logger *s
 		RedirectHosts: redirectHosts, SSOAdminGroups: ssoAdminGroups,
 		ExtendHook: extendHook,
 	}
+	trustedIdP, provisionURL, err := trustedIdPFromEnv()
+	if err != nil {
+		return out, err
+	}
+	if provisionURL != "" {
+		oauthDeps.TrustedIdP = keystore.NewIdPVerifier(*trustedIdP)
+	}
 	// The OpenCode plugin (github.com/ackstorm/opencode-oidc-provider) only accepts a
 	// provider id matching its PROVIDER_ID and silently falls back to
 	// "ai-platform" otherwise — which would no longer match the provider the

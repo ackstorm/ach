@@ -218,3 +218,19 @@ func TestTagsForContextPrimaryTeam(t *testing.T) {
 		t.Fatalf("no team: got %s", got)
 	}
 }
+
+// The organization tag joins every ACH caller's tags when the install has a
+// budget, and never a caller with no ACH identity.
+func TestStampTags_Organization(t *testing.T) {
+	pk := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil).
+		WithContext(ctxWith(middleware.KeyContext{KeyType: keys.PrefixPk, OwnerEmail: "pepe@example.com"}))
+	stampTags(pk, false, true)
+	if got := pk.Header.Get(tagsHeader); got != "user:pepe@example.com,organization" {
+		t.Fatalf("tags = %q", got)
+	}
+	anon := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	stampTags(anon, false, true)
+	if got := anon.Header.Get(tagsHeader); got != "" {
+		t.Fatalf("no identity: tags = %q", got)
+	}
+}

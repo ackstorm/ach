@@ -452,13 +452,14 @@ added in the resources folder refused that key too within 10 s
 ACH therefore writes **no `max_budget` onto any LiteLLM team or user
 object**. Teams stay pure scoping (deny-all shells + access groups).
 
-### The four ACH tag namespaces
+### The ACH tag namespaces
 
 | Tag | Caps | Written by |
 |---|---|---|
 | `user:<normalized email>` | the person's whole footprint — their `pk_` AND every `ek_` they own, across Environments | platform-api — `provisionUser` SEEDS it at login from `platformApi.userDefaults` (`ACH_USER_MAX_BUDGET` / `ACH_USER_BUDGET_DURATION`) **only while the tag has no budget**; an admin retunes it with `PATCH /platform/admin/users/{email}/budget` |
 | `team:<alias>` | the POOLED spend of everyone whose **primary team** it is, their `pk_` AND every `ek_` they own | platform-api — `PATCH /platform/admin/teams/{alias}/budget` |
 | `environment:<name>` | the POOLED spend of every `ek_` issued for that Environment, all owners together | the operator, from `Environment.spec.budget` (condition `BudgetSynced`) |
+| `organization` | every ACH caller together, only when configured | the operator, from `ACH_ORGANIZATION_MAX_BUDGET` (Helm `organizationBudget`) |
 | `key:<ACH key id>` | one `ek_` on its own | platform-api — `POST /platform/keys {budget}` at create, `PATCH /platform/keys/{id}/budget` later |
 
 **One primary team per person.** A person's spend goes to exactly one

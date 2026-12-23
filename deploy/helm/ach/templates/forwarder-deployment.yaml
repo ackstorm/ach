@@ -104,15 +104,11 @@ spec:
             - name: ACH_OTEL_METRICS_URL
               value: {{ . | quote }}
             {{- end }}
-            {{- with .Values.forwarder.trustedIdP }}
-            {{- if .issuer }}
-            - name: ACH_TRUSTED_IDP_ISSUER
-              value: {{ .issuer | quote }}
-            - name: ACH_TRUSTED_IDP_AUDIENCES
-              value: {{ .audiences | default list | toJson | quote }}
-            - name: ACH_TRUSTED_IDP_CLAIM
-              value: {{ .claim | default "email" | quote }}
+            {{- with include "ach.trustedIdPEnv" . }}
+            {{- . | nindent 12 }}
             {{- end }}
+            {{- with include "ach.organizationBudgetEnv" . }}
+            {{- . | nindent 12 }}
             {{- end }}
             # ACH_KEY_ENCRYPTION_KEY + ACH_CREDENTIAL_HASH_PEPPER — required at
             # rest (the forwarder opens sealed LiteLLM material with the DEK and

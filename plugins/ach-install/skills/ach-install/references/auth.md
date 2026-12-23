@@ -214,12 +214,15 @@ forwarder:
     issuer: https://auth.example.com   # must equal the token's `iss` byte for byte
     audiences: [chat]                  # the Dex client id(s) of that front end
     claim: email
+    provision: true                    # set new users up on their first request
 ```
 
 The forwarder verifies the token (RS256 against the issuer's JWKS, `exp`,
 `aud`, `email_verified` not false) and maps it to the user's EXISTING ACH
-login. A user who never signed in to ACH gets 403 `ach_login_required` until
-they open the console once; an unreachable issuer is 503 `idp_unreachable`.
+login. Without `provision`, a user who never signed in to ACH gets 403
+`ach_login_required` until they open the console once; with it, only a revoked
+user does. `platformApi.teams.sso` applies to them when the front end requests
+the `groups` scope; an unreachable issuer is 503 `idp_unreachable`.
 Empty `issuer` = off; an issuer without `audiences` refuses to start.
 
 ## JWT signing keys and rotation
