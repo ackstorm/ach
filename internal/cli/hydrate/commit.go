@@ -1068,7 +1068,7 @@ func (c *commit) step11Sync(existing *state.File, m *manifest.Manifest, render R
 		return nil
 	}
 	composed := c.composeNextState(existing, m, render, adapterRan, result.PlatformID, runtimeFiles)
-	prev := WithoutSiblingInstructions(existing, c.achDir, result.PlatformID)
+	prev := NewSiblingFiles(c.achDir, c.toolRoot).Without(existing)
 	if !c.opts.Sync {
 		if !adapterRan {
 			return nil
@@ -1080,8 +1080,8 @@ func (c *commit) step11Sync(existing *state.File, m *manifest.Manifest, render R
 		// that left the Environment stays --sync's call.
 		prev = &state.File{
 			Adapter: existing.Adapter,
-			Plugins: keptSourceRows(existing.Plugins, composed.Plugins),
-			Skills:  keptSourceRows(existing.Skills, composed.Skills),
+			Plugins: keptSourceRows(prev.Plugins, composed.Plugins),
+			Skills:  keptSourceRows(prev.Skills, composed.Skills),
 			// Instruction files are ACH-generated like adapter keys: the whole
 			// bucket is pruned, so an Instruction that left the Environment
 			// does not stay on disk untracked and still loaded.

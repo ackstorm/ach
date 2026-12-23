@@ -189,24 +189,6 @@ func ensureLoader(platformID, toolRoot string, global bool, l adapter.Instructio
 	return written && err == nil, err
 }
 
-// WithoutSiblingInstructions returns f without the instruction rows a sibling
-// Environment of the same folder and platform also records, so pruning never
-// deletes a file the sibling still needs.
-func WithoutSiblingInstructions(f *state.File, achDir, platformID string) *state.File {
-	foreign := state.ForeignInstructionTargets(achDir, platformID)
-	if f == nil || len(foreign) == 0 {
-		return f
-	}
-	out := *f
-	out.Instructions = nil
-	for _, e := range f.Instructions {
-		if !foreign[e.Target] {
-			out.Instructions = append(out.Instructions, e)
-		}
-	}
-	return &out
-}
-
 // TidyInstructionLoader removes the target's loader when its instruction
 // folder holds no *.md. It runs after pruning, on hydrate and uninstall; a
 // sibling Environment's file keeps the loader in place.

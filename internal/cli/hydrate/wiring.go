@@ -481,6 +481,43 @@ func sharedRows(achDir, toolRoot, platform string) map[string]*state.FileEntry {
 	return rows
 }
 
+// SiblingFiles is the set of whole files, by absolute destination, that the
+// other Environments of a folder record for any target.
+type SiblingFiles struct {
+	toolRoot string
+	held     map[string]bool
+}
+
+// NewSiblingFiles reads the states of the Environments beside the one at achDir.
+func NewSiblingFiles(achDir, toolRoot string) SiblingFiles {
+	s := SiblingFiles{toolRoot: toolRoot, held: map[string]bool{}}
+	for _, f := range state.SiblingStates(achDir) {
+		for _, bucket := range [][]state.FileEntry{f.Instructions, f.Plugins, f.Skills} {
+			for _, e := range bucket {
+				if e.Merge != mergeStrDeep {
+					s.held[adapter.ResolveDest(toolRoot, e.Target)] = true
+				}
+			}
+		}
+	}
+	return s
+}
+
+// Without returns f minus the whole files a sibling Environment also records:
+// the rows this Environment alone may delete from disk. f is not changed.
+func (s SiblingFiles) Without(f *state.File) *state.File {
+	if f == nil || len(s.held) == 0 {
+		return f
+	}
+	out := *f
+	for _, bucket := range []*[]state.FileEntry{&out.Instructions, &out.Plugins, &out.Skills} {
+		*bucket = slices.DeleteFunc(slices.Clone(*bucket), func(e state.FileEntry) bool {
+			return e.Merge != mergeStrDeep && s.held[adapter.ResolveDest(s.toolRoot, e.Target)]
+		})
+	}
+	return &out
+}
+
 // skillPlatforms lists platform and every registered target whose skills land
 // in the same directory as ad's: a skill name claimed for any of them collides.
 func skillPlatforms(ad adapter.Adapter, platform, toolRoot string, global bool) []string {
@@ -1400,6 +1437,10 @@ func (d *adapterDispatcherImpl) publishFile(fw adapter.FileWrite, prior *state.F
 	freshSourceHash := freshHash
 	if fw.SourceHash != "" {
 		freshSourceHash = fw.SourceHash
+	}
+	if onDiskHash == "" {
+		// A missing file holds no edit to protect: write it.
+		prior = nil
 	}
 	outcome := compareDrift(prior, onDiskHash, freshSourceHash)
 	// Disk already holds exactly what we are about to write: no user edit

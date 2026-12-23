@@ -70,9 +70,15 @@ func (a *Adapter) NativeRegister(_ context.Context, p adapter.NativePlugin) (str
 	return "", nil
 }
 
-func (a *Adapter) NativeUnregister(_ context.Context, p adapter.NativePlugin) error {
+// NativeUnregister removes the copy, or replaces it with the one of another
+// Environment of the folder that holds the same plugin: they share dest.
+func (a *Adapter) NativeUnregister(ctx context.Context, p adapter.NativePlugin) error {
 	dest, err := a.nativeDest(p)
 	if err != nil || !placedByAch(dest) {
+		return err
+	}
+	if sibling, ok := siblingPlugin(p); ok {
+		_, err := a.NativeRegister(ctx, sibling)
 		return err
 	}
 	if err := os.RemoveAll(dest); err != nil {
@@ -83,4 +89,23 @@ func (a *Adapter) NativeUnregister(_ context.Context, p adapter.NativePlugin) er
 	_ = os.Remove(parent)
 	_ = os.Remove(filepath.Dir(parent))
 	return nil
+}
+
+// siblingPlugin finds the same plugin in another Environment of the folder.
+// p.Root is <folder>/.ach/<env>/native/<tool>.
+func siblingPlugin(p adapter.NativePlugin) (adapter.NativePlugin, bool) {
+	envDir := filepath.Dir(filepath.Dir(p.Root))
+	entries, _ := os.ReadDir(filepath.Dir(envDir))
+	for _, e := range entries {
+		if e.Name() == filepath.Base(envDir) {
+			continue
+		}
+		s := p
+		s.Env, s.Changed = e.Name(), true
+		s.Root = filepath.Join(filepath.Dir(envDir), e.Name(), "native", filepath.Base(p.Root))
+		if info, err := os.Stat(s.Dir()); err == nil && info.IsDir() {
+			return s, true
+		}
+	}
+	return adapter.NativePlugin{}, false
 }
