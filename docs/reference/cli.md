@@ -1467,7 +1467,7 @@ Usage:
 
 Available Commands:
   call        Call one MCP tool with an optional JSON object (use - for stdin)
-  describe    Show a server's tools or a tool's complete input schema
+  describe    Show a server's instructions and tools, or a tool's complete input schema
   list        List accessible MCP servers
   login       Approve provider access for an MCP server in your browser
   search      Find servers and tools by name and description
@@ -1497,7 +1497,7 @@ Flags:
 ### ach-cli mcp describe
 
 ```text
-Show a server's tools or a tool's complete input schema
+Show a server's instructions and tools, or a tool's complete input schema
 
 Usage:
   ach-cli mcp describe <server> [tool] | <server.tool> [flags]

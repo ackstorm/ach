@@ -54,7 +54,10 @@ func cachedMCPTools(ctx context.Context, c cred, verbose bool, name string, refr
 		if json.Unmarshal(data, &entry) == nil && entry.Credential == fingerprint && time.Now().Before(entry.Expires) {
 			tools := make([]*mcp.Tool, 0, len(entry.Tools))
 			for _, tool := range entry.Tools {
-				tools = append(tools, &mcp.Tool{Name: tool.Name, Description: tool.Description})
+				tools = append(tools, &mcp.Tool{
+					Name: tool.Name, Description: tool.Description,
+					InputSchema: map[string]any{"type": "object", "required": tool.Required},
+				})
 			}
 			if entry.AuthRequired {
 				return tools, mcpAuthRequired(name)
@@ -68,7 +71,9 @@ func cachedMCPTools(ctx context.Context, c cred, verbose bool, name string, refr
 	if err == nil || signIn {
 		entry := mcpCacheEntry{Credential: fingerprint, Expires: time.Now().Add(mcpCacheTTL), AuthRequired: signIn}
 		for _, tool := range tools {
-			entry.Tools = append(entry.Tools, mcpToolSummary{Name: tool.Name, Description: tool.Description})
+			entry.Tools = append(entry.Tools, mcpToolSummary{
+				Name: tool.Name, Description: tool.Description, Required: requiredParams(tool),
+			})
 		}
 		if data, err := json.Marshal(entry); err == nil && os.MkdirAll(filepath.Dir(path), 0o700) == nil {
 			_ = state.WriteAtomic(path, data, 0o600)
