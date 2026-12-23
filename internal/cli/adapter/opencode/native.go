@@ -12,7 +12,8 @@ import (
 	"github.com/ackstorm/ach/internal/cli/merge"
 )
 
-// OpenCode 2 loads a plugin folder listed in the `plugins` array of its config.
+// OpenCode 2 loads a plugin folder listed in the `plugins` array of its config,
+// and reloads it when the config or the folder changes.
 const nativeArrayKey = "plugins"
 
 // NativeSupports mirrors how OpenCode 2 resolves a local plugin folder: through
@@ -45,13 +46,9 @@ func (a *Adapter) nativeConfig(p adapter.NativePlugin) string {
 }
 
 func (a *Adapter) NativeRegister(_ context.Context, p adapter.NativePlugin) (string, error) {
-	err := adapter.EditJSON(a.nativeConfig(p), func(doc map[string]any) (bool, error) {
+	return "", adapter.EditJSON(a.nativeConfig(p), func(doc map[string]any) (bool, error) {
 		return merge.EnsureArrayEntry(doc, nativeArrayKey, p.Dir())
 	})
-	if err != nil {
-		return "", err
-	}
-	return "OpenCode loads " + p.Name + " when its service starts (opencode service restart)", nil
 }
 
 func (a *Adapter) NativeUnregister(_ context.Context, p adapter.NativePlugin) error {

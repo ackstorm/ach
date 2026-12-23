@@ -16,7 +16,6 @@ package cmd
 import (
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -198,46 +197,6 @@ func ensureProjectGitignore(w io.Writer, root string, global bool, entries []str
 	if wrote {
 		_, _ = fmt.Fprintln(w,
 			"notice: updated .gitignore (ach-cli block: agent config carries credentials)")
-	}
-}
-
-// serverHints records whether a run's MCP server changes call for an opencode
-// restart: its servers were added or removed (a server key is any `mcp.` key:
-// `mcp.servers.<id>`, or `mcp.<id>` in a record written before the OpenCode 2
-// format).
-type serverHints struct{ restart bool }
-
-func (o *serverHints) note(target string, before, after []store.FileRec) {
-	if target == opencodeTarget {
-		o.restart = o.restart || !maps.Equal(serverKeys(before, "mcp."), serverKeys(after, "mcp."))
-	}
-}
-
-// priorFiles returns the files an earlier install of ref for target at l
-// recorded, or nil.
-func priorFiles(f *store.InstalledFile, l location, ref, target string, kind pkgKind) []store.FileRec {
-	if prev := findInstalled(f, l, ref, target, kind); len(prev) > 0 {
-		return prev[0].Files
-	}
-	return nil
-}
-
-func serverKeys(recs []store.FileRec, prefix string) map[string]bool {
-	keys := map[string]bool{}
-	for _, r := range recs {
-		for _, k := range r.Keys {
-			if strings.HasPrefix(k, prefix) {
-				keys[k] = true
-			}
-		}
-	}
-	return keys
-}
-
-// flush prints the restart hint once when it is due.
-func (o *serverHints) flush(w io.Writer) {
-	if o.restart {
-		_, _ = fmt.Fprintln(w, "hint: "+opencodeRestartHint)
 	}
 }
 
@@ -568,7 +527,6 @@ func newPkgInstallCmd(kind pkgKind) *cobra.Command {
 			// target so the project .gitignore can exclude the credential-bearing
 			// config after the install completes.
 			var ignoreEntries []string
-			var hints serverHints
 
 			for _, arg := range args {
 				atIdx := strings.LastIndex(arg, "@")
@@ -702,11 +660,9 @@ func newPkgInstallCmd(kind pkgKind) *cobra.Command {
 						Files:       recs,
 						InstalledAt: nowFn().UTC().Format(time.RFC3339),
 					}
-					before := priorFiles(installed, here, ref, targetID, kind)
 					upsertInstalled(installed, entry)
 					dirty = true
 					ignoreEntries = collectIgnoreEntries(ignoreEntries, recs)
-					hints.note(targetID, before, recs)
 
 					_, _ = fmt.Fprintf(cmd.OutOrStdout(),
 						"✓ %s → %s (%d files)\n", ref, targetID, len(recs))
@@ -722,7 +678,6 @@ func newPkgInstallCmd(kind pkgKind) *cobra.Command {
 				return &exit.CodedError{Code: exit.ConfigFile, Msg: fmt.Sprintf("install: save installed: %v", err)}
 			}
 			ensureProjectGitignore(cmd.ErrOrStderr(), root, flagGlobal, ignoreEntries)
-			hints.flush(cmd.ErrOrStderr())
 			return nil
 		},
 	}
@@ -859,7 +814,6 @@ func newPkgUninstallCmd(kind pkgKind) *cobra.Command {
 
 			// processEntry uninstalls one matched entry, or — in --dry-run —
 			// prints the read-only plan (per-file remove/modify/skip/absent).
-			var hints serverHints
 			processEntry := func(e store.InstalledEntry, held map[string]bool) error {
 				files := slices.DeleteFunc(slices.Clone(e.Files), func(f store.FileRec) bool { return held[f.RelPath] })
 				if flagDryRun {
@@ -884,7 +838,6 @@ func newPkgUninstallCmd(kind pkgKind) *cobra.Command {
 					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "! skipped user-modified file: %s\n", s)
 				}
 				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "✓ uninstalled %s ← %s\n", e.Ref, e.Target)
-				hints.note(e.Target, e.Files, nil)
 				return nil
 			}
 
@@ -930,7 +883,6 @@ func newPkgUninstallCmd(kind pkgKind) *cobra.Command {
 			if err := store.SaveInstalled(installed); err != nil {
 				return &exit.CodedError{Code: exit.ConfigFile, Msg: fmt.Sprintf("uninstall: save installed: %v", err)}
 			}
-			hints.flush(cmd.ErrOrStderr())
 			return nil
 		},
 	}
@@ -993,7 +945,6 @@ func newPkgUpdateCmd(kind pkgKind) *cobra.Command {
 			// Accumulate ignore entries for re-projected files (an update may
 			// introduce a new adapter dir/file the original install lacked).
 			var ignoreEntries []string
-			var hints serverHints
 
 			// Determine which refs to update.
 			var targets []string
@@ -1147,7 +1098,6 @@ func newPkgUpdateCmd(kind pkgKind) *cobra.Command {
 					upsertInstalled(installed, newEntry)
 					dirty = true
 					ignoreEntries = collectIgnoreEntries(ignoreEntries, recs)
-					hints.note(e.Target, e.Files, recs)
 
 					_, _ = fmt.Fprintf(cmd.OutOrStdout(),
 						"✓ updated %s → %s (%s → %s, %d files)\n",
@@ -1159,7 +1109,6 @@ func newPkgUpdateCmd(kind pkgKind) *cobra.Command {
 				return &exit.CodedError{Code: exit.ConfigFile, Msg: fmt.Sprintf("update: save installed: %v", err)}
 			}
 			ensureProjectGitignore(cmd.ErrOrStderr(), root, flagGlobal, ignoreEntries)
-			hints.flush(cmd.ErrOrStderr())
 			return nil
 		},
 	}

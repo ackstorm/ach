@@ -91,13 +91,38 @@ by team: `ach-cli environment list` shows only the Environments the user's teams
 records what it wrote under `.ach/<env>/` (or `~/.ach/<env>/` with `-g`), so it can update
 or remove exactly that later without touching the user's own settings.
 
+## Global or a folder
+
+Decide this with the user before every install, and say in one sentence where it will be
+available:
+
+- **Global** (`ach-cli environment hydrate <env> -g --target <tool>`): always available, in every
+  folder and every chat. For what the user wants at hand everywhere: the organization's baseline,
+  their team's Environment, tools they use every day (search, mail).
+- **A folder** (`cd <folder>`, then `ach-cli environment hydrate <env> --target <tool>`): available
+  only from that folder down. For what only some work needs: one customer, system or task.
+
+If the user already said which ("everywhere", "here"), do that; otherwise recommend one with the
+reason and ask. Every global tool is loaded in every session, so do not make everything global.
+Where the organization names Environments by prefix, the name helps: `team-*` and `extras-*` go
+global, `tools-*` in the folders that use them.
+
+**In OpenChamber a chat is not a folder.** `OPENCODE_CLIENT=openchamber` says you are there. A chat
+started without choosing a folder runs under `~/.config/openchamber/chats/`: if `pwd` is there, tell
+the user that what you install is temporary and works only in that chat, and let them choose: only
+this chat, a folder (they open a session in it, which OpenChamber calls a project), or global.
+
+## After an install: sign in, do not restart
+
+OpenCode loads new MCP servers, skills and plugins by itself. A new MCP server gives no tools until
+the user signs in to it once **in the tool**; `ach-cli mcp login` is another sign-in, only for
+`ach-cli mcp call`. Hydrate names the new servers: offer to sign in to them. Never run
+`opencode service restart` or `opencode reload` from inside a session: it can run the turn twice.
+In OpenChamber a plain `opencode mcp list` or `mcp auth` talks to another OpenCode server: follow
+[mcp](references/mcp.md), or have the user press **Sign in** in OpenChamber's MCP panel.
+
 ## Defaults worth knowing
 
-- Global first: the organization's baseline and the user's team Environment usually go in
-  once with `ach-cli environment hydrate <env> -g --target <tool>`; tool Environments go into
-  the project folders that use them. Where the organization names Environments by prefix,
-  the name says which (`team-*` and `extras-*` globally, `tools-*` in the folders that use
-  them, or globally for a system used in every project, such as search or mail).
 - `--target` is needed the first time an Environment goes somewhere (`environment clone`, a
   first `environment hydrate`, with or without `-g`). After that leave it out: a hydrate updates
   the tools the Environment is already hydrated for, and adding a tool takes `--target` once.

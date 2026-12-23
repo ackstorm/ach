@@ -1,6 +1,8 @@
 # Install, update and remove an Environment
 
-## Globally: every project gets it
+Global or a folder, and OpenChamber chats: "Global or a folder" in the main guide.
+
+## Globally: always available, in every folder
 
 ```bash
 ach-cli environment status <environment> -g                         # already there?
@@ -110,7 +112,7 @@ system (hooks and local MCP servers work). Hydrate lists it as `+ plugin  <name>
   folder it does not trust; `ach-cli environment status` and `ach-cli launch claude` warn
   when that is the case.
 - pi: `pi loads <plugin> only in a trusted project (pi -a)`.
-- OpenCode: `OpenCode loads <plugin> when its service starts (opencode service restart)`.
+- OpenCode: loads the plugin by itself, no note.
 - Codex: `Codex installs plugins for your user: <plugin> is active in every folder, and Codex may
   ask you to approve its hooks`. It installs for the whole user, whatever the scope.
 - Antigravity: copied to `.agents/plugins/<plugin>/` (`~/.gemini/config/plugins/<plugin>/` with
