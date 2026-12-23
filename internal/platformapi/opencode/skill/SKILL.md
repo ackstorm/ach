@@ -94,6 +94,17 @@ If the user named an Environment, install that one into the current folder:
 ach-cli environment hydrate <name> --target opencode
 ```
 
+If the user named one MCP server, plugin or skill, find its Environment and install only
+that item:
+
+```bash
+ach-cli search <name>
+ach-cli environment hydrate <environment> --only mcp/<name> --target opencode   # or plugin/, skill/
+```
+
+Never write the entry in `opencode.json` by hand, never use `opencode mcp add` for an ACH
+server, and never guess an Environment's name from the server's.
+
 {{#default_env}}
 ### 4. Install the baseline for every project
 

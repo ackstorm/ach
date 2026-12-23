@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -1071,15 +1072,22 @@ func (e stagingExtractor) ExtractContent(_ context.Context, ref manifest.Content
 	return ExtractResult{}, os.WriteFile(f, []byte("x"), 0o644)
 }
 
-// A dry run that fails after extracting must still leave no trace: in a
+// A dry run or a real one that fails after extracting leaves no trace: in a
 // workspace with no .ach/ before, none is left behind (the staged plugin
 // used to keep <achDir>/tmp non-empty, so the cleanup could not remove it).
-func TestRun_DryRun_FailureLeavesNoTrace(t *testing.T) {
+func TestRun_FailureLeavesNoTrace(t *testing.T) {
+	for _, dryRun := range []bool{true, false} {
+		t.Run(fmt.Sprintf("dry run %v", dryRun), func(t *testing.T) { testFailureLeavesNoTrace(t, dryRun) })
+	}
+}
+
+func testFailureLeavesNoTrace(t *testing.T, dryRun bool) {
+	t.Helper()
 	c, _, _ := newTestCommit(t)
 	ws := t.TempDir()
 	c.achDir = filepath.Join(ws, ".ach", "demo")
 	c.statePath = filepath.Join(c.achDir, "state.json")
-	c.opts.DryRun = true
+	c.opts.DryRun = dryRun
 	c.toolRoot = t.TempDir()
 	c.fetcher = func(_ context.Context, _ string) (*manifest.Manifest, error) {
 		return &manifest.Manifest{SchemaVersion: "v1alpha1", Environment: "demo", Runtime: &manifest.RuntimeBlock{},
@@ -1092,7 +1100,7 @@ func TestRun_DryRun_FailureLeavesNoTrace(t *testing.T) {
 		t.Fatal("c.run = nil, want the render error")
 	}
 	if _, err := os.Stat(filepath.Join(ws, ".ach")); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf(".ach/ left behind after a failed dry run (stat err = %v)", err)
+		t.Errorf(".ach/ left behind after a failed run (stat err = %v)", err)
 	}
 }
 
@@ -2372,6 +2380,28 @@ func TestComposeNextState_RecordsEnvVersion(t *testing.T) {
 	}
 	if got := compose(Opts{Environment: "demo"}); got != old {
 		t.Errorf("no fetched version must keep the recorded one, got %+v", got)
+	}
+
+	// --only records its item's revision and leaves the others behind.
+	now := &state.EnvVersion{Items: map[string]string{"mcp/a": "2", "mcp/b": "2", "mcp/c": "2"}}
+	picked := Opts{Environment: "demo", EnvVersion: now, Only: &Item{Kind: "mcp", Name: "b"}}
+	for name, tc := range map[string]struct {
+		existing *state.File
+		want     map[string]string
+	}{
+		"new folder":         {nil, map[string]string{"mcp/b": "2"}},
+		"picked folder":      {&state.File{Only: []string{"mcp/a"}, EnvVersion: &state.EnvVersion{Items: map[string]string{"mcp/a": "1"}}}, map[string]string{"mcp/a": "1", "mcp/b": "2"}},
+		"whole, recorded":    {&state.File{EnvVersion: &state.EnvVersion{Items: map[string]string{"mcp/a": "1", "mcp/b": "1"}}}, map[string]string{"mcp/a": "1", "mcp/b": "2"}},
+		"whole, no versions": {&state.File{}, nil},
+	} {
+		existing = tc.existing
+		var got map[string]string
+		if v := compose(picked); v != nil {
+			got = v.Items
+		}
+		if !maps.Equal(got, tc.want) {
+			t.Errorf("--only, %s: %v, want %v", name, got, tc.want)
+		}
 	}
 }
 

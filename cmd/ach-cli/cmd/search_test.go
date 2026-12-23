@@ -140,6 +140,8 @@ func TestSearchOutput(t *testing.T) {
 		{"smart -o json", `[{"kind":"model","name":"acme.smart","environments":["cloud","sales"]}]` + "\n", "", ""},
 		{"contacts", "KIND      NAME                  ENVIRONMENT  DESCRIPTION\n" +
 			"mcp-tool  zoho.search_contacts  sales        Search by company\n", "", ""},
+		{"zoho --kind mcp", "KIND  NAME  ENVIRONMENT  DESCRIPTION\nmcp   zoho  sales        Sales records\n",
+			"Install one: ach-cli environment hydrate <environment> --only <kind>/<name>\n", ""},
 		{"report", "KIND   NAME          ENVIRONMENT  DESCRIPTION\nskill  price-report  cloud, +1\n",
 			"Install one: ach-cli environment hydrate <environment> --only <kind>/<name>\n", ""},
 		{"nope", "", "No matches.\n", ""},

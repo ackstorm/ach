@@ -26,8 +26,16 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 - `ach-cli search`, `mcp list` and `mcp describe` show a spinner on a terminal when the answer takes more than half a second, with the elapsed time and how many MCP servers have answered (`⠹ Searching… 31/48 (23s)`). The line goes to stderr and is erased before the results; without a terminal nothing changes.
 - `ach-cli a2a call` and `ach-cli mcp call` show the progress messages the agent or server sends while they wait: in the spinner on a terminal, and as `[02:05] Still working...` lines on stderr without one, so an assistant can tell a long call is alive. stdout carries only the result.
 - `ach-cli environment search`, `mcp search` and `a2a search` without words list everything of their kinds instead of failing.
+- The hint after `environment not found` also points to `ach-cli search <name>`, for when the name is a server, plugin, skill or agent.
+- `ach-cli search` prints the `Install one` command when an MCP server matches, as it does for plugins and skills.
+- The OpenCode bootstrap skill and the `ach-cli` plugin's skill tell the assistant to install one server by name with `ach-cli search` and `environment hydrate --only`, never by writing the entry by hand.
 - The OpenCode bootstrap skill and the `ach-cli` plugin's skill tell the assistant to find an agent with `ach-cli a2a list` and call it with `ach-cli a2a call`, with nothing to install.
 - A call refused by a `BackendQuota` says how many calls the limit allows (`the daily perUser call quota (10 calls) of BackendQuota/image-generator is reached; it resets at …`), and the forwarder logs who was refused (`forwarder: quota reached; refusing`, with `owner`, `team`, `quota` and `limit`).
+
+### Fixed
+
+- `ach-cli environment status` after `environment hydrate --only` compares the installed item with the server instead of answering `version unknown: hydrate once to record its version`. Items picked earlier keep their own version, so one that changed since still shows as behind.
+- A failed `ach-cli environment hydrate` in a new folder leaves no empty `.ach/<environment>/` behind.
 
 ## [1.4.3] - 2026-12-19
 

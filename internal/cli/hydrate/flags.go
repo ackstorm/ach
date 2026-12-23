@@ -68,8 +68,9 @@ type Opts struct {
 	// --sync, state MERGED into the prior state instead of replacing it.
 	Only *Item
 
-	// EnvVersion is the Environment version fetched before this run; a full
-	// hydrate records it in state. Nil leaves the recorded version as is.
+	// EnvVersion is the Environment version fetched before this run: a full
+	// hydrate records it in state, --only just its item's revision. Nil leaves
+	// the recorded version as is.
 	EnvVersion *state.EnvVersion
 
 	// --- behavior toggles ---

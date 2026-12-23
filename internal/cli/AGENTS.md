@@ -412,7 +412,8 @@ projected (self-heals on `<b>`'s next hydrate).
   --update-environments`) cuts the manifest to the list (`commit.pick`) and
   then runs as any hydrate, so a folder that picked one server never fills up.
   There is no flag back to the whole Environment: uninstall, then hydrate.
-  `environment status` compares only the listed items with the server. The
+  `environment status` compares only the listed items with the server, each at the
+  revision it was hydrated at (`withItemVersion`: `--only` records its item's alone). The
   list is per target (one state file each). State is decoded strictly, so an
   ach-cli older than this field refuses a state file that carries a list.
 - **`environment uninstall <env> --only …`** feeds `BuildItemRemoved` to the
