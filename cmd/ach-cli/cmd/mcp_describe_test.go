@@ -28,7 +28,7 @@ func TestMCPDescribeGolden(t *testing.T) {
 		_, _ = w.Write([]byte(`[{"server_name":"shop"}]`))
 	})
 	server := mcp.NewServer(&mcp.Implementation{Name: "shop", Version: "1"},
-		&mcp.ServerOptions{Instructions: "Shop orders.\nFind an order with orders_search."})
+		&mcp.ServerOptions{Instructions: "Shop \x1b[2J\x1b]52;c;eA==\aorders.\nFind an order with orders_search."})
 	search := &mcp.Tool{
 		Name:        "shop.orders_search",
 		Description: "Find orders.\nDates are ISO 8601.",
@@ -38,7 +38,7 @@ func TestMCPDescribeGolden(t *testing.T) {
 			"properties": map[string]any{
 				"status": map[string]any{"type": "string", "enum": []string{"open", "paid"}},
 				"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": 200, "default": 50},
-				"note":   map[string]any{"type": "string", "description": "Free text"},
+				"note":   map[string]any{"type": "string", "description": "Free \x1b[31mtext\x07"},
 				"customer": map[string]any{
 					"type": "object", "required": []string{"email"},
 					"properties": map[string]any{"email": map[string]any{"type": "string"}},
@@ -74,7 +74,7 @@ shop.orders_search  status, customer  Find orders.
 shop.ping
 `, false},
 		{[]string{"describe", "shop", "-o", "json"}, `{"name":"shop",` +
-			`"instructions":"Shop orders.\nFind an order with orders_search.",` +
+			`"instructions":"Shop \u001b[2J\u001b]52;c;eA==\u0007orders.\nFind an order with orders_search.",` +
 			`"tools":[{"name":"shop.orders_search","description":"Find orders.","required":["status","customer"]},` +
 			`{"name":"shop.ping"}]}
 `, false},
@@ -115,6 +115,11 @@ PARAMETERS
 				t.Fatalf("output mismatch\n got:\n%s\nwant:\n%s", out, tc.want)
 			}
 		})
+	}
+	// An environment key finds its own Environment.
+	found, _, _, err := executeCommand(t, newSearchCmd(), "sales", "-o", "json")
+	if want := `[{"kind":"environment","name":"sales","environments":["sales"]}]` + "\n"; err != nil || found != want {
+		t.Fatalf("search: %v\n%s", err, found)
 	}
 	// The cached inventory keeps the required parameters.
 	out, _, _, err := executeCommand(t, newMCPCmd(), "list", "--tools")

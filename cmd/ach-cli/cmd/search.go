@@ -198,7 +198,7 @@ func writeSearch(cmd *cobra.Command, o outputFlag, hits []*searchHit) error {
 		if more := len(h.Environments) - 1; more > 0 {
 			environment += fmt.Sprintf(", +%d", more)
 		}
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", h.Kind, h.Name, environment, h.Description)
+		_, _ = fmt.Fprint(tw, plain(fmt.Sprintf("%s\t%s\t%s\t%s\n", h.Kind, h.Name, environment, h.Description)))
 		installable = installable || h.Kind == string(kindPlugin) || h.Kind == string(kindSkill) || h.Kind == kindMCP
 	}
 	if err := tw.Flush(); err != nil {

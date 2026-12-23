@@ -128,7 +128,7 @@ func writeMCPTools(out io.Writer, tools []mcpToolSummary) error {
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(tw, "TOOL\tREQUIRED\tDESCRIPTION")
 	for _, t := range tools {
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\n", t.Name, strings.Join(t.Required, ", "), t.Description)
+		_, _ = fmt.Fprint(tw, plain(fmt.Sprintf("%s\t%s\t%s\n", t.Name, strings.Join(t.Required, ", "), t.Description)))
 	}
 	return tw.Flush()
 }
@@ -166,8 +166,9 @@ func requiredParams(tool *mcp.Tool) []string {
 	return schema.Required
 }
 
+// shortDescription is the first line of a server's text, cut to fit a table.
 func shortDescription(s string) string {
-	first, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
+	first, _, _ := strings.Cut(strings.TrimSpace(plain(s)), "\n")
 	text := []rune(strings.Join(strings.Fields(first), " "))
 	if len(text) > 80 {
 		return string(text[:79]) + "…"
@@ -338,7 +339,7 @@ func newMCPDescribeCmd() *cobra.Command {
 				return writeJSON(cmd.OutOrStdout(), summary)
 			}
 			for _, text := range []string{summary.Description, summary.Instructions} {
-				if text = strings.TrimSpace(text); text != "" {
+				if text = strings.TrimSpace(plain(text)); text != "" {
 					_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s\n\n", text)
 				}
 			}

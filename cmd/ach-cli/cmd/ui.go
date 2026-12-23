@@ -199,16 +199,22 @@ func (p *progress) run() {
 	}
 }
 
-// note shows a message the server sent about a call: in the spinner on a
-// terminal, else as a "[mm:ss] message" line, so an assistant sees the call is alive.
-func (p *progress) note(who, message string) {
-	message = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
+// plain drops escape sequences and control characters, except line breaks and
+// tabs, from text a server wrote: printed raw it could clear the screen or set
+// the clipboard.
+func plain(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && r != '\n' && r != '\t' {
 			return -1
 		}
 		return r
-	}, shortDescription(ansi.Strip(message)))
-	if message == "" {
+	}, ansi.Strip(s))
+}
+
+// note shows a message the server sent about a call: in the spinner on a
+// terminal, else as a "[mm:ss] message" line, so an assistant sees the call is alive.
+func (p *progress) note(who, message string) {
+	if message = shortDescription(message); message == "" {
 		return
 	}
 	if p.tty {

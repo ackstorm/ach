@@ -5,9 +5,12 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -205,5 +208,44 @@ func TestRunHydrateWorkspace_ModelsLine(t *testing.T) {
 	}
 	if got := run(false); !strings.Contains(got, "      Models 3 available, not routed — add --models\n") {
 		t.Fatalf("no --models:\n%s", got)
+	}
+}
+
+// The bare form names the servers it added that want the person's permission,
+// as a named hydrate does.
+func TestRunHydrateWorkspace_NamesServersWithoutConsent(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	seedState(t, home, "one", "codex")
+	t.Cleanup(chdir(t, t.TempDir()))
+	prev := hydrateRunFn
+	hydrateRunFn = func(_ context.Context, opts hydrate.Opts) (hydrate.Result, error) {
+		return hydrate.Result{Environment: opts.Environment, PlatformID: opts.Platform,
+			Changes: []hydrate.ItemChange{{Op: hydrate.OpAdd, Kind: kindMCP, Name: "crm"}}}, nil
+	}
+	t.Cleanup(func() { hydrateRunFn = prev })
+	var lists atomic.Int32
+	var status atomic.Value
+	status.Store(mcpAuthRequiredStatus)
+	gateway := legacyToolGateway(t, &lists, &status)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/mcp/") {
+			http.NotFound(w, r)
+			return
+		}
+		r.Header.Set("x-ach-key", legacyGatewayKey)
+		gateway(w, r)
+	}))
+	defer srv.Close()
+
+	cmd := testCmd(t)
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	if err := runHydrateWorkspace(cmd, hydrateInputs{global: true}, srv.URL, "a.b.c"); err != nil {
+		t.Fatal(err)
+	}
+	if want := "hint crm needs your permission: ach-cli mcp login crm --device\n"; !strings.Contains(out.String(), want) {
+		t.Fatalf("want %q in:\n%s", want, out.String())
 	}
 }

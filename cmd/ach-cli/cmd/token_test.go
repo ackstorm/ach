@@ -286,21 +286,30 @@ func TestJWTSub(t *testing.T) {
 	}
 }
 
-// -o bearer is what the MCP header helpers read; --url picks the profile of that
-// ACH, so a config written for one never sends another's token to it.
+// -o bearer is what the MCP header helpers read; --url picks the person's
+// sign-in to that ACH, so a config written for one never sends another's token
+// to it, nor the key of a machine profile that is active or sorts first.
 func TestToken_BearerForURL(t *testing.T) {
 	dir := loginTestEnv(t)
-	other := "ek-" + strings.Repeat("b", 64)
+	signIn := func(url, token string) *config.Profile {
+		return &config.Profile{URL: url, OAuth: &config.OAuthCreds{
+			ClientID: "oc_test", AccessToken: token, RefreshToken: "r1", ExpiresAt: time.Now().Add(time.Hour),
+		}}
+	}
 	profiles := map[string]*config.Profile{
-		"a": {URL: "https://a.example.com", Key: testEK},
-		"b": {URL: "https://b.example.com/", Key: other},
+		"a":     {URL: "https://a.example.com", Key: testEK},
+		"agent": {URL: "https://b.example.com", Key: testEK},
+		"me-a":  signIn("https://a.example.com", "me.a.1"),
+		"me-b":  signIn("https://b.example.com/", "me.b.1"),
+		"robot": {URL: "https://key-only.example.com", Key: testEK},
 	}
 	path := filepath.Join(dir, "ach", "config.yaml")
 	if err := config.Save(path, &config.File{Default: "a", Profiles: profiles}); err != nil {
 		t.Fatal(err)
 	}
 	for url, want := range map[string]string{
-		"https://a.example.com/": testEK, "https://b.example.com": other, "https://c.example.com": "",
+		"https://a.example.com/": "me.a.1", "https://b.example.com": "me.b.1",
+		"https://c.example.com": "", "https://key-only.example.com": "",
 	} {
 		stdout, _, _, err := executeCommand(t, newTokenCmd(), "--url", url, "-o", "bearer")
 		if want == "" {
