@@ -410,24 +410,25 @@ secrets**: run `gitleaks git --log-opts="HEAD --not --remotes" --redact
 --no-banner` before pushing (allowlist `.gitleaks.toml`). A secret pushed to a
 branch is already public.
 
-## After every release — clean up (once confirmed OK)
+## Clean up — worktrees on merge, docker after a release
 
-A release is confirmed OK when `gh release list -L 1` shows the new version
+**When a PR merges**, remove its worktree and local branch: `git worktree remove`
++ `git branch -D` (a squash merge makes `-d` refuse). First check that
+`gh pr view <n>` says `MERGED`, that `git status --short` is empty, that the
+branch has no commit the PR lacks, and that nothing runs in it
+(`pgrep -af <worktree-name>`). The Go caches are shared per machine, so the next
+worktree still starts warm. GitHub deletes the remote branch on merge
+(`delete_branch_on_merge`), so there is no `git push origin --delete`; the agent
+permission classifier refuses that command as destructive. `.gocache/` is owned
+by the host user (`dev.sh` keeps UID:GID), so `git worktree remove` needs no sudo.
+
+**When a release is confirmed OK** — `gh release list -L 1` shows the new version
 as `Latest` AND `gh run list --branch main -L 3` shows its `Release` run
-`success`. Only then, always:
+`success` — run `make clean-docker` (safe with kind up) and `git pull --ff-only`
+on `main` to pick up the merged release commit.
 
-1. `git worktree remove` + `git branch -D` the merged feature worktrees.
-   GitHub deletes the remote branch on merge (`delete_branch_on_merge`), so
-   there is no `git push origin --delete`; the agent permission classifier
-   refuses that command as destructive. `.gocache/` is owned by the host user
-   (`dev.sh` keeps UID:GID), so `git worktree remove` needs no sudo.
-2. `make clean-docker` (safe with kind up).
-3. `git pull --ff-only` on `main` to pick up the merged release commit.
-
-Never touch another session's worktree or cache while it runs a gate
-(`pgrep -af <worktree-name>`), and never `uv cache clean`: long-running MCP
-servers (ach-memory, muster) run from it. A release that failed is NOT
-cleaned up — the warm caches are what the retry needs.
+Never touch another session's worktree or cache, and never `uv cache clean`:
+long-running MCP servers (ach-memory, muster) run from it.
 
 ## Common failure modes (generic / workflow)
 
