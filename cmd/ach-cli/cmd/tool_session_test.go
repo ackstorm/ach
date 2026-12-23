@@ -118,14 +118,14 @@ func TestToolSessionLegacyGateway(t *testing.T) {
 	if err != nil || !strings.Contains(string(schema), "9007199254740997") {
 		t.Fatalf("output schema %s, error %v", schema, err)
 	}
-	r, err := callRuntimeTool(t.Context(), cs, "first", json.RawMessage(`{"id":9007199254740993}`))
+	r, err := callRuntimeTool(t.Context(), cs, "first", json.RawMessage(`{"id":9007199254740993}`), func(string) {})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(r.Raw), "9007199254740993") {
 		t.Fatalf("result %s", r.Raw)
 	}
-	_, err = callRuntimeTool(t.Context(), cs, "first", json.RawMessage(`{}`))
+	_, err = callRuntimeTool(t.Context(), cs, "first", json.RawMessage(`{}`), func(string) {})
 	if err == nil || strings.Contains(err.Error(), "example-session") {
 		t.Errorf("RPC error did not redact secrets: %v", err)
 	}

@@ -493,6 +493,8 @@ func newMCPCallCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			status := startProgress(cmd.ErrOrStderr(), isTerminal(cmd.ErrOrStderr()), "Calling "+strings.Join(names, " "))
+			defer status.stop()
 			ctx, cancel := context.WithTimeout(cmd.Context(), mcpDiscoveryTimeout)
 			defer cancel()
 			servers, err := runtimeCatalog(ctx, c, f.Verbose, "mcp")
@@ -524,7 +526,9 @@ func newMCPCallCmd() *cobra.Command {
 			if tool == nil {
 				return mcpToolNotFound(server.Name, cmp.Or(toolSuffix, name))
 			}
-			result, err := callRuntimeTool(cmd.Context(), cs, tool.Name, arguments)
+			report := func(message string) { status.note(tool.Name, message) }
+			result, err := callRuntimeTool(cmd.Context(), cs, tool.Name, arguments, report)
+			status.stop()
 			if err != nil {
 				return err
 			}

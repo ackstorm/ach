@@ -126,12 +126,14 @@ func listRuntimeTools(ctx context.Context, cs *toolSession, server string) ([]*m
 }
 
 func callRuntimeTool(
-	ctx context.Context, cs *toolSession, name string, args json.RawMessage,
+	ctx context.Context, cs *toolSession, name string, args json.RawMessage, report func(string),
 ) (*runtimeToolResult, error) {
 	params := &mcp.CallToolParams{Name: name, Arguments: args}
 	// With a token the server reports progress, and that traffic keeps the
 	// gateway from closing a long call as idle.
 	params.SetProgressToken("ach-cli")
+	cs.wire.report.Store(&report)
+	defer cs.wire.report.Store(nil)
 	result, err := cs.CallTool(ctx, params)
 	if err != nil {
 		return nil, cs.wire.redactError(err)
@@ -148,6 +150,7 @@ type toolWire struct {
 	verbose  bool
 	response atomic.Pointer[jsonrpc.Response]
 	protocol atomic.Pointer[string]
+	report   atomic.Pointer[func(string)]
 }
 
 func (w *toolWire) Connect(ctx context.Context) (mcp.Connection, error) {
@@ -166,6 +169,14 @@ type toolConnection struct {
 
 func (c *toolConnection) Read(ctx context.Context) (jsonrpc.Message, error) {
 	msg, err := c.Connection.Read(ctx)
+	// The SDK runs its progress handler beside the reply, which can overtake the
+	// last messages; here they arrive in order.
+	if req, ok := msg.(*jsonrpc.Request); ok && req.Method == "notifications/progress" {
+		var progress struct{ Message string }
+		if report := c.wire.report.Load(); report != nil && json.Unmarshal(req.Params, &progress) == nil {
+			(*report)(progress.Message)
+		}
+	}
 	if resp, ok := msg.(*jsonrpc.Response); ok && resp.Error == nil {
 		c.wire.response.Store(resp)
 		// The SDK's private session-update hook cannot reach a wrapped connection.
