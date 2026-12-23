@@ -157,7 +157,8 @@ Environment also writes each agent as an MCP server named `a2a-<agent>`.
 
 OpenCode loads a new MCP server by itself and asks `ach-cli` for the credential: there is nothing
 to sign in to. This needs OpenCode 2.6.0 or later (`opencode --version`): with an older one, ask the
-user to update it. Never run `opencode mcp auth` for these servers.
+user to update it. Never run `opencode mcp auth` for these servers. "Could not get a token for ACH":
+`ach-cli` is not installed or has no sign-in: do steps 1 and 2 again, then reconnect the server.
 
 Some servers act on the user's account at a provider (Google, GitLab, Zoho, Slack…) and the user
 approves that once. Hydrate names them with `needs your permission`; until then the server shows as
@@ -197,7 +198,30 @@ done
 Its password is already in the environment: never print it. **Anywhere else**, leave
 `--server <url>` out of the commands below.
 
-"Could not get a token for ACH": `ach-cli` has no sign-in. Do step 2 (Sign in) again, then reconnect.
+### Without ach-cli
+
+Only when the user cannot or does not want to install `ach-cli`: an MCP server still works by its
+URL, with one sign-in per server; the provider's permission is part of it. Environments, skills,
+plugins and agents need `ach-cli`.
+
+1. The user finds the server in {{base}}/console/#/mcp. Never guess its name.
+2. Add it and sign in, one server at a time (`<url>` as above). Never add a key or a header.
+
+   ```bash
+   opencode mcp add <server> --url {{base}}/mcp/<server>          # --global for every folder
+   LOG="${TMPDIR:-/tmp}/mcp-auth-<server>.log"
+   nohup opencode mcp auth <server> --server <url> </dev/null >"$LOG" 2>&1 &
+   for i in $(seq 1 20); do grep -q http "$LOG" && break; sleep 1; done; cat "$LOG"
+   ```
+
+3. Give the user the link and wait for them to say they approved; do not poll. The browser ends on
+   a `http://127.0.0.1` page. If it runs on another machine (OpenChamber, SSH) that page does not
+   open: the user copies its full address, which never goes in the chat. With the
+   `openchamber_secret` tool, call it (action `secret.run`) asking for the address as `CALLBACK_URL`
+   and running `curl -sS "$CALLBACK_URL"`. Without it, in OpenChamber the user presses **Sign in** in
+   the MCP panel instead; elsewhere they run the sign-in command in their own terminal and paste the
+   address there.
+4. Call one read-only tool of the server from this session.
 
 Say "installed", never "connected" or "ready", until one read-only call has returned data the way
 you will use it: from this session, or with `ach-cli mcp call`. A list or a config file is not proof.

@@ -63,6 +63,10 @@ ach-cli environment status      # what is installed here, and whether it is up t
 Context). It needs a terminal, so do not run it yourself: keep to the commands, and
 mention it when the user wants to browse or update Environments by hand.
 
+No `ach-cli` and the user cannot or does not want to install it: the MCP servers still work by
+their URL, with one sign-in each ([mcp](references/mcp.md#without-ach-cli)). Everything else here
+needs it.
+
 Then ask once whether the user is setting up THIS machine (where you run) or another
 one (their laptop, a server, CI). On this machine, run each step yourself and ask for a
 go-ahead before every command that changes something (install, login, hydrate,

@@ -36,6 +36,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 - `ach-cli environment hydrate` names the MCP servers it added that need your permission at the service behind them (`mcp-gcp-gke needs your permission: ach-cli mcp login mcp-gcp-gke --device`), instead of asking for a sign-in to every new server.
 - `ach-cli` no longer asks for `opencode service restart`: OpenCode loads added MCP servers and plugins by itself (checked on OpenCode 2.6.7).
 - The OpenCode bootstrap skill and the `ach-cli` plugin's skill explain when to install an Environment globally and when in a folder, warn that an install in an OpenChamber chat is temporary and works only there, and reconnect MCP servers on OpenChamber's own OpenCode server.
+- The OpenCode bootstrap skill and the `ach-cli` plugin's skill say how to use an MCP server on a machine without `ach-cli`: add it by its URL and sign in to it in the tool.
 - `ach-cli mcp login` says that the permission serves every tool hydrated with your sign-in, and to reconnect the server in a tool that has it open.
 - The OpenCode bootstrap skill and the `ach-cli` plugin's skill tell the assistant to prove a server with one call before saying it is ready, to say when it uses `ach-cli` in place of the session's tools, and never to print `ach-cli token` or open the `ach-cli` config file.
 

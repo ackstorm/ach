@@ -74,7 +74,7 @@ nothing to sign in to, and the servers work while `ach-cli whoami` does. Never r
 auth`, `codex mcp login` or `claude mcp login` for them. Claude Code runs the command only in a
 folder the user trusts. Pi and Antigravity still sign in to each server on their own.
 
-A client with no `ach-cli` can add the same URL by hand and sign in there with ACH single sign-on.
+With no `ach-cli` on the machine, see [Without ach-cli](#without-ach-cli).
 
 List what the tool already has before adding anything: `claude mcp list`, `codex mcp list`,
 `opencode mcp list`. Adding a listed server again creates a duplicate under another name.
@@ -122,6 +122,47 @@ Its password is already in the environment: never print it. **Anywhere else**, l
 
 "Could not get a token for ACH", or every server from ACH failing at once: `ach-cli` has no
 sign-in. The user signs in ([login](login.md)); then reconnect the servers.
+
+## Without ach-cli
+
+`command -v ach-cli` prints nothing. Offer to install it first ([install](install.md)): one sign-in
+then covers every server. When the user cannot or does not want to, a server still works by its URL,
+and the tool signs in to it on its own, once per server, with ACH single sign-on. The provider's
+permission is part of that sign-in.
+
+1. The user finds the server in the console, `<platform URL>/console/#/mcp`. Its address is
+   `<platform URL>/mcp/<server>`; never guess either part.
+2. Add it and sign in, one server at a time. Never add a key or a header.
+
+   | Tool | Add | Sign in |
+   |---|---|---|
+   | Claude Code | `claude mcp add --transport http <server> <address>` (`-s user` for every folder) | the user: `/mcp` inside a session, pick the server, Authenticate |
+   | Codex | `codex mcp add <server> --url <address>`, in the background like the one below: it starts the sign-in itself | `codex mcp login <server>` to repeat it |
+   | OpenCode | below; `<url>` is OpenChamber's server, as above | below |
+
+   ```bash
+   opencode mcp add <server> --url <platform URL>/mcp/<server>          # --global for every folder
+   LOG="${TMPDIR:-/tmp}/mcp-auth-<server>.log"
+   nohup opencode mcp auth <server> --server <url> </dev/null >"$LOG" 2>&1 &
+   for i in $(seq 1 20); do grep -q http "$LOG" && break; sleep 1; done; cat "$LOG"
+   ```
+
+3. Give the user the link and wait for them to say they approved; do not poll. The browser ends on
+   a `http://127.0.0.1` page. If it runs on another machine (OpenChamber, SSH) that page does not
+   open: the user copies its full address, which never goes in the chat. With the
+   `openchamber_secret` tool, call it (action `secret.run`) asking for the address as `CALLBACK_URL`
+   and running `curl -sS "$CALLBACK_URL"`. Without it, in OpenChamber the user presses **Sign in** in
+   the MCP panel instead; elsewhere they run the sign-in command in their own terminal and paste the
+   address there.
+4. Call one read-only tool of the server from this session.
+
+A web application such as ChatGPT or claude.ai takes the same address in its own connector settings.
+If it answers `redirect_uris must be loopback http or https on an allowed host`, a platform
+administrator has to allow that application first.
+
+A folder hydrated by someone else names `ach-cli` in its entries. Without it Claude Code and Codex
+sign in to each server on their own; OpenCode fails with "Could not get a token for ACH" and needs
+`ach-cli` installed and signed in.
 
 ## A server the tool does not show
 
