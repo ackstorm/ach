@@ -14,6 +14,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/event"
+	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
 	"github.com/ackstorm/ach/config/crd"
 	"github.com/ackstorm/ach/internal/config"
@@ -91,6 +92,14 @@ func runOperatorFromDir(ctx context.Context, dir string, d operatorDeps) error {
 	fns := []func(context.Context) error{loop.Run}
 	for _, run := range newOperatorRunnables(c, d, ch) {
 		fns = append(fns, run.Start)
+	}
+	// Plain HTTP: there is no API server to authorize a scrape against.
+	metrics, err := metricsserver.NewServer(metricsserver.Options{BindAddress: operatorFlags.metricsAddr}, nil, nil)
+	if err != nil {
+		return err
+	}
+	if metrics != nil { // nil at the default address "0"
+		fns = append(fns, metrics.Start)
 	}
 	operatorSetupLog.Info("starting operator from a source folder", "dir", dir, "namespace", d.namespace)
 	return runUntilFirstExit(ctx, fns...)
