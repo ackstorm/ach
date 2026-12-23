@@ -76,8 +76,8 @@ func New(deps Deps) http.Handler {
 	r := chi.NewRouter()
 
 	r.Use(pamw.RequestID)
-	r.Use(pamw.RecoverPanic(deps.Logger, nil)) // nil audit per OBS-01
-	r.Use(pamw.AccessLog(deps.Logger))         // redacts x-ach-key per FWD-11
+	r.Use(pamw.RecoverPanic(deps.Logger, nil))      // nil audit per OBS-01
+	r.Use(pamw.AccessLog(deps.Logger, "forwarder")) // redacts x-ach-key per FWD-11
 
 	// Anonymous JWKS — OUTSIDE the Authn group per D-02.
 	r.Get("/.well-known/jwks.json", jwt.JWKSHandler(deps.Signer))

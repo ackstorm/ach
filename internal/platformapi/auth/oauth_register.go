@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 )
 
 // /register is anonymous DCR for public clients (RFC 7591). It checks the
@@ -28,31 +29,42 @@ func (d OAuthDeps) register(w http.ResponseWriter, r *http.Request) {
 		RedirectURIs []string `json:"redirect_uris"`
 		AuthMethod   string   `json:"token_endpoint_auth_method"`
 	}
+	// client_name is the caller's own text and a redirect can carry user data:
+	// only the redirect's host is logged.
+	refuse := func(status int, code, desc, redirect string) {
+		host := ""
+		if u, err := url.Parse(redirect); err == nil {
+			host = u.Host
+		}
+		d.Auth.Logger.Info("oauth: registration refused", "code", code, "reason", desc,
+			"redirect_host", host, "client_name", body.ClientName, "user_agent", r.UserAgent())
+		oauthError(w, status, code, desc)
+	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			oauthError(w, http.StatusRequestEntityTooLarge, "invalid_client_metadata", "body too large")
+			refuse(http.StatusRequestEntityTooLarge, "invalid_client_metadata", "body too large", "")
 			return
 		}
-		oauthError(w, 400, "invalid_client_metadata", "body must be JSON")
+		refuse(400, "invalid_client_metadata", "body must be JSON", "")
 		return
 	}
 	if len(body.ClientName) > registerMaxClientName {
-		oauthError(w, 400, "invalid_client_metadata", "client_name too long")
+		refuse(400, "invalid_client_metadata", "client_name too long", "")
 		return
 	}
 	if len(body.RedirectURIs) == 0 {
-		oauthError(w, 400, "invalid_redirect_uri", "redirect_uris required")
+		refuse(400, "invalid_redirect_uri", "redirect_uris required", "")
 		return
 	}
 	for _, u := range body.RedirectURIs {
 		if !d.redirectAllowed(u) {
-			oauthError(w, 400, "invalid_redirect_uri", "redirect_uris must be loopback http or https on an allowed host")
+			refuse(400, "invalid_redirect_uri", "redirect_uris must be loopback http or https on an allowed host", u)
 			return
 		}
 	}
 	if body.AuthMethod != "" && body.AuthMethod != "none" {
-		oauthError(w, 400, "invalid_client_metadata", "only public clients are registered here")
+		refuse(400, "invalid_client_metadata", "only public clients are registered here", "")
 		return
 	}
 	id, err := NewSessionID()

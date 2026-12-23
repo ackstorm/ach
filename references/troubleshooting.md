@@ -688,14 +688,10 @@ the configuration, not the verifier.
 
 ### ❌ `POST /mcp/<name>` 404s while LiteLLM serves it directly
 ```
-{"msg":"platform-api: access","method":"POST","path":"/mcp/vmcp-zoho","status":404,"latency_ms":0}
+{"msg":"forwarder: access","method":"POST","path":"/mcp/vmcp-zoho","status":404,"code":"","latency_ms":0}
 ```
-Two red herrings make this one confusing. (1) The `platform-api: access`
-label does NOT mean platform-api handled it — `AccessLog`
-(`internal/platformapi/middleware`) is shared middleware the forwarder
-reuses verbatim, so a forwarder 404 still logs that label. (2) The gateway
-routes `/mcp/` to the forwarder correctly (`internal/gateway/routes.go`);
-the request reaches the forwarder.
+The gateway routes `/mcp/` to the forwarder correctly
+(`internal/gateway/routes.go`); the request reaches the forwarder.
 ✅ The tell is `latency_ms:0` with a 404: chi rejected the path at the
 ROUTER, before precheck/JWT/LiteLLM ran (a real LiteLLM 404 has non-zero
 latency; a precheck miss is 403, not 404; a missing Environment is a 404
@@ -823,8 +819,22 @@ identity after 60 s and every 60 s until it ends. A suspended, revoked, expired
 or missing row ends the request, logged at Info as `forwarder: key is no longer
 live; ending its request` with `key_id` and `request_id`; a request still waiting
 on LiteLLM answers 401 `expired_or_revoked`. A Postgres error fails open with a
-Warn. An oauth `pk_` that `/token` re-mints near its expiry ends a stream open on
-the old row; the client reconnects with its refreshed token.
+Warn. An oauth `pk_` that a grant replaces ends a stream open on the old row; the
+client reconnects with its refreshed token. platform-api logs why it was replaced:
+`oauth: replacing the oauth pk_` with `reason` `idle` (7 days unused), `litellm_missing` or
+`max_age` (90 days from its creation).
+
+### ❌ MCP call: 403 `mcp-session-id is bound to a different caller`
+
+LiteLLM binds an MCP session to the LiteLLM key that opened it, and the user's
+oauth `pk_` was replaced since: look for `oauth: replacing the oauth pk_` with
+their email in `sub`. The client opens a new session on reconnecting the server.
+
+### Who got a 401 or a 403, and with which client
+
+Each request leaves one line, `forwarder: access` or `platform-api: access`, with
+`path`, `status`, `code` (the error code answered), `owner` and `key_id` (empty when
+the credential resolved to nobody), `user_agent` and `request_id`.
 
 ### ❌ `/gemini` answers 404 `route_not_allowed`, or 400 `model_mismatch`, `client_param_not_allowed`
 
@@ -896,8 +906,8 @@ deleted in LiteLLM's UI, LiteLLM DB reset. Since 0.9.8: keys carry
 `metadata.ach_issuer` (= `ACH_BASE_URL`) and the reaper revokes only its
 own release's (pre-0.9.8 keys have no stamp → never touched); `/token`
 also checks the key with `GET /key/list` on every issue (login and each 1h
-refresh) and re-mints a missing one — log line `oauth: litellm no longer
-has the oauth pk_ key; re-minting`. Manual unblock on an older release:
+refresh) and re-mints a missing one — log line `oauth: replacing the oauth
+pk_` with `reason=litellm_missing`. Manual unblock on an older release:
 revoke the row (`DELETE /platform/keys/{id}?force=true`, pk self-revoke)
 and log in again — and set `ACH_ORPHAN_CLEANUP_DRY_RUN=true` on the other
 release until it runs 0.9.8.

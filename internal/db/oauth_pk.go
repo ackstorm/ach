@@ -18,7 +18,7 @@ const OAuthPKOneActiveConstraint = "personal_keys_one_active_oauth_per_owner"
 // the resolve-path columns populated (litellm_key_material_enc included) so
 // the caller can build a KeyInfo without a plaintext. nil, nil when there is
 // none — the token endpoint then mints one. Does NOT extend expires_at: the
-// OAuth row's lifetime is managed at /platform/oauth/token, not per request.
+// OAuth row slides at /platform/oauth/token (OAuthPKCheckAndExtend), not per request.
 // An expired row is not returned: this is the resolve path.
 func ActiveOAuthPK(ctx context.Context, pool *pgxpool.Pool, ownerEmail string) (*PkKeyInfo, error) {
 	return oauthPK(ctx, pool, ownerEmail, `AND expires_at > now()`)

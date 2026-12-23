@@ -190,7 +190,7 @@ func New(deps Deps) http.Handler {
 	// Middleware chain (D-02 outer → inner).
 	r.Use(pamw.RequestID)
 	r.Use(pamw.RecoverPanic(deps.Logger, deps.Audit))
-	r.Use(pamw.AccessLog(deps.Logger))
+	r.Use(pamw.AccessLog(deps.Logger, "platform-api"))
 	r.Use(pamw.ContentTypeJSON)
 	r.Use(pamw.SecurityHeaders)
 	r.Use(func(next http.Handler) http.Handler { return http.MaxBytesHandler(next, maxRequestBody) })

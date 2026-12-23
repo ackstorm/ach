@@ -53,7 +53,8 @@ func JSON(w http.ResponseWriter, status int, body any) {
 //
 // Encoder write errors are swallowed (same rationale as JSON).
 func Error(w http.ResponseWriter, status int, code, message, requestID string) {
-	if ew := errorBodyWriter(w); ew != nil {
+	NoteErrorCode(w, code)
+	if ew, ok := findWriter[ErrorBodyWriter](w); ok {
 		JSON(w, status, ew.ErrorBody(code, message, requestID))
 		return
 	}
@@ -72,15 +73,30 @@ type ErrorBodyWriter interface {
 	ErrorBody(code, message, requestID string) any
 }
 
-// errorBodyWriter finds an ErrorBodyWriter in w or in the writers it wraps.
-func errorBodyWriter(w http.ResponseWriter) ErrorBodyWriter {
+// ErrorCodeWriter is a ResponseWriter that is told the code of the error
+// answered through it: the access log's.
+type ErrorCodeWriter interface {
+	ErrorCode(code string)
+}
+
+// NoteErrorCode hands code to the ErrorCodeWriter around w, if there is one.
+// Error calls it; so does a handler that writes its own error body.
+func NoteErrorCode(w http.ResponseWriter, code string) {
+	if cw, ok := findWriter[ErrorCodeWriter](w); ok {
+		cw.ErrorCode(code)
+	}
+}
+
+// findWriter finds a T in w or in the writers it wraps.
+func findWriter[T any](w http.ResponseWriter) (T, bool) {
 	for {
-		if ew, ok := w.(ErrorBodyWriter); ok {
-			return ew
+		if t, ok := w.(T); ok {
+			return t, true
 		}
 		u, ok := w.(interface{ Unwrap() http.ResponseWriter })
 		if !ok {
-			return nil
+			var none T
+			return none, false
 		}
 		w = u.Unwrap()
 	}

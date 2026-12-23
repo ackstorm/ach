@@ -72,11 +72,11 @@ func PkCheckAndExtend(ctx context.Context, pool *pgxpool.Pool, credentialHashHex
 }
 
 // OAuthPKCheckAndExtend is PkCheckAndExtend for the owner's purpose='oauth'
-// row, keyed by email: the forwarder's trusted-IdP path (a Dex token) has no
-// pk_ plaintext, only the identity. Same 7-day slide and 90-day cap — the
-// cap forces a real ACH login at least every 90 days; until then each use
-// keeps a LibreChat-only user's row (and, via Extended, its LiteLLM key)
-// alive, which /token otherwise does for ACH OAuth clients.
+// row, keyed by email: its callers have no pk_ plaintext, only the identity.
+// They are every ACH OAuth grant (/token, the console) and each request of
+// the forwarder's trusted-IdP path (a Dex token). Same 7-day slide and 90-day
+// cap — past it a grant mints a new row, and a LibreChat-only user, who never
+// reaches /token, signs in to ACH again.
 func OAuthPKCheckAndExtend(ctx context.Context, pool *pgxpool.Pool, ownerEmail string) (*PkKeyInfo, error) {
 	return checkAndExtend(ctx, pool, "OAuthPKCheckAndExtend", `owner_email = $1 AND purpose = 'oauth'`, ownerEmail)
 }

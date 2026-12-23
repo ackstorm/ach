@@ -237,6 +237,29 @@ func TestAuthorize_UnregisteredClientAndTheRedirectPolicy(t *testing.T) {
 	}
 }
 
+// A refused registration logs why and which redirect host was asked for, never
+// the redirect itself: its query can carry user data.
+func TestRegister_LogsTheRefusal(t *testing.T) {
+	f := newAS(t)
+	var logs bytes.Buffer
+	f.deps.Auth.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+	f.mount()
+	w := f.do(t, "POST", "/platform/oauth/register", map[string]any{
+		"client_name": "Some Tool", "redirect_uris": []string{"https://tool.example/cb?user=ana"},
+	}, map[string]string{"User-Agent": "some-tool/1.0"})
+	if w.Code != 400 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	for _, want := range []string{"oauth: registration refused", "code=invalid_redirect_uri", "redirect_host=tool.example", `client_name="Some Tool"`, "user_agent=some-tool/1.0"} {
+		if !strings.Contains(logs.String(), want) {
+			t.Errorf("missing %q: %s", want, logs.String())
+		}
+	}
+	if strings.Contains(logs.String(), "ana") {
+		t.Errorf("the redirect's query was logged: %s", logs.String())
+	}
+}
+
 func registerClient(t *testing.T, f *asFixture, uris ...string) string {
 	t.Helper()
 	if len(uris) == 0 {
@@ -440,9 +463,12 @@ func TestAuthorize_InsecureBaseUsesPlainCookieName(t *testing.T) {
 
 // fakeOAuthPKs is the DB seam: the active oauth row per email + a revoke log.
 type fakeOAuthPKs struct {
+	mu      sync.Mutex // the lookup and the slide, which concurrent grants share
 	rows    map[string]*db.PkKeyInfo
 	revoked []string
 	minted  int
+	// slid: the LiteLLM keys whose expiry the extend hook moved.
+	slid []string
 	// litellmLost: tokens LiteLLM no longer lists (deleted out-of-band).
 	litellmLost map[string]bool
 	litellmErr  error
@@ -457,6 +483,8 @@ func installFakePKs(f *asFixture) *fakeOAuthPKs {
 		if p.litellmErr != nil {
 			return nil, p.litellmErr
 		}
+		p.mu.Lock()
+		defer p.mu.Unlock()
 		var out []litellm.UserKeyInfo
 		for _, r := range p.rows {
 			if r.LiteLLMToken != nil && !p.litellmLost[*r.LiteLLMToken] {
@@ -465,7 +493,33 @@ func installFakePKs(f *asFixture) *fakeOAuthPKs {
 		}
 		return out, nil
 	}}
-	f.deps.OAuthPKLookup = func(_ context.Context, email string) (*db.PkKeyInfo, error) { return p.rows[email], nil }
+	f.deps.OAuthPKLookup = func(_ context.Context, email string) (*db.PkKeyInfo, error) {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		return p.rows[email], nil
+	}
+	// Like db.OAuthPKCheckAndExtend: 7 days, up to 90 from the creation.
+	f.deps.OAuthPKExtend = func(_ context.Context, email string) (*db.PkKeyInfo, error) {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		cur, now := p.rows[email], f.deps.now()
+		if cur == nil || !cur.ExpiresAt.After(now) {
+			return nil, nil
+		}
+		r := new(db.PkKeyInfo)
+		*r = *cur
+		r.ExpiresAt, r.Extended = now.Add(db.PkSlidingWindow), true
+		if limit := r.CreatedAt.Add(90 * 24 * time.Hour); !r.CreatedAt.IsZero() && limit.Before(r.ExpiresAt) {
+			r.ExpiresAt = limit
+		}
+		p.rows[email] = r
+		return r, nil
+	}
+	f.deps.ExtendHook = func(_ context.Context, token string) {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.slid = append(p.slid, token)
+	}
 	f.deps.OAuthPKRevoke = func(_ context.Context, id string) error {
 		p.revoked = append(p.revoked, id)
 		for e, r := range p.rows {
@@ -589,7 +643,9 @@ func TestToken_RemintsWhenLiteLLMLostTheKey(t *testing.T) {
 	}
 }
 
-func TestToken_RotatesAnOAuthPKThatIsAboutToExpire(t *testing.T) {
+// A grant slides the user's key, in ACH and in LiteLLM: replacing one in use
+// would end the user's streams and MCP sessions.
+func TestToken_SlidesAnOAuthPKThatIsAboutToExpire(t *testing.T) {
 	f := newAS(t)
 	pks := installFakePKs(f)
 	tok, uid := "lt-old", "u@x.com"
@@ -599,8 +655,34 @@ func TestToken_RotatesAnOAuthPKThatIsAboutToExpire(t *testing.T) {
 	if w := f.do(t, "POST", "/platform/oauth/token", tokenForm(cid, nil), formHdr); w.Code != 200 {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
+	if pks.minted != 0 || len(pks.revoked) != 0 {
+		t.Fatalf("a live key must be kept: minted=%d revoked=%v", pks.minted, pks.revoked)
+	}
+	if left := time.Until(pks.rows["u@x.com"].ExpiresAt); left < 6*24*time.Hour || !slices.Equal(pks.slid, []string{"lt-old"}) {
+		t.Fatalf("want 7 days in ACH and in LiteLLM: left=%s slid=%v", left, pks.slid)
+	}
+}
+
+// A key at its 90-day cap cannot slide any further: it is replaced.
+func TestToken_ReplacesAnOAuthPKAtItsMaxAge(t *testing.T) {
+	f := newAS(t)
+	pks := installFakePKs(f)
+	var logs bytes.Buffer
+	f.deps.Auth.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+	f.mount()
+	tok, uid := "lt-old", "u@x.com"
+	created := time.Now().Add(-90*24*time.Hour + time.Hour)
+	pks.rows["u@x.com"] = &db.PkKeyInfo{KeyID: "pkid_old", OwnerEmail: "u@x.com", ExpiresAt: created.Add(90 * 24 * time.Hour), CreatedAt: created, LiteLLMUserID: &uid, LiteLLMToken: &tok, Status: "active"}
+	cid := registerClient(t, f)
+	seedCode(t, f, cid)
+	if w := f.do(t, "POST", "/platform/oauth/token", tokenForm(cid, nil), formHdr); w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
 	if pks.minted != 1 || len(pks.revoked) != 1 || pks.revoked[0] != "pkid_old" {
 		t.Fatalf("expected revoke then mint: minted=%d revoked=%v", pks.minted, pks.revoked)
+	}
+	if !strings.Contains(logs.String(), "reason=max_age key_id=pkid_old") {
+		t.Fatalf("the replacement must say why: %s", logs.String())
 	}
 }
 
@@ -811,7 +893,7 @@ func TestToken_PKMintRaceUsesTheConcurrentGrantsRow(t *testing.T) {
 	f := newAS(t)
 	pks := installFakePKs(f)
 	tok, uid := "lt-old", "u@x.com"
-	pks.rows["u@x.com"] = &db.PkKeyInfo{KeyID: "pkid_old", OwnerEmail: "u@x.com", ExpiresAt: time.Now().Add(30 * time.Minute), LiteLLMUserID: &uid, LiteLLMToken: &tok, Status: "active"}
+	pks.rows["u@x.com"] = &db.PkKeyInfo{KeyID: "pkid_old", OwnerEmail: "u@x.com", ExpiresAt: time.Now().Add(-time.Minute), LiteLLMUserID: &uid, LiteLLMToken: &tok, Status: "active"}
 	revoke := f.deps.OAuthPKRevoke
 	f.deps.OAuthPKRevoke = func(ctx context.Context, id string) error {
 		if err := revoke(ctx, id); err != nil {
