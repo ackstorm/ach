@@ -1124,3 +1124,54 @@ func TestOpencodeMCPConvert_V2Shape(t *testing.T) {
 		t.Fatalf("not idempotent: %v\n%s", err, out2)
 	}
 }
+
+// An OAuth session writes one identity per Environment and names it on every
+// server and agent; no token reaches the file.
+func TestRenderRuntime_PersonalSessionWritesIdentity(t *testing.T) {
+	m := &manifest.Manifest{Environment: "dev", Runtime: &manifest.RuntimeBlock{
+		MCPServers: []manifest.ContentRef{{ID: "echo", Endpoint: "https://ach.example/mcp/echo"}}}}
+	ctx := adapter.WithMCPToken(adapter.WithCredential(context.Background(), ""), "https://ach.example/")
+	fws, err := (&Adapter{}).RenderRuntime(ctx, m, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{
+  "identities": {
+    "ach-dev": {
+      "type": "command",
+      "name": "ACH",
+      "command": [
+        "ach-cli",
+        "token",
+        "--url",
+        "https://ach.example",
+        "-o",
+        "json"
+      ]
+    }
+  },
+  "mcp": {
+    "servers": {
+      "echo": {
+        "type": "remote",
+        "url": "https://ach.example/mcp/echo",
+        "headers": {
+          "x-ach-environment": "dev"
+        },
+        "identity": "ach-dev"
+      }
+    }
+  }
+}
+`
+	if string(fws[0].Content) != want {
+		t.Fatalf("content:\n%s", fws[0].Content)
+	}
+	if got := strings.Join(fws[0].Keys, " "); got != "identities.ach-dev mcp.servers.echo" {
+		t.Fatalf("keys: %s", got)
+	}
+	m.Runtime.MCPServers = nil
+	if fws, err = (&Adapter{}).RenderRuntime(ctx, m, nil); err != nil || len(fws[0].Keys) != 0 {
+		t.Fatalf("no servers: keys %v, error %v", fws[0].Keys, err)
+	}
+}

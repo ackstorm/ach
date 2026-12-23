@@ -1493,8 +1493,9 @@ ACH profile. A local browser returns to the CLI automatically. Over SSH,
 use --device to confirm a code in any browser. With --no-browser, open
 the authorization URL on your own machine and paste the final loopback
 URL into this terminal, even if the browser says it could not connect.
-This sign-in is for ach-cli mcp call. Claude Code, Codex and OpenCode each
-sign in to the server on their own.
+The permission you give is kept for you, so ach-cli and every coding tool
+hydrated with your sign-in can use the server. If a tool already has it open
+without tools, reconnect the server there.
 Use the exact server name shown by ach-cli mcp list for your active credential.
 
 Usage:
@@ -1761,7 +1762,8 @@ Flags:
 ```text
 Print the credential and nothing else. -o json prints {token, type, expires_at}
 (type jwt or ek; expires_at is null for a key). -o headers prints {"x-ach-key": token},
-the header map an OpenTelemetry headers helper returns. -o oauth prints
+the header map an OpenTelemetry headers helper returns. -o bearer prints
+{"Authorization": "Bearer <token>"}, the header map an MCP headers helper returns. -o oauth prints
 {access_token, expires_in, token_type}, the OAuth token response other tools'
 credential helpers read: expires_in is the seconds left on the token, absent
 for a key.
@@ -1771,8 +1773,9 @@ Usage:
 
 Flags:
   -h, --help             help for token
-  -o, --output string    Output format: table|json|headers|oauth (default "table")
+  -o, --output string    Output format: table|json|headers|bearer|oauth (default "table")
       --profile string   Use this profile instead of the active one
+      --url string       Use the profile of the ACH at this URL, the active one if it is on it
 ```
 
 ## ach-cli tui

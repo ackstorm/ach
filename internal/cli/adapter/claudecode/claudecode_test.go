@@ -554,3 +554,23 @@ func TestRenderRuntime_TelemetryWiring(t *testing.T) {
 		t.Fatalf("keys=%v want %v", w.Keys, want)
 	}
 }
+
+// An OAuth session writes the command that prints the Authorization header.
+func TestRenderRuntime_PersonalSessionWritesHeadersHelper(t *testing.T) {
+	ctx := adapter.WithMCPToken(adapter.WithCredential(context.Background(), ""), "https://ach.example/")
+	writes, err := (&Adapter{}).RenderRuntime(ctx, buildManifest(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		MCPServers map[string]adapter.MCPServerEntry
+	}
+	if err := json.Unmarshal(writes[0].Content, &doc); err != nil || len(doc.MCPServers) == 0 {
+		t.Fatalf("servers %v, error %v", doc.MCPServers, err)
+	}
+	for id, s := range doc.MCPServers {
+		if s.HeadersHelper != "ach-cli token --url https://ach.example -o bearer" || s.Headers["x-ach-key"] != "" {
+			t.Errorf("%s: %+v", id, s)
+		}
+	}
+}

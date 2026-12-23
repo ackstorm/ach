@@ -118,12 +118,14 @@ agent whose system prompt is that Prompt, and `ach-cli` does not write it into a
 tool.
 
 OpenCode loads the MCP servers, skills and plugins a hydrate adds by itself,
-with no restart. When you hydrate with your sign-in, each new MCP server gives
-no tools until you [sign in to it](sign-in-to-an-mcp-server.md#sign-in) once in
-the tool; hydrate names them:
+with no restart. When you hydrate with your sign-in, Claude Code, Codex and
+OpenCode take it from `ach-cli`, so there is no sign-in per server. A server that
+needs your permission at the service behind it gives no tools until you
+[approve it](sign-in-to-an-mcp-server.md#give-a-server-permission) once; hydrate
+names it:
 
 ```
-        hint sign in once to each new MCP server (mcp-zoho-crm-ro): opencode mcp auth <name>
+        hint mcp-zoho-crm-ro needs your permission: ach-cli mcp login mcp-zoho-crm-ro --device
 ```
 
 Hydrate adds the folders it writes (`.ach/`, `.claude/`, `.agents/`, …) to a

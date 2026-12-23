@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -933,7 +934,7 @@ func TestHydrate_OAuthProfile_UsesAccessToken(t *testing.T) {
 	prev := hydrateRunFn
 	hydrateRunFn = func(_ context.Context, opts hydrate.Opts) (hydrate.Result, error) {
 		seen = opts
-		// A first run that adds an MCP server: the sign-in hint is only about MCP.
+		// A server that does not ask for permission gives no hint.
 		return hydrate.Result{PlatformID: "claude-code", FirstRun: true, Changes: []hydrate.ItemChange{
 			{Op: hydrate.OpAdd, Kind: "mcp", Name: "github"}}}, nil
 	}
@@ -942,7 +943,7 @@ func TestHydrate_OAuthProfile_UsesAccessToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if seen.Bearer != "aaa.bbb.ccc" || !strings.Contains(stdout, "claude mcp login") {
+	if seen.Bearer != "aaa.bbb.ccc" || strings.Contains(stdout, "hint") {
 		t.Errorf("bearer=%q stdout=%q", seen.Bearer, stdout)
 	}
 }
@@ -999,7 +1000,7 @@ func TestRunHydrate_Only(t *testing.T) {
 // TestRenderHydrate pins the post-header output: items, Finished, Models,
 // notice, relayed engine notes, and hints.
 func TestRenderHydrate(t *testing.T) {
-	person := summaryMeta{global: true, oauth: true}
+	person := summaryMeta{global: true, oauth: true, needConsent: []string{"github"}}
 	r := hydrate.Result{
 		PlatformID: "claude-code", FirstRun: true, FilesWritten: 41, Notice: "read me",
 		Models:         []string{"a", "b", "c", "d", "e"},
@@ -1024,7 +1025,7 @@ func TestRenderHydrate(t *testing.T) {
 		"      Models 5 available, not routed — add --models\n" +
 		"      Notice read me\n" +
 		"        Note claude-code: x\n" +
-		"        hint sign in once to each new MCP server (github): claude mcp login <name>\n"
+		"        hint github needs your permission: ach-cli mcp login github --device\n"
 	if got := render(person, r); got != want {
 		t.Fatalf("first run:\n%s\nwant:\n%s", got, want)
 	}
@@ -1066,47 +1067,37 @@ func TestRenderHydrate(t *testing.T) {
 	}
 }
 
-// Every hydrate that adds servers names them and says where each tool signs in;
-// inside OpenChamber that is not the plain opencode command.
-func TestHydrateHints_SignIn(t *testing.T) {
-	res := func(platform string, op hydrate.Op, kind string, names ...string) hydrate.Result {
-		r := hydrate.Result{PlatformID: platform}
-		for _, n := range names {
-			r.Changes = append(r.Changes, hydrate.ItemChange{Op: op, Kind: kind, Name: n})
-		}
-		return r
+// A hydrate names the servers it added that want the person's permission, with
+// the command that gives it. Servers it did not add, agents and servers that
+// answer or fail are not named.
+func TestHydrate_NamesServersWithoutConsent(t *testing.T) {
+	var lists atomic.Int32
+	var status atomic.Value
+	status.Store(mcpAuthRequiredStatus)
+	srv := httptest.NewServer(legacyToolGateway(t, &lists, &status))
+	defer srv.Close()
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	res := func(op hydrate.Op, kind, name string) hydrate.Result {
+		return hydrate.Result{Changes: []hydrate.ItemChange{{Op: op, Kind: kind, Name: name}}}
 	}
-	const prefix = "sign in once to each new MCP server "
-	person := summaryMeta{oauth: true}
-	for name, tc := range map[string]struct {
-		client  string
-		results []hydrate.Result
-		meta    summaryMeta
-		want    []string
-	}{
-		"servers": {"", []hydrate.Result{res("opencode", hydrate.OpAdd, "mcp", "b", "a")}, person,
-			[]string{prefix + "(a, b): opencode mcp auth <name>"}},
-		"agent": {"cli", []hydrate.Result{res("opencode", hydrate.OpAdd, "a2a", "a2a-x")}, person,
-			[]string{prefix + "(a2a-x): opencode mcp auth <name>"}},
-		"two tools": {"", []hydrate.Result{
-			res("claude-code", hydrate.OpAdd, "mcp", "a"), res("codex", hydrate.OpAdd, "mcp", "a")}, person,
-			[]string{prefix + "(a): claude mcp login <name> / codex mcp login <name>"}},
-		"openchamber": {"openchamber", []hydrate.Result{res("opencode", hydrate.OpAdd, "mcp", "a")}, person,
-			[]string{prefix + "(a): " + openChamberLogin}},
-		"openchamber, other tool": {"openchamber", []hydrate.Result{res("codex", hydrate.OpAdd, "mcp", "a")}, person,
-			[]string{prefix + "(a): codex mcp login <name>"}},
-		"removed":         {"", []hydrate.Result{res("opencode", hydrate.OpRemove, "mcp", "a")}, person, nil},
-		"skill":           {"", []hydrate.Result{res("opencode", hydrate.OpAdd, "skill", "a")}, person, nil},
-		"environment key": {"", []hydrate.Result{res("opencode", hydrate.OpAdd, "mcp", "a")}, summaryMeta{}, nil},
-		"dry run": {"", []hydrate.Result{res("opencode", hydrate.OpAdd, "mcp", "a")},
-			summaryMeta{oauth: true, dryRun: true}, nil},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Setenv("OPENCODE_CLIENT", tc.client)
-			if got := hydrateHints(tc.results, tc.meta); !slices.Equal(got, tc.want) {
-				t.Errorf("hints = %q; want %q", got, tc.want)
-			}
-		})
+	c := cred{BaseURL: srv.URL, Bearer: legacyGatewayKey}
+	probe := func(results ...hydrate.Result) []string {
+		return serversWithoutConsent(t.Context(), c, results, io.Discard)
+	}
+	added := res(hydrate.OpAdd, "mcp", "crm")
+	if got := probe(added, added); !slices.Equal(got, []string{"crm"}) {
+		t.Fatalf("added: %q", got)
+	}
+	if got := probe(res(hydrate.OpRemove, "mcp", "crm"), res(hydrate.OpAdd, "a2a", "crm")); got != nil {
+		t.Errorf("removed server and agent: %q", got)
+	}
+	status.Store("transport")
+	if got := probe(added); got != nil {
+		t.Errorf("failing server: %q", got)
+	}
+	want := []string{"crm needs your permission: ach-cli mcp login crm --device"}
+	if got := hydrateHints(nil, summaryMeta{oauth: true, needConsent: []string{"crm"}}); !slices.Equal(got, want) {
+		t.Errorf("hints = %q", got)
 	}
 }
 

@@ -44,6 +44,7 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -493,7 +494,12 @@ func runHydrateEngine(cmd *cobra.Command, in hydrateInputs, baseURL, bearer, eff
 		_, _ = engineErr.WriteTo(cmd.ErrOrStderr())
 		return err
 	}
-	renderHydrate(u, newUI(cmd.ErrOrStderr(), in.verbose), results, meta, time.Since(start), &engineErr)
+	took := time.Since(start)
+	if meta.oauth && !meta.dryRun && !meta.noWarnings {
+		c := cred{BaseURL: baseURL, Bearer: bearer}
+		meta.needConsent = serversWithoutConsent(cmd.Context(), c, results, cmd.ErrOrStderr())
+	}
+	renderHydrate(u, newUI(cmd.ErrOrStderr(), in.verbose), results, meta, took, &engineErr)
 	return nil
 }
 
@@ -766,7 +772,10 @@ type summaryMeta struct {
 	noWarnings bool              // --no-warnings → drop the hints
 	models     bool              // --models → model-endpoint helper wiring requested
 	dryRun     bool              // --dry-run → nothing was written
-	cloneDir   string            // environment clone's folder → "cd <dir>" hint
+	// needConsent are the MCP servers this run added that want the person's
+	// permission at their provider (serversWithoutConsent).
+	needConsent []string
+	cloneDir    string // environment clone's folder → "cd <dir>" hint
 }
 
 func newSummaryMeta(in hydrateInputs, bearer string) summaryMeta {
@@ -940,28 +949,16 @@ func modelsLine(u *ui, results []hydrate.Result, meta summaryMeta) {
 	}
 }
 
-// openChamberLogin replaces OpenCode's command in an OpenChamber session, whose
-// OpenCode server is not the one a plain `opencode mcp auth` signs in.
-const openChamberLogin = "press Sign in in OpenChamber's MCP panel, or ask the assistant " +
-	"(a plain opencode mcp auth signs in to another OpenCode)"
-
-// mcpLoginCmd is each tool's one-time MCP sign-in command.
-var mcpLoginCmd = map[string]string{
-	"claude-code": "claude mcp login <name>",
-	"codex":       "codex mcp login <name>",
-	"opencode":    "opencode mcp auth <name>",
-}
-
 // hydrateHints are the next steps: after a clone (how to update), on any
-// hydrate that adds MCP servers a person signs in to, and on a first hydrate
-// with a pk- (ek- for a workload).
+// hydrate that adds MCP servers whose provider wants the person's permission,
+// and on a first hydrate with a pk- (ek- for a workload).
 func hydrateHints(results []hydrate.Result, meta summaryMeta) []string {
-	var hints []string
+	hints := make([]string, 0, len(meta.needConsent)+1)
 	if meta.cloneDir != "" {
 		hints = append(hints, fmt.Sprintf("cd %s && ach-cli environment hydrate  — to update later", meta.cloneDir))
 	}
-	if h := signInHint(results); h != "" && meta.oauth && !meta.dryRun {
-		hints = append(hints, h)
+	for _, server := range meta.needConsent {
+		hints = append(hints, fmt.Sprintf("%s needs your permission: ach-cli mcp login %s --device", server, server))
 	}
 	for _, r := range results {
 		if !meta.dryRun && r.PlatformID == codexTarget && r.InstructionLoaderWritten {
@@ -978,40 +975,41 @@ func hydrateHints(results []hydrate.Result, meta summaryMeta) []string {
 	return hints
 }
 
-// signInHint names the MCP servers and A2A agents (written as MCP servers) this
-// run added and where each tool signs in to them; "" when it added none.
-func signInHint(results []hydrate.Result) string {
-	var names, logins []string
+// serversWithoutConsent asks the MCP servers this run added for their tools and
+// returns those whose provider wants the person's permission first. A server
+// that does not answer is left out: the hint is advice, not a health check.
+func serversWithoutConsent(ctx context.Context, c cred, results []hydrate.Result, stderr io.Writer) []string {
+	var added []runtimeTarget
+	seen := map[string]bool{}
 	for _, r := range results {
-		login, ok := mcpLoginCmd[r.PlatformID]
-		if !ok {
-			continue
-		}
-		if r.PlatformID == opencodeTarget && os.Getenv("OPENCODE_CLIENT") == "openchamber" {
-			login = openChamberLogin
-		}
-		for _, c := range r.Changes {
-			if c.Op == hydrate.OpAdd && (c.Kind == kindMCP || c.Kind == kindA2A) {
-				names = append(names, c.Name)
-				if !slices.Contains(logins, login) {
-					logins = append(logins, login)
-				}
+		for _, ch := range r.Changes {
+			if ch.Op == hydrate.OpAdd && ch.Kind == kindMCP && !seen[ch.Name] {
+				seen[ch.Name] = true
+				added = append(added, runtimeTarget{Name: ch.Name})
 			}
 		}
 	}
-	if len(names) == 0 {
-		return ""
+	if len(added) == 0 {
+		return nil
 	}
-	slices.Sort(names)
-	return fmt.Sprintf("sign in once to each new MCP server (%s): %s",
-		strings.Join(slices.Compact(names), ", "), strings.Join(logins, " / "))
+	ctx, cancel := context.WithTimeout(ctx, mcpDiscoveryTimeout)
+	defer cancel()
+	status := startProgress(stderr, redraws(stderr), "Checking MCP servers")
+	defer status.stop()
+	_, failures := listMCPTools(ctx, c, false, added, true, status)
+	var out []string
+	for _, f := range failures {
+		if f.Reason == mcpAuthRequiredStatus {
+			out = append(out, f.Server)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 const (
-	kindMCP        = "mcp"
-	kindA2A        = "a2a"
-	opencodeTarget = "opencode"
-	codexTarget    = "codex"
+	kindMCP     = "mcp"
+	codexTarget = "codex"
 )
 
 // codexHookHint is printed when hydrate writes the Codex instructions hook,

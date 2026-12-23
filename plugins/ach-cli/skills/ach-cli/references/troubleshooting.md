@@ -36,9 +36,9 @@
   server`): run `ach-cli upgrade` ([install](install.md)). Commands usually keep working
   until then. An `unknown field` error from hydrate has this same cause, and older CLIs
   print no warning, so upgrade on that error too.
-- **An MCP server from ACH or from `local plugin install` gives no tools in OpenCode**: it needs
-  its sign-in ([mcp](mcp.md)), not a restart: OpenCode (checked on 2.6.7) loads added servers and
-  plugins by itself. In OpenChamber, `opencode mcp list` without `--server` describes another
+- **An MCP server from ACH or from `local plugin install` gives no tools in OpenCode**: one
+  from ACH needs the user's permission ([mcp](mcp.md)) and another its own sign-in, not a restart:
+  OpenCode (checked on 2.6.7) loads added servers and plugins by itself. In OpenChamber, `opencode mcp list` without `--server` describes another
   OpenCode server. An install made in an OpenChamber chat works only in that chat.
 - **Hydrate says another hydrate holds the lock**: one is still running in that folder.
   Wait for it, or pass `--lock-timeout 2m`.

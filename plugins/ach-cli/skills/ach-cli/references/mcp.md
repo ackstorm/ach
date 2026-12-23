@@ -67,44 +67,51 @@ user's current directory. Local MCP configuration is optional.
 
 ## Use a server inside a configured tool
 
-Hydrating an Environment writes its MCP servers into the tool's config, enabled. Each
-points at `<platform URL>/mcp/<server>` and signs in with the user's ACH single sign-on
-(then, for some servers, the provider's own consent screen).
+Hydrating an Environment writes its MCP servers into the tool's config, enabled, each at
+`<platform URL>/mcp/<server>`. With the user's sign-in, Claude Code, Codex and OpenCode (2.6.0 or
+later; `opencode --version`, and update an older one) ask `ach-cli` for the credential: there is
+nothing to sign in to, and the servers work while `ach-cli whoami` does. Never run `opencode mcp
+auth`, `codex mcp login` or `claude mcp login` for them. Claude Code runs the command only in a
+folder the user trusts. Pi and Antigravity still sign in to each server on their own.
 
-## Check first, then sign in
+With no `ach-cli` on the machine, see [Without ach-cli](#without-ach-cli).
 
-Always list what the tool already has before adding anything. A server that is listed is
-already configured, even when it says it needs authentication: only sign in to it.
-Adding it again creates a duplicate under another name.
+List what the tool already has before adding anything: `claude mcp list`, `codex mcp list`,
+`opencode mcp list`. Adding a listed server again creates a duplicate under another name.
 
-Signing in here is the tool's own sign-in, once per server. `ach-cli mcp login` is another one,
-only for `ach-cli mcp call`: it does not connect a server in Claude Code, Codex or OpenCode.
+## A server that needs the user's permission
 
-The Codex and OpenCode sign-in commands wait for a browser and hang the session in the
-foreground. Never run them directly: use the recipes below.
+Some servers act on the user's account at a provider (Google, GitLab, Zoho, Slack, AWS…) and the
+user approves that once. Hydrate prints `<server> needs your permission`; in the tool, the server
+shows as connected and has no tools. The approval serves every tool and `ach-cli mcp call`.
 
-| Tool | List | Sign in |
-|---|---|---|
-| Claude Code | `claude mcp list` | `/mcp` inside a session, pick the server, Authenticate |
-| Codex | `codex mcp list` | `codex mcp login <server>` |
-| OpenCode | `opencode mcp list` | `opencode mcp auth <server>` |
+It is missing when the server has no tools, or when every call, `authenticate` included, fails with
+`upstream authentication required (HTTP 401)`: the permission was withdrawn or expired during the
+session. `ach-cli mcp describe <server>` confirms it with `provider sign-in required`. Do not call
+`authenticate`, and do not send the user to sign in again in the tool.
 
-Codex, one server at a time:
+1. Start it in the background, one server at a time:
 
-```bash
-LOG="${TMPDIR:-/tmp}/mcp-auth-<server>.log"
-nohup codex mcp login <server> </dev/null >"$LOG" 2>&1 &
-for i in $(seq 1 20); do grep -q http "$LOG" && break; sleep 1; done; cat "$LOG"
-```
+   ```bash
+   LOG="${TMPDIR:-/tmp}/mcp-login-<server>.log"
+   nohup ach-cli mcp login <server> --device </dev/null >"$LOG" 2>&1 &
+   for i in $(seq 1 20); do grep -q http "$LOG" && break; sleep 1; done; cat "$LOG"
+   ```
 
-Give the link to the user and wait for them to say they approved; do not poll. Then
-check the tool's list.
+2. Give the user the link and the code, and wait for them to say they approved; do not poll. The
+   log then ends with `Signed in to <server>`.
+3. If the server had no tools, reconnect it (after a 401 the open session just works again). Claude Code: the user picks it in `/mcp`. Codex: a new
+   session. OpenCode, from the folder of the session:
 
-### OpenCode
+   ```bash
+   opencode api experimental.mcp.connect --param server=<server> --param "location[directory]=$PWD" --server <url>
+   ```
 
-**In OpenChamber** (`OPENCODE_CLIENT` is `openchamber`), OpenChamber runs its own OpenCode server.
-A plain `opencode mcp` command talks to a different one: it says "connected" and this session
-gets nothing. Find OpenChamber's server; the address this prints is `<url>` below:
+4. Call one read-only tool of the server from this session. `connected` in a list is not enough.
+
+**In OpenChamber** (`OPENCODE_CLIENT` is `openchamber`), OpenChamber runs its own OpenCode server and
+a plain `opencode` command talks to a different one. Find OpenChamber's; the address this prints
+is `<url>` below:
 
 ```bash
 p=$$
@@ -115,36 +122,52 @@ while [ "${p:-0}" -gt 1 ]; do
 done
 ```
 
-Its password is already in the environment: never print it. If this prints nothing, ask the user
-to press **Sign in** next to the server in OpenChamber's MCP panel instead.
+Its password is already in the environment: never print it. **Anywhere else**, leave
+`--server <url>` out of the commands below.
 
-**Anywhere else**, leave `--server <url>` out of the commands below.
+"Could not get a token for ACH", or every server from ACH failing at once: `ach-cli` has no
+sign-in. The user signs in ([login](login.md)); then reconnect the servers.
 
-1. From the folder of the install, `opencode mcp list --server <url>` shows which servers need
-   sign-in. "No MCP servers configured" right after an install: wait 3 seconds and run it again.
-2. Start the sign-in in the background, one server at a time:
+## Without ach-cli
+
+`command -v ach-cli` prints nothing. Offer to install it first ([install](install.md)): one sign-in
+then covers every server. When the user cannot or does not want to, a server still works by its URL,
+and the tool signs in to it on its own, once per server, with ACH single sign-on. The provider's
+permission is part of that sign-in.
+
+1. The user finds the server in the console, `<platform URL>/console/#/mcp`. Its address is
+   `<platform URL>/mcp/<server>`; never guess either part.
+2. Add it and sign in, one server at a time. Never add a key or a header.
+
+   | Tool | Add | Sign in |
+   |---|---|---|
+   | Claude Code | `claude mcp add --transport http <server> <address>` (`-s user` for every folder) | the user: `/mcp` inside a session, pick the server, Authenticate |
+   | Codex | `codex mcp add <server> --url <address>`, in the background like the one below: it starts the sign-in itself | `codex mcp login <server>` to repeat it |
+   | OpenCode | below; `<url>` is OpenChamber's server, as above | below |
 
    ```bash
+   opencode mcp add <server> --url <platform URL>/mcp/<server>          # --global for every folder
    LOG="${TMPDIR:-/tmp}/mcp-auth-<server>.log"
    nohup opencode mcp auth <server> --server <url> </dev/null >"$LOG" 2>&1 &
    for i in $(seq 1 20); do grep -q http "$LOG" && break; sleep 1; done; cat "$LOG"
    ```
 
-3. Give the user the authorization link. If their browser is on another machine (OpenChamber,
-   SSH), it ends on a `http://127.0.0.1` page that does not open: they copy that full address.
-   It never goes in the chat.
-   - With the `openchamber_secret` tool: call it right after giving the link (action
-     `secret.run`), asking for the address as `CALLBACK_URL` and running
-     `curl -sS "$CALLBACK_URL"`.
-   - Without it: in OpenChamber, the user presses **Sign in** in the MCP panel instead. Elsewhere
-     they run `opencode mcp auth <server>` in their own terminal on this machine and paste the
-     address into its prompt.
-4. Check with `opencode mcp list --server <url>`, then call one read-only tool of the server from
-   this session. `connected` in the list is not enough.
+3. Give the user the link and wait for them to say they approved; do not poll. The browser ends on
+   a `http://127.0.0.1` page. If it runs on another machine (OpenChamber, SSH) that page does not
+   open: the user copies its full address, which never goes in the chat. With the
+   `openchamber_secret` tool, call it (action `secret.run`) asking for the address as `CALLBACK_URL`
+   and running `curl -sS "$CALLBACK_URL"`. Without it, in OpenChamber the user presses **Sign in** in
+   the MCP panel instead; elsewhere they run the sign-in command in their own terminal and paste the
+   address there.
+4. Call one read-only tool of the server from this session.
 
-If the browser shows "OpenChamber cannot finish this sign-in from here", that server was set up
-with OpenChamber's **Sign in** button: the user presses that button again. A server shown as
-disabled is turned on in the same panel. Never edit its entry.
+A web application such as ChatGPT or claude.ai takes the same address in its own connector settings.
+If it answers `redirect_uris must be loopback http or https on an allowed host`, a platform
+administrator has to allow that application first.
+
+A folder hydrated by someone else names `ach-cli` in its entries. Without it Claude Code and Codex
+sign in to each server on their own; OpenCode fails with "Could not get a token for ACH" and needs
+`ach-cli` installed and signed in.
 
 ## A server the tool does not show
 
@@ -158,14 +181,12 @@ ach-cli search <server> --kind mcp            # which of your Environments has i
 If none of the user's Environments provides it, it is not available to them: say so and
 stop. Never invent an MCP URL. A platform administrator can add it to an Environment.
 
-Do not add a header, a key, or anything that disables OAuth to an MCP entry hydrate
-wrote, and do not hand-edit those entries: the next hydrate owns them.
+Do not hand-edit an MCP entry hydrate wrote or add a header or a key to it: the next hydrate
+owns it.
 
 ## Errors
 
-- **401 after signing in**: sign out of that server in the tool, then sign in again.
+- **401**: `ach-cli whoami`; if it is not signed in, the user signs in and you reconnect the server.
 - **403**: the account lacks access to that server. Signing in again will not help; a
   platform administrator grants it through an Environment.
 - **A server missing after the Environment changed**: hydrate again.
-- **Remote sign-in**: use the client's callback prompt when available, or forward
-  the displayed loopback port to the remote host over SSH.

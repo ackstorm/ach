@@ -28,6 +28,7 @@ import (
 func newTokenCmd() *cobra.Command {
 	var (
 		flagProfile string
+		flagURL     string
 		out         outputFlag
 	)
 	cmd := &cobra.Command{
@@ -35,7 +36,8 @@ func newTokenCmd() *cobra.Command {
 		Short: "Print the active profile's token, or its key (credential helper)",
 		Long: `Print the credential and nothing else. -o json prints {token, type, expires_at}
 (type jwt or ek; expires_at is null for a key). -o headers prints {"x-ach-key": token},
-the header map an OpenTelemetry headers helper returns. -o oauth prints
+the header map an OpenTelemetry headers helper returns. -o bearer prints
+{"Authorization": "Bearer <token>"}, the header map an MCP headers helper returns. -o oauth prints
 {access_token, expires_in, token_type}, the OAuth token response other tools'
 credential helpers read: expires_in is the seconds left on the token, absent
 for a key.`,
@@ -56,6 +58,9 @@ for a key.`,
 				return &exit.CodedError{Code: exit.General, Msg: "no profile configured; run `ach-cli login`"}
 			}
 			name, prof, err := config.ResolveActive(file, flagProfile, os.Getenv("ACH_PROFILE"))
+			if flagURL != "" {
+				name, prof, err = config.ResolveURL(file, flagURL, os.Getenv("ACH_PROFILE"))
+			}
 			if err != nil {
 				return &exit.CodedError{Code: exit.General, Msg: fmt.Sprintf("%v; run `ach-cli login`", err), Wrapped: err}
 			}
@@ -73,6 +78,8 @@ for a key.`,
 				return writeJSON(cmd.OutOrStdout(), newTokenView(tok))
 			case outputHeaders:
 				return writeJSON(cmd.OutOrStdout(), map[string]string{"x-ach-key": tok})
+			case outputBearer:
+				return writeJSON(cmd.OutOrStdout(), map[string]string{"Authorization": "Bearer " + tok})
 			case outputOAuth:
 				v := oauthTokenView{AccessToken: tok, TokenType: "Bearer"}
 				if exp, ok := jwtExp(tok); ok {
@@ -86,13 +93,19 @@ for a key.`,
 		},
 	}
 	cmd.Flags().StringVar(&flagProfile, "profile", "", "Use this profile instead of the active one")
-	registerOutputFlag(cmd, &out, "table", outputJSON, outputHeaders, outputOAuth)
+	cmd.Flags().StringVar(&flagURL, "url", "", "Use the profile of the ACH at this URL, the active one if it is on it")
+	cmd.MarkFlagsMutuallyExclusive("profile", "url")
+	registerOutputFlag(cmd, &out, "table", outputJSON, outputHeaders, outputBearer, outputOAuth)
 	return cmd
 }
 
 // outputHeaders is `token -o headers`: the header map Claude Code's
 // otelHeadersHelper and Codex's otel.headers_helper read.
 const outputHeaders = "headers"
+
+// outputBearer is `token -o bearer`: the header map Claude Code's MCP
+// headersHelper and Codex's http_headers_helper read.
+const outputBearer = "bearer"
 
 // outputOAuth is `token -o oauth`: the token response of RFC 6749 §5.1, the
 // shape a tool that runs a command for its bearer token reads the lifetime from.

@@ -285,3 +285,32 @@ func TestJWTSub(t *testing.T) {
 		t.Fatalf("non-JWT: %q", got)
 	}
 }
+
+// -o bearer is what the MCP header helpers read; --url picks the profile of that
+// ACH, so a config written for one never sends another's token to it.
+func TestToken_BearerForURL(t *testing.T) {
+	dir := loginTestEnv(t)
+	other := "ek-" + strings.Repeat("b", 64)
+	profiles := map[string]*config.Profile{
+		"a": {URL: "https://a.example.com", Key: testEK},
+		"b": {URL: "https://b.example.com/", Key: other},
+	}
+	path := filepath.Join(dir, "ach", "config.yaml")
+	if err := config.Save(path, &config.File{Default: "a", Profiles: profiles}); err != nil {
+		t.Fatal(err)
+	}
+	for url, want := range map[string]string{
+		"https://a.example.com/": testEK, "https://b.example.com": other, "https://c.example.com": "",
+	} {
+		stdout, _, _, err := executeCommand(t, newTokenCmd(), "--url", url, "-o", "bearer")
+		if want == "" {
+			if err == nil {
+				t.Errorf("%s: want an error", url)
+			}
+			continue
+		}
+		if err != nil || stdout != `{"Authorization":"Bearer `+want+`"}`+"\n" {
+			t.Errorf("%s: stdout=%q err=%v", url, stdout, err)
+		}
+	}
+}

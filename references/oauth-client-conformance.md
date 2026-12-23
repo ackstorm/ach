@@ -99,10 +99,36 @@ opencode also exposes an undocumented plugin `auth` hook
 provider options. That is the path to genuine OAuth on opencode's model
 endpoint, if ever wanted.
 
-## 4. Zero-credential MCP entries
+## 4. MCP entries of a personal hydrate
 
-Each tool has a config shape with no credential at all; a `401` then starts the
-ceremony. This is what personal hydrate writes.
+Each tool takes the credential of an MCP server from a command, so hydrate writes
+no token and nobody signs in per server:
+
+| Tool | Field | Command | When it runs |
+|------|-------|---------|--------------|
+| Claude Code | `headersHelper` | `ach-cli token --url <hub> -o bearer` | on every connection; on a 401 of a tool call it runs again and retries, only when the output has `Authorization` (with `x-ach-key` it starts OAuth instead) |
+| Codex | `http_headers_helper` | the same | once per connection; again on a 401, with one retry |
+| opencode ≥ 2.6.0 | `identity` + `identities.ach-<env>` | `ach-cli token --url <hub> -o json` | once for all the servers that name it, until `expires_at` |
+
+Measured on Claude Code 2.1.357, Codex 0.178.0 and opencode 2.6.7. With the command
+failing, Claude Code and Codex go to the server's OAuth; opencode reports "Could not
+get a token for ACH". An older opencode ignores `identity` and runs OAuth. Claude
+Code runs the helper of a project `.mcp.json` only once the folder is trusted. The
+identity is one per Environment because the file is shared: removing one Environment
+must leave the identity the other's servers name.
+
+The provider's consent is separate: with none, the gateway answers `initialize` with
+200 and `tools/list` with no tools and `_meta["litellm.ai/server_outcomes"]`
+`auth_required`, so the tool shows "connected". Hydrate asks each server it adds and
+names those (`serversWithoutConsent`). Lost during a session, the tools stay listed and
+every call, mcp-oauth's `authenticate` included, returns `upstream authentication required
+(HTTP 401)` as a tool error: only `ach-cli mcp login` or a client's own OAuth cures it.
+Once it is back, open sessions of the three tools work with no reconnect. A session
+opened without it gets the tools after a reconnect (Claude Code, opencode) or in a new
+session (Codex, also after `config/mcpServer/reload`).
+
+The rest of this section is the entry with no credential, which any other client uses:
+a `401` starts the ceremony.
 
 ```json
 // Claude Code — .mcp.json or the mcpServers block. `type` is REQUIRED with url.
@@ -120,7 +146,7 @@ ceremony. This is what personal hydrate writes.
 url = "https://ach.example.com/mcp/<svc>"
 ```
 
-Two facts that govern hydrate:
+Two facts about it:
 
 - **A configured `Authorization` header defeats OAuth.** Claude Code disables
   the fallback entirely (a `401` becomes a connection error). opencode spreads
@@ -129,8 +155,7 @@ Two facts that govern hydrate:
 - **Login is explicit in all three.** `claude mcp login <name>`,
   `codex mcp login <name>`, `opencode mcp auth <name>`. None opens a browser
   mid-session; Codex returns the tool result as an error carrying the challenge,
-  Claude Code and opencode flag the server as needing auth. Credential-free
-  hydrate costs one manual login per tool. Claude Code has `--no-browser` for
+  Claude Code and opencode flag the server as needing auth. Claude Code has `--no-browser` for
   SSH; `claude -p` cannot run the flow at all.
 
 ## 5. Where tokens land (for support)

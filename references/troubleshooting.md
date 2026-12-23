@@ -786,8 +786,11 @@ instead is the row's LiteLLM key gone — the user's next ACH sign-in re-mints i
 
 ### ❌ OAuth (Claude Code / Codex / opencode): 401 with `WWW-Authenticate` on every request
 
-The tool never ran its login. MCP entries hydrate writes carry **no
-credential** by design (the OAuth front door): the first request gets
+An entry hydrate wrote with a personal session names `ach-cli token`: run
+`ach-cli whoami` as the same user, check `ach-cli` is on the tool's `PATH`, that the
+folder is trusted (Claude Code) and that opencode is 2.6.0 or later. An entry with no
+such command carries **no credential** by design (the OAuth front door): the first
+request gets
 `401 WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource/mcp/<name>"`
 and the tool must be told to act on it once — `claude mcp login <name>`,
 `codex mcp login <name>`, `opencode mcp auth <name>`. None of the three

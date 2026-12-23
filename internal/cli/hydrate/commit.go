@@ -1583,8 +1583,8 @@ func (defaultStateStore) GuardEnvironment(existing *state.File, requested string
 
 // renderContext stuffs what the adapters need to know about the caller:
 // the credential to embed (an OAuth JWS is NOT rendered — the tool runs
-// its own ceremony on the 401 + RFC 9728 pointer;
-// references/oauth-client-conformance.md §4) and, for a PERSON hydrate (OAuth or pk_)
+// ach-cli for it, or its own ceremony on the 401 + RFC 9728 pointer when it
+// has no such setting; references/oauth-client-conformance.md §4) and, for a PERSON hydrate (OAuth or pk_)
 // run with --models, the Hub base URL for the model-endpoint helper wiring. An ek_ (agents / CI) has
 // no interactive login to lean on and keeps the key-in-file contract, so
 // it gets no helper wiring.
@@ -1592,6 +1592,7 @@ func (c *commit) renderContext(ctx context.Context) context.Context {
 	renderCred := c.opts.Bearer
 	if keys.LooksLikeJWS(renderCred) {
 		renderCred = ""
+		ctx = adapter.WithMCPToken(ctx, c.opts.BaseURL)
 	}
 	ctx = adapter.WithCredential(ctx, renderCred)
 	if c.opts.Models && personBearer(c.opts.Bearer) {

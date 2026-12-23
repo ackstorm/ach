@@ -2108,6 +2108,21 @@ func TestRenderContext_ModelsOptIn(t *testing.T) {
 	}
 }
 
+// Only an OAuth session gets the token command: a key goes in the file.
+func TestRenderContext_MCPToken(t *testing.T) {
+	c, _, _ := newTestCommit(t)
+	c.opts.BaseURL = "https://ach.example.com"
+	for bearer, want := range map[string]string{
+		"aaa.bbb.ccc":                   "ach-cli token --url https://ach.example.com",
+		"ek-" + strings.Repeat("a", 64): "",
+	} {
+		c.opts.Bearer = bearer
+		if got := adapter.MCPTokenCommand(c.renderContext(context.Background())); got != want {
+			t.Errorf("%.3s: command = %q; want %q", bearer, got, want)
+		}
+	}
+}
+
 // TestStep11Sync_PrunesDroppedAdapterKeysWithoutSync: a hydrate that no
 // longer renders the --models helper wiring removes it from settings.json
 // even without --sync, leaving the user's own keys alone.

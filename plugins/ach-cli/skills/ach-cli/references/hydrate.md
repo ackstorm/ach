@@ -191,9 +191,8 @@ removes just the MCP entries.
 
 Each A2A agent of the Environment is written as an MCP server named `a2a-<agent>` with
 one tool, `send_message`: the tool shows the agent's progress while it works and returns
-its answer with a `context_id` the model passes back to continue the conversation. It needs
-the same sign-in as an MCP server, and until then the tool may not show it in the session at
-all; `ach-cli a2a call` works without it.
+its answer with a `context_id` the model passes back to continue the conversation. It uses
+the `ach-cli` sign-in, like the MCP servers.
 
 ## Don't edit the tool's config while hydrate runs
 

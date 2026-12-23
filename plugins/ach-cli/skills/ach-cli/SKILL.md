@@ -14,7 +14,7 @@ user's own terminal, and stays there.
 Never run `ach-cli token` in the conversation or open `~/.config/ach/config.yaml`: both show
 credentials. `ach-cli whoami` shows the URL and the sign-in. If a sign-in is missing, ask the user.
 
-Commands that wait for a browser (`ach-cli login`, MCP sign-in) hang the session in the
+Commands that wait for a browser (`ach-cli login`, `ach-cli mcp login`) hang the session in the
 foreground. Never run them directly: [login](references/login.md) and
 [mcp](references/mcp.md) have the background recipe.
 
@@ -62,6 +62,10 @@ ach-cli environment status      # what is installed here, and whether it is up t
 `ach-cli tui` shows the same to a person in a full-screen view (Installed, Add, MCP servers,
 Context). It needs a terminal, so do not run it yourself: keep to the commands, and
 mention it when the user wants to browse or update Environments by hand.
+
+No `ach-cli` and the user cannot or does not want to install it: the MCP servers still work by
+their URL, with one sign-in each ([mcp](references/mcp.md#without-ach-cli)). Everything else here
+needs it.
 
 Then ask once whether the user is setting up THIS machine (where you run) or another
 one (their laptop, a server, CI). On this machine, run each step yourself and ask for a
@@ -116,14 +120,12 @@ started without choosing a folder runs under `~/.config/openchamber/chats/`: if 
 the user that what you install is temporary and works only in that chat, and let them choose: only
 this chat, a folder (they open a session in it, which OpenChamber calls a project), or global.
 
-## After an install: sign in, do not restart
+## After an install: no sign-in, no restart
 
-OpenCode loads new MCP servers, skills and plugins by itself. A new MCP server gives no tools until
-the user signs in to it once **in the tool**; `ach-cli mcp login` is another sign-in, only for
-`ach-cli mcp call`. Hydrate names the new servers: offer to sign in to them. Never run
-`opencode service restart` or `opencode reload` from inside a session: it can run the turn twice.
-In OpenChamber a plain `opencode mcp list` or `mcp auth` talks to another OpenCode server: follow
-[mcp](references/mcp.md), or have the user press **Sign in** in OpenChamber's MCP panel.
+OpenCode loads new MCP servers, skills and plugins by itself, and the servers use the `ach-cli`
+sign-in. Only a server hydrate names with `needs your permission` wants something from the user:
+offer to do it, as [mcp](references/mcp.md) says. Never run `opencode service restart` or
+`opencode reload` from inside a session: it can run the turn twice.
 
 Say "installed", never "connected" or "ready", until one read-only call has returned data the way
 you will use it: from this session, or with `ach-cli mcp call`. A list or a config file is not proof.

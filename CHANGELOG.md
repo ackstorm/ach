@@ -15,6 +15,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 ### Added
 
 - `ach-cli search [words...]` finds anything your Environments offer in one table: Environments, plugins, skills, instructions, prompts, artifacts, MCP servers, models, agents and MCP tools. `--kind skill,model` keeps only those kinds, and without words it lists everything. Only `mcp-tool` opens the MCP servers.
+- `ach-cli token -o bearer` prints `{"Authorization":"Bearer <token>"}`, and `ach-cli token --url <ACH URL>` uses the profile of that ACH instead of the active one.
 
 ### Changed
 
@@ -31,14 +32,17 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 - The OpenCode bootstrap skill and the `ach-cli` plugin's skill tell the assistant to install one server by name with `ach-cli search` and `environment hydrate --only`, never by writing the entry by hand.
 - The OpenCode bootstrap skill and the `ach-cli` plugin's skill tell the assistant to find an agent with `ach-cli a2a list` and call it with `ach-cli a2a call`, with nothing to install.
 - A call refused by a `BackendQuota` says how many calls the limit allows (`the daily perUser call quota (10 calls) of BackendQuota/image-generator is reached; it resets at …`), and the forwarder logs who was refused (`forwarder: quota reached; refusing`, with `owner`, `team`, `quota` and `limit`).
-- `ach-cli environment hydrate` names the MCP servers and agents it added and where to sign in to them, on every hydrate that adds one and not only on the first. In an OpenChamber session it points to OpenChamber's MCP panel.
-- `ach-cli` no longer asks for `opencode service restart`: OpenCode loads added MCP servers and plugins by itself (checked on OpenCode 2.6.7). What a new server needs is its sign-in.
-- The OpenCode bootstrap skill and the `ach-cli` plugin's skill explain when to install an Environment globally and when in a folder, warn that an install in an OpenChamber chat is temporary and works only there, and sign in to MCP servers on OpenChamber's own OpenCode server.
-- `ach-cli mcp login` says that its sign-in serves `ach-cli` only; Claude Code, Codex and OpenCode sign in to the server on their own.
+- One sign-in for every MCP server and agent in Claude Code, Codex and OpenCode (2.6.0 or later): `ach-cli environment hydrate` with your sign-in writes the command that prints your `ach-cli` token into each entry, so no server asks you to sign in. Hydrate once to update an existing install. A client without `ach-cli`, Pi, Antigravity and an older OpenCode sign in to each server as before.
+- `ach-cli environment hydrate` names the MCP servers it added that need your permission at the service behind them (`mcp-gcp-gke needs your permission: ach-cli mcp login mcp-gcp-gke --device`), instead of asking for a sign-in to every new server.
+- `ach-cli` no longer asks for `opencode service restart`: OpenCode loads added MCP servers and plugins by itself (checked on OpenCode 2.6.7).
+- The OpenCode bootstrap skill and the `ach-cli` plugin's skill explain when to install an Environment globally and when in a folder, warn that an install in an OpenChamber chat is temporary and works only there, and reconnect MCP servers on OpenChamber's own OpenCode server.
+- The OpenCode bootstrap skill and the `ach-cli` plugin's skill say how to use an MCP server on a machine without `ach-cli`: add it by its URL and sign in to it in the tool.
+- `ach-cli mcp login` says that the permission serves every tool hydrated with your sign-in, and to reconnect the server in a tool that has it open.
 - The OpenCode bootstrap skill and the `ach-cli` plugin's skill tell the assistant to prove a server with one call before saying it is ready, to say when it uses `ach-cli` in place of the session's tools, and never to print `ach-cli token` or open the `ach-cli` config file.
 
 ### Fixed
 
+- Hydrating a folder with a sign-in after an environment key removes the key from the MCP entries, and the other way round; before, the key stayed and was used.
 - `ach-cli mcp login` no longer fails when the sign-in was saved but the server is slow to list its tools: it prints a warning and exits 0.
 - `ach-cli environment status` after `environment hydrate --only` compares the installed item with the server instead of answering `version unknown: hydrate once to record its version`. Items picked earlier keep their own version, so one that changed since still shows as behind.
 - A failed `ach-cli environment hydrate` in a new folder leaves no empty `.ach/<environment>/` behind.

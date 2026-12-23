@@ -1377,7 +1377,8 @@ func deepHash(fw adapter.FileWrite, finalAbs string, isTOML bool) (fresh string,
 	if err != nil {
 		return "", false, fmt.Errorf("read existing %s: %w", finalAbs, err)
 	}
-	return fresh, ok && merge.Holds(diskMap, oursMap), nil
+	_, stale := merge.ExtractByKeys(diskMap, fw.Stale)
+	return fresh, ok && !stale && merge.Holds(diskMap, oursMap), nil
 }
 
 // publishFile is the bucket-agnostic core of publishRuntimeFile: the
@@ -1466,7 +1467,7 @@ func (d *adapterDispatcherImpl) writeFile(fw adapter.FileWrite, finalAbs, freshH
 		}
 		switch fw.Merge {
 		case adapter.MergeDeep:
-			if _, err := merge.MergeForward(finalAbs, fw.Content, 0o600); err != nil {
+			if _, err := merge.MergeForward(finalAbs, fw.Content, 0o600, fw.Stale...); err != nil {
 				return FileWrite{}, fmt.Errorf("adapter %s merge %s: %w", d.platformID, finalAbs, err)
 			}
 		default:

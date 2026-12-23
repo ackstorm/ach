@@ -121,10 +121,23 @@ type opencodeMCPEntry struct {
 	Type    string            `json:"type"` // "remote"
 	URL     string            `json:"url"`
 	Headers map[string]string `json:"headers,omitempty"`
+	// Identity names the `identities` entry that gives the credential.
+	Identity string `json:"identity,omitempty"`
+}
+
+// opencodeIdentity is an `identities` entry: a command that prints
+// {token, expires_at}, run once for every server that names it. OpenCode reads
+// it from 2.6.0; an older one ignores it and signs in to each server.
+type opencodeIdentity struct {
+	Type    string   `json:"type"` // "command"
+	Name    string   `json:"name"`
+	Command []string `json:"command"`
 }
 
 // MCP carries the `mcp.servers` map of opencodeMCPEntry.
 type configJSONShape struct {
+	Identities map[string]opencodeIdentity `json:"identities,omitempty"`
+
 	MCP struct {
 		Servers map[string]opencodeMCPEntry `json:"servers"`
 	} `json:"mcp"`
@@ -133,11 +146,11 @@ type configJSONShape struct {
 // renderConfigJSON builds the `.opencode/opencode.json` bytes from a
 // manifest + credential. Returned bytes are deterministic: keys are
 // emitted in sorted order because encoding/json sorts map keys
-// lexicographically. The credential is embedded into each server's
+// lexicographically. A key is embedded into each server's
 // headers map under "x-ach-key" — matching the on-disk plaintext
 // discipline CLI-04 (D-04) establishes (and the cross-adapter
-// symmetry claudecode established).
-func renderConfigJSON(m *manifest.Manifest, credential string) ([]byte, []string, error) {
+// symmetry claudecode established); an OAuth session writes an identity instead.
+func renderConfigJSON(m *manifest.Manifest, credential, tokenCommand string) ([]byte, []string, error) {
 	var shape configJSONShape
 	shape.MCP.Servers = map[string]opencodeMCPEntry{}
 
@@ -145,13 +158,26 @@ func renderConfigJSON(m *manifest.Manifest, credential string) ([]byte, []string
 	// (STATE-02 + ADAPT-05). Sorted lexicographically so the output
 	// stays stable across invocations.
 	servers := adapter.RuntimeMCPServers(m)
-	contributedKeys := make([]string, 0, len(servers))
+	contributedKeys := make([]string, 0, len(servers)+1)
+
+	// One identity per Environment, so removing one never takes the identity
+	// another Environment's servers in the same file use.
+	var identity string
+	if tokenCommand != "" && len(servers) > 0 {
+		identity = "ach-" + m.Environment
+		shape.Identities = map[string]opencodeIdentity{identity: {
+			Type: "command", Name: "ACH", Command: append(strings.Fields(tokenCommand), "-o", "json"),
+		}}
+		contributedKeys = append(contributedKeys, "identities."+identity)
+	}
 
 	for _, server := range servers {
 		entry := opencodeMCPEntry{
 			Type:    opencodeMCPRemote,
 			URL:     server.Endpoint,
 			Headers: adapter.HeadersWithCredential(credential, m.Environment),
+
+			Identity: identity,
 		}
 		shape.MCP.Servers[server.ID] = entry
 		contributedKeys = append(contributedKeys, adapter.OpencodeMCPKeyPrefix+server.ID)
@@ -184,7 +210,7 @@ func (a *Adapter) RenderRuntime(ctx context.Context, m *manifest.Manifest, _ *st
 	}
 
 	cred := adapter.CredentialFromContext(ctx)
-	content, keys, err := renderConfigJSON(m, cred)
+	content, keys, err := renderConfigJSON(m, cred, adapter.MCPTokenCommand(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -195,6 +221,7 @@ func (a *Adapter) RenderRuntime(ctx context.Context, m *manifest.Manifest, _ *st
 			Content: content,
 			Merge:   adapter.MergeDeep,
 			Keys:    keys,
+			Stale:   adapter.StaleCredentials(m, adapter.OpencodeMCPKeyPrefix, cred, "headers", "identity"),
 		},
 	}, nil
 }

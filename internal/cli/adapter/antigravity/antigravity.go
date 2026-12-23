@@ -54,11 +54,13 @@ func (a *Adapter) RenderRuntime(ctx context.Context, m *manifest.Manifest, _ *st
 	if m == nil || m.Runtime == nil {
 		return nil, fmt.Errorf("antigravity: RenderRuntime called with nil manifest or runtime block")
 	}
-	content, keys, err := adapter.RenderMCPServersJSON(m, adapter.CredentialFromContext(ctx), "serverUrl")
+	cred := adapter.CredentialFromContext(ctx)
+	content, keys, err := adapter.RenderMCPServersJSON(m, cred, "serverUrl")
 	if err != nil {
 		return nil, fmt.Errorf("antigravity: %w", err)
 	}
-	return []adapter.FileWrite{{Path: mcpConfigPath, Content: content, Merge: adapter.MergeDeep, Keys: keys}}, nil
+	return []adapter.FileWrite{{Path: mcpConfigPath, Content: content, Merge: adapter.MergeDeep, Keys: keys,
+		Stale: adapter.StaleCredentials(m, "mcpServers.", cred, "headers", "")}}, nil
 }
 
 // Plugin MCP entries are merged verbatim: Antigravity accepts `url` as well

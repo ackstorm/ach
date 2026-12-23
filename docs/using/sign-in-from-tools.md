@@ -136,10 +136,14 @@ that session with `codex -c features.apps=false`, or set `apps = false` under
 token of the active profile on one line and nothing else. It renews the token
 when it is close to expiry. `ach-cli token -o json` adds the token's type and
 expiry; `ach-cli token -o headers` prints `{"x-ach-key": "<token>"}`, the shape an
-OpenTelemetry headers helper returns; `ach-cli token -o oauth` prints
+OpenTelemetry headers helper returns; `ach-cli token -o bearer` prints
+`{"Authorization": "Bearer <token>"}`, the shape an MCP headers helper returns;
+`ach-cli token -o oauth` prints
 `{"access_token": "<token>", "expires_in": 3377, "token_type": "Bearer"}`, the OAuth
 token response, for a tool that reads the lifetime from its credential command and
-asks again before the token expires (a key has no `expires_in`).
+asks again before the token expires (a key has no `expires_in`). With
+`--url https://ach.example.com` it uses the profile of that ACH, whatever the
+active one is.
 
 Any other tool that takes a command for its credential can use it the same
 way, with `https://ach.example.com/v1` as an OpenAI-compatible base URL.

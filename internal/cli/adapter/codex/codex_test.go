@@ -879,3 +879,17 @@ func TestRenderRuntime_TelemetryWiring(t *testing.T) {
 		}
 	}
 }
+
+// An OAuth session writes the command that prints the Authorization header.
+func TestRenderRuntime_PersonalSessionWritesHeadersHelper(t *testing.T) {
+	ctx := adapter.WithMCPToken(adapter.WithCredential(context.Background(), ""), "https://ach.example/")
+	m := buildManifest()
+	writes, err := (&Adapter{}).RenderRuntime(ctx, m, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const line = `http_headers_helper = "ach-cli token --url https://ach.example -o bearer"`
+	if got, want := bytes.Count(writes[0].Content, []byte(line)), len(adapter.RuntimeMCPServers(m)); got != want || want == 0 {
+		t.Fatalf("%d helpers for %d servers:\n%s", got, want, writes[0].Content)
+	}
+}
