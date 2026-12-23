@@ -301,7 +301,8 @@ adopted. Deep writes share their file by key and never refuse.
   (`commit_envdir_test.go`). After writing its state, a target copies each whole-file hash
   into the other targets' rows for the same destination
   (`commit.refreshSharedRows`), so their next hydrate or uninstall sees no
-  local edit. `--dry-run` refuses too.
+  local edit. `--dry-run` refuses too. A file missing from disk is always
+  written, whatever a row says: there is no edit to protect.
   A sibling Environment's row does not count, so the FIRST hydrate of an
   Environment into a folder (or `-g`) where a sibling installed the same
   plugin at an older revision stops here: hydrate the sibling first, or
@@ -349,9 +350,16 @@ lands in the same directory (`skillPlatforms`, from `ProjectionRules`, after
 the `--global` remap): codex, opencode, pi and antigravity share
 `.agents/skills`; claude-code's `.claude/skills` is its own. NOT covered: `Plugin` (same problem);
 artifacts extract to the per-env `<achDir>` so they cannot collide; adapter runtime files are
-key-owned deep merges, which co-own safely by design. There is still no
-cross-env reference counting, so `environment uninstall <a>` removes a file `<b>` also
-projected (self-heals on `<b>`'s next hydrate).
+key-owned deep merges.
+
+**A whole file another Environment of the folder records, for any target, is
+never deleted** (`SiblingFiles`, `hydrate/wiring.go`): `environment uninstall`,
+`--only` and every prune of a hydrate hand `Sync` the prior state without those
+rows. The filter is for the deletion only; the state is rewritten from the
+unfiltered rows, or `--only` would forget files it kept. Not covered: a key two
+Environments write into one shared config (the same MCP server) goes with the
+first uninstall and comes back with the other's next hydrate, because the entry
+can carry the uninstalled Environment's key.
 
 ### Hydrate state invariants — `Sync` keep set + `--only` merge
 
@@ -453,7 +461,7 @@ written path to its top-level name (`.claude/agents/x.md` → `.claude/`; `.mcp.
 `/.mcp.json`), entries an older ach-cli wrote bare included: a bare name also
 ignores it in every subfolder (a plugin's own `plugins/<name>/.mcp.json`).
 NOT removed on uninstall (an ignored absent dir is harmless;
-removal would need cross-env reference counting). The hydrate engine guards
+removal would need to know what every other Environment ignores). The hydrate engine guards
 `toolRoot == ""` so direct-struct unit tests never pollute cwd.
 
 ## The 5 adapters + their transforms (`internal/cli/adapter/<id>/`)
@@ -638,7 +646,7 @@ Also measured:
 Limits:
 
 - Codex installs for the whole user, whatever the hydrate scope.
-- Antigravity's copy lives in `.agents/plugins/<plugin>/`, one folder per plugin name for the whole workspace: two Environments holding a native plugin of the same name share it.
+- Antigravity's copy lives in `.agents/plugins/<plugin>/`, one folder per plugin name for the whole workspace: two Environments holding a native plugin of the same name share it. Uninstalling one puts the other's version there (`siblingPlugin`).
 - Claude Code and pi load a project-scope plugin only in a trusted folder. Claude Code keeps trust per exact folder in `~/.claude.json` (`$CLAUDE_CONFIG_DIR/.claude.json`) `projects[<abs dir>].hasTrustDialogAccepted`; a trusted parent does not count, and an untrusted folder drops the plugin silently (`--debug`: "Skipping orphaned enabledPlugins entry"), measured 2026-11-23 on 2.1.330. `environment status` and `launch claude` warn (`claudeTrustWarning`, `claudecode.FolderUntrusted`) when a folder holding native Claude Code plugins is recorded as untrusted; a missing or unreadable config shows nothing.
 - Two Environments holding the same native plugin in one workspace load it twice in Claude Code, pi and OpenCode.
 - What a plugin writes outside its folder (for example a server entry in pi's `mcp.json`) is not removed by uninstall.

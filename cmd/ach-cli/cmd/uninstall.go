@@ -103,6 +103,7 @@ Co-owned files (.mcp.json, .codex/config.toml, .opencode/opencode.json)
 are inverse-merged: only the engine's keys are removed; other
 contributors' and the user's keys survive.
 User-edited projected files are preserved unless --force (drift-wins).
+Files another Environment installed in the same scope also uses are kept.
 
 Example:
   ach-cli environment uninstall frontend-dev --only plugin/code-review -g`,
@@ -263,14 +264,14 @@ func runUninstall(cmd *cobra.Command, in uninstallInputs) error {
 	var notes bytes.Buffer
 	defer newUI(cmd.ErrOrStderr(), false).relay(&notes)
 	removed := make([]hydrate.Result, 0, len(statePaths)) // one per matched target, empty or not, so rows stay labelled
-	var totalPruned, totalPreserved int
+	var totalPruned, totalPreserved, totalShared int
+	siblings := hydrate.NewSiblingFiles(achDir, toolRoot)
 	matched := false
 	for i, sp := range statePaths {
 		prev := prevs[i]
 		if prev == nil {
 			continue
 		}
-		prev = hydrate.WithoutSiblingInstructions(prev, achDir, platformOfState(sp))
 		var scopedEmpty *state.File
 		if in.only != nil {
 			// --only: survivor = prev minus the item's rows; a platform state
@@ -283,7 +284,11 @@ func runUninstall(cmd *cobra.Command, in uninstallInputs) error {
 			scopedEmpty = hydrate.BuildScopedEmpty(prev, !in.onlyRuntime, in.onlyRuntime)
 		}
 		matched = true
-		stats, serr := uninstallSyncFn(prev, scopedEmpty, achDir, toolRoot, hydrate.SyncOptions{
+		// The state keeps its rows as recorded; only the deletion skips the
+		// files another Environment still uses.
+		ownPrev, ownNext := siblings.Without(prev), siblings.Without(scopedEmpty)
+		totalShared += rowCount(prev) - rowCount(ownPrev) - (rowCount(scopedEmpty) - rowCount(ownNext))
+		stats, serr := uninstallSyncFn(ownPrev, scopedEmpty, achDir, toolRoot, hydrate.SyncOptions{
 			Force:  in.force,
 			Stderr: &notes,
 			// CR-01: under --dry-run the engine must classify only and
@@ -310,7 +315,7 @@ func runUninstall(cmd *cobra.Command, in uninstallInputs) error {
 		}
 		totalPruned += stats.Pruned
 		totalPreserved += stats.Preserved
-		changes, _ := hydrate.DiffItems(prev, scopedEmpty)
+		changes, _ := hydrate.DiffItems(ownPrev, ownNext)
 		removed = append(removed, hydrate.Result{PlatformID: platformOfState(sp), Changes: changes})
 	}
 
@@ -320,13 +325,7 @@ func runUninstall(cmd *cobra.Command, in uninstallInputs) error {
 
 	// (h) Removed items + Finished line.
 	u.targetItems(removed, "nothing to remove")
-	result := fmt.Sprintf("%d removed", totalPruned)
-	if totalPreserved > 0 {
-		result += fmt.Sprintf(", %d kept (edited locally)", totalPreserved)
-	}
-	if in.dryRun {
-		result = fmt.Sprintf("nothing removed (dry run); would remove %d", totalPruned)
-	}
+	result := uninstallResult(totalPruned, totalPreserved, totalShared, in.dryRun)
 	u.verb("Finished", "%s in %s", result, elapsed(time.Since(start)))
 	return nil
 }
@@ -342,6 +341,23 @@ func removeEmptyAchDir(achDir string, dryRun bool) {
 		_ = os.Remove(p)
 	}
 }
+
+// uninstallResult is the text of the Finished line.
+func uninstallResult(pruned, preserved, shared int, dryRun bool) string {
+	result := fmt.Sprintf("%d removed", pruned)
+	if preserved > 0 {
+		result += fmt.Sprintf(", %d kept (edited locally)", preserved)
+	}
+	if dryRun {
+		result = fmt.Sprintf("nothing removed (dry run); would remove %d", pruned)
+	}
+	if shared > 0 {
+		result += fmt.Sprintf(", %d kept (used by another Environment)", shared)
+	}
+	return result
+}
+
+func rowCount(f *state.File) int { return len(state.WalkEntries(f)) }
 
 // platformOfState returns the platform of a state-<platform>.json path.
 func platformOfState(statePath string) string {

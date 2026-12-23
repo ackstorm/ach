@@ -71,27 +71,20 @@ func OtherPlatformStates(achDir, platform string) []*File {
 	return out
 }
 
-// ForeignInstructionTargets reports the instruction file targets that OTHER
-// environments hydrated into the same workspace record for one platform. Such
-// a file stays on disk when the current environment drops its own copy.
-func ForeignInstructionTargets(achDir, platform string) map[string]bool {
-	entries, err := os.ReadDir(filepath.Dir(achDir))
+// SiblingStates loads every target's state of the OTHER environments hydrated
+// into the folder of the environment at achDir. A file that cannot be read or
+// parsed is skipped.
+func SiblingStates(achDir string) []*File {
+	root := filepath.Dir(achDir)
+	entries, err := os.ReadDir(root)
 	if err != nil {
 		return nil
 	}
-	self := filepath.Base(achDir)
-	targets := map[string]bool{}
+	var out []*File
 	for _, e := range entries {
-		if !e.IsDir() || e.Name() == self {
-			continue
-		}
-		f, err := Load(filepath.Join(filepath.Dir(achDir), e.Name(), "state-"+platform+".json"))
-		if err != nil || f == nil {
-			continue
-		}
-		for _, in := range f.Instructions {
-			targets[in.Target] = true
+		if e.IsDir() && e.Name() != filepath.Base(achDir) {
+			out = append(out, OtherPlatformStates(filepath.Join(root, e.Name()), "")...)
 		}
 	}
-	return targets
+	return out
 }
