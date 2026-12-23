@@ -134,6 +134,10 @@ type FileWrite struct {
 	// STATE-02 + ADAPT-05). Drives `--sync` inverse-merge per
 	// CLI spec §8.5. For MergeReplace, Keys is nil.
 	Keys []string
+
+	// Stale lists dotted keys removed from the file before a MergeDeep: what
+	// another kind of credential wrote inside our entries (StaleCredentials).
+	Stale []string
 }
 
 // Adapter is the closed-set platform-adapter contract. Every adapter MUST
@@ -244,6 +248,36 @@ type telemetryKey struct{}
 // `otel.headers_helper`, both through a shell): {"x-ach-key": <credential>}.
 const TelemetryHeadersHelper = "ach-cli token -o headers"
 
+// mcpTokenKey is the typed ctx key for the MCP credential command.
+type mcpTokenKey struct{}
+
+// WithMCPToken marks the render of an OAuth session on the Hub at baseURL: the
+// tools that can take an MCP server's credential from a command run
+// MCPTokenCommand instead of signing in to each server.
+func WithMCPToken(ctx context.Context, baseURL string) context.Context {
+	return context.WithValue(ctx, mcpTokenKey{}, HelperCommand+" --url "+strings.TrimRight(baseURL, "/"))
+}
+
+// MCPTokenCommand is the command that prints the caller's token for the Hub the
+// entries point at, to be completed with -o json or -o bearer; "" when the
+// render carries a key. It names the Hub and not a profile: the file is shared
+// with teammates, whose profiles have other names.
+func MCPTokenCommand(ctx context.Context) string {
+	v, _ := ctx.Value(mcpTokenKey{}).(string)
+	return v
+}
+
+// MCPHeadersHelper is MCPTokenCommand printing the Authorization header, for
+// Claude Code (`headersHelper`) and Codex (`http_headers_helper`). Claude Code
+// runs it again on a 401 only when it returns Authorization; with x-ach-key it
+// starts the server's OAuth.
+func MCPHeadersHelper(ctx context.Context) string {
+	if c := MCPTokenCommand(ctx); c != "" {
+		return c + " -o bearer"
+	}
+	return ""
+}
+
 // HelperRefreshMS is how often a tool re-runs an ach-cli credential helper:
 // `ach-cli token` refreshes an OAuth token only once it is within
 // oauthlogin.RefreshSkew (6 min) of expiry, so a tool that keeps the output
@@ -288,10 +322,10 @@ func TelemetryURLFromContext(ctx context.Context) string {
 // stay minimal.
 //
 // An EMPTY credential emits NO x-ach-key — this is the OAuth hydrate: the
-// tool must see no credential at all so its first request gets the 401 +
-// RFC 9728 pointer and it runs the ceremony itself. A present-but-empty
-// header would be sent as-is and defeat that (Claude Code disables its
-// OAuth fallback when a credential header is configured). With nothing to
+// credential comes from MCPTokenCommand, and a tool that has no such setting
+// must see no credential at all so its first request gets the 401 + RFC 9728
+// pointer and it runs the ceremony itself. A present-but-empty header would be
+// sent as-is and defeat both. With nothing to
 // emit the map is nil so the entry's `omitempty` drops the key entirely.
 func HeadersWithCredential(cred, env string) map[string]string {
 	var h map[string]string
@@ -305,6 +339,27 @@ func HeadersWithCredential(cred, env string) map[string]string {
 		h["x-ach-environment"] = env
 	}
 	return h
+}
+
+// StaleCredentials lists, for each MCP server under prefix, the credential field this
+// render does not write: headersField's x-ach-key when the session's token comes
+// from a command, commandField when a key is written. The merge keeps what it
+// does not overwrite, so a folder that changes from a key to a personal session,
+// or back, would otherwise hold both. commandField is "" for a tool without one.
+func StaleCredentials(m *manifest.Manifest, prefix, cred, headersField, commandField string) []string {
+	field := headersField + ".x-ach-key"
+	if cred != "" {
+		field = commandField
+	}
+	if field == "" {
+		return nil
+	}
+	servers := RuntimeMCPServers(m)
+	out := make([]string, len(servers))
+	for i, s := range servers {
+		out[i] = prefix + s.ID + "." + field
+	}
+	return out
 }
 
 // RuntimeMCPServers returns the MCP servers a tool config lists: the

@@ -142,6 +142,8 @@ func (a *Adapter) Detect(root string) (adapter.Match, error) {
 type mcpServerTable struct {
 	URL         string            `toml:"url"`
 	HTTPHeaders map[string]string `toml:"http_headers,omitempty"`
+	// HTTPHeadersHelper is a shell command that prints more headers as JSON.
+	HTTPHeadersHelper string `toml:"http_headers_helper,omitempty"`
 }
 
 // configTOMLShape is the .codex/config.toml document Codex reads. The
@@ -205,7 +207,7 @@ const modelProviderID = "ach"
 // credential under headers["x-ach-key"] per the on-disk plaintext
 // discipline CLI-04 (D-04) establishes. A2A agents are not written: Codex
 // reads no A2A table.
-func renderConfigTOML(m *manifest.Manifest, credential, helperBaseURL, telemetryURL string) ([]byte, []string, error) {
+func renderConfigTOML(m *manifest.Manifest, credential, headersHelper, helperBaseURL, telemetryURL string) ([]byte, []string, error) {
 	shape := configTOMLShape{
 		MCPServers: map[string]mcpServerTable{},
 	}
@@ -220,6 +222,8 @@ func renderConfigTOML(m *manifest.Manifest, credential, helperBaseURL, telemetry
 		shape.MCPServers[server.ID] = mcpServerTable{
 			URL:         server.Endpoint,
 			HTTPHeaders: adapter.HeadersWithCredential(credential, m.Environment),
+
+			HTTPHeadersHelper: headersHelper,
 		}
 		contributedKeys = append(contributedKeys, "mcp_servers."+server.ID)
 	}
@@ -270,7 +274,7 @@ func (a *Adapter) RenderRuntime(ctx context.Context, m *manifest.Manifest, _ *st
 	}
 
 	cred := adapter.CredentialFromContext(ctx)
-	content, keys, err := renderConfigTOML(m, cred, adapter.HelperBaseURLFromContext(ctx), adapter.TelemetryURLFromContext(ctx))
+	content, keys, err := renderConfigTOML(m, cred, adapter.MCPHeadersHelper(ctx), adapter.HelperBaseURLFromContext(ctx), adapter.TelemetryURLFromContext(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -281,6 +285,7 @@ func (a *Adapter) RenderRuntime(ctx context.Context, m *manifest.Manifest, _ *st
 			Content: content,
 			Merge:   adapter.MergeDeep,
 			Keys:    keys,
+			Stale:   adapter.StaleCredentials(m, "mcp_servers.", cred, "http_headers", "http_headers_helper"),
 		},
 	}, nil
 }

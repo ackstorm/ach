@@ -348,6 +348,24 @@ func ResolveActive(f *File, flagProfile, envProfile string) (string, *Profile, e
 	return "", nil, ErrNoProfile
 }
 
+// ResolveURL returns the profile of the ACH at rawURL: the active one when it is
+// on that ACH, else the first by name that is.
+func ResolveURL(f *File, rawURL, envProfile string) (string, *Profile, error) {
+	want := strings.TrimRight(rawURL, "/")
+	on := func(p *Profile) bool { return p != nil && strings.TrimRight(p.URL, "/") == want }
+	if name, p, err := ResolveActive(f, "", envProfile); err == nil && on(p) {
+		return name, p, nil
+	}
+	if f != nil {
+		for _, name := range f.ProfileNames() {
+			if p := f.Profiles[name]; on(p) {
+				return name, p, nil
+			}
+		}
+	}
+	return "", nil, fmt.Errorf("%w for %s", ErrNoProfile, want)
+}
+
 // validateProfiles enforces the transport posture (G19) on every entry via
 // ValidateSecureURL: https:// always ok; http:// only when allowInsecure;
 // any other scheme always rejected. The error NAMES the offending profile

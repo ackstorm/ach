@@ -76,6 +76,9 @@ the chat yourself. `ach-cli token -o json` prints `{"token","type","expires_at"}
 `jwt` or `ek`; `expires_at` is `null` for a key). `ach-cli token -o headers` prints
 `{"x-ach-key": <token>}`, the header map an OpenTelemetry headers helper returns
 (`environment hydrate --telemetry` writes it into Claude Code and Codex).
+`ach-cli token -o bearer` prints `{"Authorization": "Bearer <token>"}`, the header map an MCP
+headers helper returns, and `--url <ACH URL>` picks the profile of that ACH instead of the active
+one; hydrate writes both for the MCP servers.
 `ach-cli token -o oauth` prints `{"access_token","expires_in","token_type"}`, the OAuth
 token response: use it for a tool whose credential command must report the token's
 lifetime (`expires_in` is the seconds left; a key has none).

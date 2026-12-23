@@ -11,4 +11,6 @@ type MCPServerEntry struct {
 	Type    string            `json:"type"`
 	URL     string            `json:"url"`
 	Headers map[string]string `json:"headers,omitempty"`
+	// HeadersHelper is a shell command that prints more headers as JSON.
+	HeadersHelper string `json:"headersHelper,omitempty"`
 }

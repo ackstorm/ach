@@ -58,57 +58,61 @@ configuration. Each entry points at `https://ach.example.com/mcp/<server>`.
 An A2A agent of the Environment appears as an MCP server named
 `a2a-<agent>`.
 
-When you hydrate with your sign-in, the entries hold no credential: the tool
-signs in to ACH itself, once per server, with your single sign-on. A hydrate
-with an environment key writes that key into the entries, and there is
-nothing to sign in to.
+When you hydrate with your sign-in, the entries hold no credential. What gives
+it depends on the tool:
+
+| Tool | How a server gets your sign-in |
+|---|---|
+| Claude Code, Codex, OpenCode 2.6.0 or later | The entry names a command, `ach-cli token`, that prints your current token. There is nothing to sign in to, on any server or agent |
+| Pi, Antigravity, an older OpenCode, a client without `ach-cli` | The tool signs in to each server once, with your single sign-on ([below](#a-tool-without-ach-cli)) |
+
+The command needs `ach-cli` on the tool's `PATH` and a valid sign-in
+(`ach-cli whoami`). Claude Code runs it only in a folder you trust. A hydrate
+with an environment key writes that key into the entries instead.
 
 You need an Environment [hydrated](use-environments.md) into the tool.
 
-## Sign in
+## Give a server permission
 
-List the servers first. A server in the list is configured, even when the
-tool says it needs authentication: sign in to it, do not add it again.
+Some servers act on your account at another service (for example Google, GitLab
+or Zoho). You approve that once per server, and the approval serves every tool
+and `ach-cli mcp call`. Hydrate names the servers that need it:
 
-| Tool | List | Sign in |
+```
+        hint mcp-gcp-gke needs your permission: ach-cli mcp login mcp-gcp-gke --device
+```
+
+Run that command, open the link in any browser, confirm the code and approve.
+Then reconnect the server in the tool, if it was already open:
+
+| Tool | List | Reconnect |
 |---|---|---|
-| Claude Code | `claude mcp list` | `claude mcp login <server>`, or `/mcp` inside a session |
-| Codex | `codex mcp list` | `codex mcp login <server>` |
-| OpenCode | `opencode mcp list` | `opencode mcp auth <server>` |
+| Claude Code | `claude mcp list` | `/mcp` inside a session, pick the server, Reconnect |
+| Codex | `codex mcp list` | Start a new session |
+| OpenCode | `opencode mcp list` | `opencode api experimental.mcp.connect --param server=<server>` |
 
-The command opens a browser on the ACH sign-in page. For some servers the
-browser makes one more stop, at the consent screen of the service behind the
-server (for example a Google or GitHub account); approve it there.
+OpenChamber runs its own OpenCode server: add
+`--server http://127.0.0.1:<port>` with the port of OpenChamber's
+`opencode serve` process, or ask the assistant to do it.
 
-Finish the sign-in in the browser that opened it. A link copied into another
-browser or browser profile is refused.
+A server that waits for your permission shows as connected and has no tools.
 
-This is the tool's own sign-in. `ach-cli mcp login` is a different one: it
-serves `ach-cli mcp call` and does not connect the server in your tool.
+## A tool without ach-cli
 
-### In OpenChamber
-
-Press **Sign in** next to the server in the MCP panel. You can also ask the
-assistant to do it: it gives you a link, and a card where you paste the address
-your browser ends on. Do not paste that address in the chat.
-
-OpenChamber runs its own OpenCode server. `opencode mcp auth <server>` typed in
-a terminal signs in to another one, and OpenChamber keeps showing **Sign in**;
-add `--server http://127.0.0.1:<port>` with the port of OpenChamber's
-`opencode serve` process to reach the right one.
-
-## Verify
-
-List again. The server shows as connected, and its tools appear in the tool.
-
-## Sign in over SSH
+Any MCP client can use a server by its URL,
+`https://ach.example.com/mcp/<server>`, and sign in with your single sign-on;
+the approval of the service behind it is part of that sign-in. Finish it in the
+browser that opened it. A link copied into another browser or browser profile is
+refused.
 
 The browser redirects to `localhost` on the machine where you opened the
-authorization link. If the remote tool offers a callback prompt, as OpenCode
-does, paste the full final URL into that prompt. Keep it out of chat and shell
-history. For a tool that requires a loopback connection, forward its callback
-port with `ssh -L <port>:localhost:<port> <host>` before finishing sign-in.
-Then list the servers in the tool to check the connection.
+authorization link. Over SSH, paste the full final URL into the tool's callback
+prompt if it has one, and keep it out of chat and shell history. For a tool that
+requires a loopback connection, forward its callback port with
+`ssh -L <port>:localhost:<port> <host>` before finishing sign-in.
+
+A web application (one that does not run on your machine) can sign in only if
+your administrator [listed its host](../platform/configure-sso.md#oauth-redirect-hosts).
 
 ## The tool does not show a server
 
@@ -132,18 +136,17 @@ an Environment.
 
 | Symptom | Cause | Do |
 |---|---|---|
-| `401` on every request | The tool never signed in to that server | Run the tool's sign-in command |
-| `401` after signing in | The stored sign-in is no longer valid | Sign out of that server in the tool, then sign in again |
+| Every server fails, or `Could not get a token for ACH` | `ach-cli` has no valid sign-in, or is not on the tool's `PATH` | `ach-cli whoami`; sign in with `ach-cli login`, then reconnect |
+| `401` in a tool that signs in on its own | The tool never signed in to that server, or its sign-in is no longer valid | Sign out of that server in the tool, then sign in again |
 | `403` | Your teams have no access to that server | Signing in again does not help. A platform admin grants it through an Environment |
-| Connected, but no tools | The service behind the server has no consent from you | Run the tool's sign-in command again and approve the consent screen. If it stays empty, ask a platform admin |
+| Connected, but no tools | The service behind the server has no permission from you | [Give it permission](#give-a-server-permission) and reconnect. If it stays empty, ask a platform admin |
 | "this browser did not start the authorization request" | The sign-in finished in another browser than the one that started it, or cookies are blocked for your ACH | Start the sign-in again from the tool |
 | A server disappeared | The Environment changed | Hydrate again |
 
 ## Leave the entries as hydrate wrote them
 
 Do not add a header, a key or an OAuth setting to an MCP entry that hydrate
-wrote. A credential header turns off the tool's own sign-in, and the next
-hydrate rewrites the entry.
+wrote: it can replace the credential, and the next hydrate rewrites the entry.
 
 ## Related
 

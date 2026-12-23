@@ -129,10 +129,10 @@ type mcpJSONShape struct {
 // mcpJSONPath (project-root .mcp.json) from a manifest +
 // credential. Returned bytes are deterministic: keys are emitted in
 // sorted order because encoding/json sorts map keys lexicographically.
-// The credential is embedded into each server's headers map under
-// "x-ach-key" — matching the on-disk plaintext discipline CLI-04 (D-04)
-// establishes.
-func renderMcpJSON(m *manifest.Manifest, credential string) ([]byte, []string, error) {
+// A key is embedded into each server's headers map under "x-ach-key" —
+// matching the on-disk plaintext discipline CLI-04 (D-04) establishes; an
+// OAuth session writes headersHelper instead.
+func renderMcpJSON(m *manifest.Manifest, credential, headersHelper string) ([]byte, []string, error) {
 	shape := mcpJSONShape{
 		MCPServers: map[string]adapter.MCPServerEntry{},
 	}
@@ -148,6 +148,8 @@ func renderMcpJSON(m *manifest.Manifest, credential string) ([]byte, []string, e
 			Type:    "http",
 			URL:     server.Endpoint,
 			Headers: adapter.HeadersWithCredential(credential, m.Environment),
+
+			HeadersHelper: headersHelper,
 		}
 		shape.MCPServers[server.ID] = entry
 		contributedKeys = append(contributedKeys, "mcpServers."+server.ID)
@@ -180,7 +182,7 @@ func (a *Adapter) RenderRuntime(ctx context.Context, m *manifest.Manifest, _ *st
 	}
 
 	cred := adapter.CredentialFromContext(ctx)
-	content, keys, err := renderMcpJSON(m, cred)
+	content, keys, err := renderMcpJSON(m, cred, adapter.MCPHeadersHelper(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -191,6 +193,7 @@ func (a *Adapter) RenderRuntime(ctx context.Context, m *manifest.Manifest, _ *st
 			Content: content,
 			Merge:   adapter.MergeDeep,
 			Keys:    keys,
+			Stale:   adapter.StaleCredentials(m, "mcpServers.", cred, "headers", "headersHelper"),
 		},
 	}
 	settings, env := map[string]any{}, map[string]string{}

@@ -38,18 +38,19 @@ const (
 // ACH's contributed entries) into it, and atomic-writes the result at the
 // given mode. When abs does not exist, the result is just ours. The user's
 // pre-existing keys are preserved; ACH's keys upsert same-named entries.
+// The stale dotted keys are removed from the existing document first.
 // Returns the merged bytes (for hashing/state if the caller wants them). This
 // is the forward counterpart to syncDeep{JSON,TOML}'s removal.
 //
 // The <achDir>/lock flock excludes other ach-cli processes; an editor saving
 // the file mid-merge is handled by state.RewriteFile, which merges again on
 // the saved bytes instead of overwriting them.
-func MergeForward(abs string, ours []byte, mode os.FileMode) ([]byte, error) {
+func MergeForward(abs string, ours []byte, mode os.FileMode, stale ...string) ([]byte, error) {
 	switch strings.ToLower(filepath.Ext(abs)) {
 	case extJSON:
-		return MergeDoc(abs, ours, mode, false)
+		return MergeDoc(abs, ours, mode, false, stale...)
 	case extTOML:
-		return MergeDoc(abs, ours, mode, true)
+		return MergeDoc(abs, ours, mode, true, stale...)
 	default:
 		// No structured merge for an unknown extension — write verbatim.
 		if err := state.WriteAtomic(abs, ours, mode); err != nil {
@@ -64,7 +65,7 @@ func MergeForward(abs string, ours []byte, mode os.FileMode) ([]byte, error) {
 // pre-existing file MUST be valid in the selected format (we never silently
 // discard a user's config). Returns the merged bytes after atomic-writing at
 // the given mode.
-func MergeDoc(abs string, ours []byte, mode os.FileMode, isTOML bool) ([]byte, error) {
+func MergeDoc(abs string, ours []byte, mode os.FileMode, isTOML bool, stale ...string) ([]byte, error) {
 	format := "JSON"
 	if isTOML {
 		format = "TOML"
@@ -80,6 +81,9 @@ func MergeDoc(abs string, ours []byte, mode os.FileMode, isTOML bool) ([]byte, e
 			if derr := UnmarshalDoc(body, &existing, isTOML); derr != nil {
 				return nil, false, fmt.Errorf("mergeForward decode existing %s %s: %w", format, abs, derr)
 			}
+		}
+		for _, k := range stale {
+			RemoveDottedKey(existing, k)
 		}
 		DeepMergeInto(existing, oursMap)
 		enc, eerr := EncodeDoc(existing, isTOML)

@@ -96,6 +96,7 @@ func (a *Adapter) RenderRuntime(ctx context.Context, m *manifest.Manifest, _ *st
 			Content: content,
 			Merge:   adapter.MergeDeep,
 			Keys:    keys,
+			Stale:   adapter.StaleCredentials(m, "mcpServers.", cred, "headers", ""),
 		},
 	}, nil
 }

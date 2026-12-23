@@ -133,10 +133,9 @@ updated, `-` removed, `!` kept/edited, `✓` installed in status), collapsed to
 `… N more (--verbose)` after 8. `Finished` closes every successful run with the
 result + elapsed time; the Environment's notice, the engine's `note:`/`warning:`
 lines (buffered by the CLI, re-emitted as `Note`/`Warning`) and `hint`s come
-AFTER it. Hints: a hydrate (not `--dry-run`) that adds MCP servers or A2A agents
-with an OAuth session names them and each tool's sign-in command (`signInHint`;
-with `OPENCODE_CLIENT=openchamber` it points to OpenChamber's MCP panel instead of
-`opencode mcp auth`); one that writes the Codex instructions hook
+AFTER it. Hints: a hydrate (not `--dry-run`) with an OAuth session asks the MCP
+servers it added for their tools (`serversWithoutConsent`) and names those that want
+the person's permission at their provider; one that writes the Codex instructions hook
 (`InstructionLoaderWritten`) prints `codex, then /hooks`; a clone and a first
 hydrate with a `pk-` have their own.
 Color only on a TTY without `NO_COLOR`. Errors from every command are
@@ -462,9 +461,13 @@ Each adapter: `ID()`, `Aliases()`, `Detect()`, `RenderRuntime()` (governed-env
 MCP runtime config: the Environment's MCP servers plus each A2A agent's MCP
 face `a2a-<agent>` at `<endpoint>/mcp`, via `adapter.RuntimeMCPServers`),
 `ProjectionRules()` (the plugin→tool routing). The
-`RenderRuntime` path (remote MCP via the ACH forwarder: `url` +
-`x-ach-key` header) is **separate** from `ProjectionRules` (local plugin MCP
-merge) — don't conflate them.
+`RenderRuntime` path (remote MCP via the ACH forwarder: `url` + an `x-ach-key`
+header, or for an OAuth session the `adapter.MCPTokenCommand` in claude-code
+`headersHelper`, codex `http_headers_helper` and opencode `identity`;
+`references/oauth-client-conformance.md` §4) is **separate** from `ProjectionRules` (local plugin MCP
+merge) — don't conflate them. A render lists the other kind of credential in
+`FileWrite.Stale`, removed before the merge, so a folder that changes from a key to
+a personal session, or back, never holds both.
 
 | input kind | claude-code | codex | opencode | pi | antigravity |
 |---|---|---|---|---|---|
