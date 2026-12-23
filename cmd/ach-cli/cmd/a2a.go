@@ -87,6 +87,10 @@ func newA2ACallCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			waiting := "Waiting for " + args[0]
+			tty := redraws(cmd.ErrOrStderr())
+			status := startProgress(cmd.ErrOrStderr(), tty, waiting)
+			defer status.stop()
 			agents, err := runtimeCatalog(cmd.Context(), cr, f.Verbose, a2aKind)
 			if err != nil {
 				return err
@@ -107,7 +111,12 @@ func newA2ACallCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			result, err := callRuntimeTool(cmd.Context(), cs, "send_message", raw)
+			if !tty {
+				status.note(args[0], waiting)
+			}
+			report := func(message string) { status.note(args[0], message) }
+			result, err := callRuntimeTool(cmd.Context(), cs, "send_message", raw, report)
+			status.stop()
 			if err != nil {
 				return err
 			}

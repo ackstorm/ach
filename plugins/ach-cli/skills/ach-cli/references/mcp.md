@@ -58,6 +58,8 @@ ach-cli a2a call <agent> 'Review the deployment'
 ach-cli a2a call <agent> 'Explain the first finding' --context-id <id>
 ```
 
+While the agent works, stderr shows its progress messages with the time waited
+(`[02:05] Still working...`); `mcp call` shows the messages a server sends the same way.
 The reply ends with a `context_id` line: use it for a follow-up. `a2a call -o json` prints
 `{"agent":…,"isError":…,"output":…}`. Run these commands from the
 user's current directory. Local MCP configuration is optional.

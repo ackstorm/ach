@@ -55,7 +55,14 @@ func TestA2ACallUsesBridge(t *testing.T) {
 		Message   string `json:"message"`
 		ContextID string `json:"context_id,omitempty"`
 	}
-	send := func(_ context.Context, _ *mcp.CallToolRequest, a args) (*mcp.CallToolResult, any, error) {
+	send := func(ctx context.Context, r *mcp.CallToolRequest, a args) (*mcp.CallToolResult, any, error) {
+		for i, message := range []string{"Starting the agent", "Still working", "Still working", ""} {
+			if err := r.Session.NotifyProgress(ctx, &mcp.ProgressNotificationParams{
+				ProgressToken: r.Params.GetProgressToken(), Progress: float64(i + 1), Message: message,
+			}); err != nil {
+				t.Error(err)
+			}
+		}
 		if a.Message != "next step" || a.ContextID != "thread" {
 			t.Errorf("arguments = %+v", a)
 		}
@@ -76,10 +83,16 @@ func TestA2ACallUsesBridge(t *testing.T) {
 	defer srv.Close()
 	t.Setenv("ACH_KEY", testEK)
 	t.Setenv("ACH_URL", srv.URL)
-	out, _, _, err := executeCommand(t, newA2ACmd(), "call", "accounting", "next step",
+	out, progress, _, err := executeCommand(t, newA2ACmd(), "call", "accounting", "next step",
 		"--context-id", "thread", "-o", "json")
 	if err != nil || out != `{"agent":"accounting","isError":false,"output":"response"}`+"\n" {
 		t.Fatalf("call: %q, %v", out, err)
+	}
+	for i, line := range []string{"Waiting for accounting", "Starting the agent", "Still working", ""} {
+		got := strings.Split(progress, "\n")
+		if len(got) != 4 || !strings.HasSuffix(got[i], line) || (line != "" && !strings.HasPrefix(got[i], "[00:")) {
+			t.Fatalf("stderr = %q, want line %d to be %q", progress, i, line)
+		}
 	}
 	_, _, _, err = executeCommand(t, newA2ACmd(), "call", "private", "hello")
 	if err == nil || err.Error() != "agent \"private\" not found\nSee 'ach-cli a2a list'." {

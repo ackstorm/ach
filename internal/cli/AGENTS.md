@@ -84,7 +84,8 @@ Every network command takes `--profile`, `--key <ek-…>`, `--verbose`
 `environment status`, `keys list`, `keys create`, `admin list` (also `yaml`),
 `admin keys list`, `profile list`, `profile show`, `whoami`, `token`, `subscription status`,
 `mcp list|search|describe|call`, `a2a list|search|call`. JSON goes out on one line (`writeJSON`).
-`mcp`/`a2a` rule: stdout is the result, stderr errors and warnings, exit 0 or 1, no case per
+`mcp`/`a2a` rule: stdout is the result, stderr errors, warnings and progress (`progress`, ui.go: a
+spinner on a terminal; without one, only a call's own messages, as `[mm:ss] text` lines), exit 0 or 1, no case per
 server; `call -o json` is always `{tool|agent, isError, output}` (`toolOutput`, mcp.go).
 Env vars: `ACH_PROFILE`, `ACH_KEY` (same rule as `--key`), `ACH_URL` (login
 prefill), `ACH_URL`+`ACH_KEY` together = synthetic mode (no config file),

@@ -39,8 +39,9 @@ See [MCP tools and A2A agents](references/mcp.md).
 An A2A agent is called, not installed: find it with `ach-cli a2a list` (or `ach-cli a2a search
 <words...>`) and call it with `ach-cli a2a call <agent> '<message>'`. `mcp search` finds only
 MCP servers and `a2a search` only agents. Never hydrate an Environment just to call an agent.
-A call can take several minutes and prints nothing until it ends: run it in the background
-with a time limit (`timeout 900`) and tell the user. An agent that is not in the list: tell the
+A call can take several minutes: run it in the background with a time limit (`timeout 900`)
+and tell the user. Its stderr shows the agent's progress (`[02:05] Still working...`); the
+reply comes on stdout when it ends. An agent that is not in the list: tell the
 user it was not found.
 
 ## Before setting up a machine

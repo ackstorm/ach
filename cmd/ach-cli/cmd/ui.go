@@ -12,7 +12,9 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 
+	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/term"
 
 	"github.com/ackstorm/ach/internal/cli/hydrate"
@@ -130,6 +132,8 @@ func (u *ui) relay(buf *bytes.Buffer) {
 const (
 	progressDelay = 500 * time.Millisecond
 	progressTick  = 100 * time.Millisecond
+	// progressRepeat is how soon a repeated message prints again without a terminal.
+	progressRepeat = time.Minute
 )
 
 // progress is one status line redrawn in place while a command waits; only a
@@ -137,15 +141,24 @@ const (
 // cursor at column 0, so a warning printed meanwhile overwrites it.
 type progress struct {
 	w           io.Writer
-	label       string
+	tty         bool
+	began       time.Time
+	label       atomic.Pointer[string]
 	done, total atomic.Int64
+	mu          sync.Mutex
+	last        string
+	lastAt      time.Time
 	quit        chan struct{}
 	wg          sync.WaitGroup
 	once        sync.Once
 }
 
+// redraws reports whether w is a terminal that can erase and rewrite a line.
+func redraws(w io.Writer) bool { return isTerminal(w) && os.Getenv("TERM") != "dumb" }
+
 func startProgress(w io.Writer, tty bool, label string) *progress {
-	p := &progress{w: w, label: label, quit: make(chan struct{})}
+	p := &progress{w: w, tty: tty, began: time.Now(), quit: make(chan struct{})}
+	p.label.Store(&label)
 	if tty {
 		p.wg.Add(1)
 		go p.run()
@@ -155,7 +168,6 @@ func startProgress(w io.Writer, tty bool, label string) *progress {
 
 func (p *progress) run() {
 	defer p.wg.Done()
-	began := time.Now()
 	select {
 	case <-p.quit:
 		return
@@ -169,8 +181,15 @@ func (p *progress) run() {
 		if total := p.total.Load(); total > 0 {
 			count = fmt.Sprintf(" %d/%d", p.done.Load(), total)
 		}
-		_, _ = fmt.Fprintf(p.w, "\r\x1b[K%c %s…%s (%s)\r",
-			frames[i%len(frames)], p.label, count, time.Since(began).Truncate(time.Second))
+		tail := fmt.Sprintf("…%s (%s)", count, time.Since(p.began).Truncate(time.Second))
+		label := *p.label.Load()
+		// A line wider than the terminal wraps, and the erase would miss its first row.
+		if f, ok := p.w.(*os.File); ok {
+			if width, _, err := term.GetSize(int(f.Fd())); err == nil {
+				label = ansi.Truncate(label, max(0, width-3-ansi.StringWidth(tail)), "")
+			}
+		}
+		_, _ = fmt.Fprintf(p.w, "\r\x1b[K%c %s%s\r", frames[i%len(frames)], label, tail)
 		select {
 		case <-p.quit:
 			_, _ = fmt.Fprint(p.w, "\r\x1b[K")
@@ -178,6 +197,33 @@ func (p *progress) run() {
 		case <-tick.C:
 		}
 	}
+}
+
+// note shows a message the server sent about a call: in the spinner on a
+// terminal, else as a "[mm:ss] message" line, so an assistant sees the call is alive.
+func (p *progress) note(who, message string) {
+	message = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, shortDescription(ansi.Strip(message)))
+	if message == "" {
+		return
+	}
+	if p.tty {
+		label := who + ": " + strings.TrimRight(message, ".…")
+		p.label.Store(&label)
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if message == p.last && time.Since(p.lastAt) < progressRepeat {
+		return
+	}
+	p.last, p.lastAt = message, time.Now()
+	waited := int(time.Since(p.began).Seconds())
+	_, _ = fmt.Fprintf(p.w, "[%02d:%02d] %s\n", waited/60, waited%60, message)
 }
 
 // stop erases the line; call it before printing anything else.

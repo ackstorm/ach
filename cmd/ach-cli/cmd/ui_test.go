@@ -85,3 +85,29 @@ func TestProgress(t *testing.T) {
 		}
 	})
 }
+
+func TestProgressNote(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var out bytes.Buffer
+		p := startProgress(&out, false, "")
+		p.note("bot", "\x1b[31mStill\a working\b...\u009b\x1b[0m\nsecond line")
+		time.Sleep(progressRepeat / 2)
+		p.note("bot", "Still working...")
+		time.Sleep(progressRepeat)
+		p.note("bot", "Still working...")
+		p.stop()
+		if want := "[00:00] Still working...\n[01:30] Still working...\n"; out.String() != want {
+			t.Errorf("lines = %q, want %q", out.String(), want)
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		var out bytes.Buffer
+		p := startProgress(&out, true, "Waiting for bot")
+		p.note("bot", "Still working...")
+		time.Sleep(progressDelay + progressTick/2)
+		p.stop()
+		if !strings.Contains(out.String(), "⠋ bot: Still working… (0s)\r") {
+			t.Errorf("spinner = %q", out.String())
+		}
+	})
+}

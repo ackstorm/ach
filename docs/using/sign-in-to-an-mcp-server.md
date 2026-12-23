@@ -49,7 +49,7 @@ user signs in and approves the provider. The client receives
 
 To call an A2A agent, find it with `ach-cli a2a list` or `ach-cli a2a search <words...>` and use
 `ach-cli a2a call <agent> '<message>'`. There is nothing to install. A call can take several
-minutes.
+minutes; meanwhile the agent's progress messages show on stderr.
 
 ## Configure a server in your coding tool
 
