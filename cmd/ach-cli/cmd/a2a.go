@@ -96,7 +96,7 @@ func newA2ACallCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return writeToolResult(cmd, out, result)
+			return writeToolResult(cmd, out, result, fmt.Errorf("agent %s returned an error", args[0]))
 		},
 	}
 	c.Flags().StringVar(&contextID, "context-id", "", "Continue the conversation with this context ID")

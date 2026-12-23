@@ -15,11 +15,13 @@ Copy the dotted tool name from search. Search, `list --tools` and `describe <ser
 show each tool's required parameters in the `REQUIRED` column (`required` in JSON);
 `describe <server>` first prints the server's instructions, which say which tool fits
 which request. Use the tool's input schema to construct the JSON object in `args.json`,
-with only the fields it names. A call with a wrong or missing field exits nonzero and
-prints the server's error in full, which lists the tool's parameters. You can also pass a quoted JSON object inline. Both commands accept
+with only the fields it names. When a tool fails, the call exits nonzero and prints
+the server's error, then the tool's input schema on stderr: correct every field from it at once.
+A tool name the server does not have is not called; the error lists the closest names. You can also pass a quoted JSON object inline. Both commands accept
 separate `<server> <tool>` arguments. Discovery prints this form when a dotted
 name would be ambiguous. Omit the object for a tool with no arguments. JSON output includes
-the MCP content and any structured content. Check the exit status before using it.
+the MCP content and any structured content; text output prints structured content the text
+does not carry under `Structured result:`, such as the ids a later call needs. Check the exit status before using it.
 
 Use `ach-cli mcp list` to see the servers, `ach-cli mcp describe <server>` for one
 server's instructions and tools, or `ach-cli mcp list --tools` for the full inventory. Search ranks
