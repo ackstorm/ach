@@ -5,6 +5,7 @@
 package e2e
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -27,7 +28,8 @@ const (
 // non-ACH client (LibreChat's shape) is accepted at the forwarder as
 // `Authorization: Bearer` and resolves to the user's EXISTING oauth pk_:
 // /v1 works, the BIP JWT names the user, spend lands on user:<email>, and a
-// revoked oauth pk_ is a 403 ach_login_required, never a mint.
+// revoked oauth pk_ is a 403 ach_login_required, never a mint, even with
+// trustedIdP.provision on.
 func TestTrustedIdP(t *testing.T) {
 	phase4SuiteGuard(t)
 	base := "http://" + phase4GatewayAuthority(t)
@@ -81,6 +83,21 @@ func TestTrustedIdP(t *testing.T) {
 		code, _, hdr := bearerDoHdr(t, http.MethodGet, base+"/v1/models", "eyJhbGciOiJSUzI1NiJ9."+payload+".c2ln", "")
 		if code != http.StatusUnauthorized || hdr.Get("WWW-Authenticate") == "" {
 			t.Fatalf("foreign-issuer JWS: %d challenge=%q, want 401 + challenge", code, hdr.Get("WWW-Authenticate"))
+		}
+	})
+
+	// trustedIdP.provision: a user whose row went idle is set up again on the
+	// request itself, with no ACH sign-in.
+	t.Run("idle_user_is_set_up", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if _, stderr, err := psqlExec(ctx, `UPDATE personal_keys SET expires_at = now() - interval '1 minute'
+			WHERE owner_email = '`+mockDexEmail+`' AND purpose = 'oauth' AND status = 'active'`); err != nil {
+			t.Fatalf("expire the row: %v %s", err, stderr)
+		}
+		code, body := bearerDo(t, http.MethodGet, base+"/v1/models", dexAccessToken(t, base), "")
+		if code != http.StatusOK || !strings.Contains(body, `"data"`) {
+			t.Fatalf("/v1/models of an idle user: %d %s", code, truncate([]byte(body), 400))
 		}
 	})
 

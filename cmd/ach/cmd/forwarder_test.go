@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/ackstorm/ach/internal/litellm"
 )
 
 func setRequiredForwarderEnv(t *testing.T) {
@@ -147,5 +149,44 @@ func TestForwarderConfig_Departments(t *testing.T) {
 	t.Setenv("ACH_TEAMS_DEPARTMENTS", `["run","run"]`)
 	if _, err = validateForwarderConfig(); err == nil || !strings.Contains(err.Error(), "ACH_TEAMS_DEPARTMENTS") {
 		t.Fatalf("a repeated team must be refused: %v", err)
+	}
+}
+
+func TestForwarderConfig_TrustedIdPProvision(t *testing.T) {
+	setRequiredForwarderEnv(t)
+	t.Setenv("ACH_TRUSTED_IDP_PROVISION_URL", "http://ach-platform-api:8080")
+	if _, err := validateForwarderConfig(); err == nil || !strings.Contains(err.Error(), "ACH_TRUSTED_IDP_ISSUER") {
+		t.Fatalf("without an issuer it must refuse to start: %v", err)
+	}
+	t.Setenv("ACH_TRUSTED_IDP_ISSUER", "https://auth.example.com")
+	t.Setenv("ACH_TRUSTED_IDP_AUDIENCES", `["chat"]`)
+	if cfg, err := validateForwarderConfig(); err != nil || cfg.TrustedIdPProvisionURL != "http://ach-platform-api:8080" {
+		t.Fatalf("set: %+v %v", cfg, err)
+	}
+	t.Setenv("ACH_TRUSTED_IDP_CLAIM", "sub")
+	if _, err := validateForwarderConfig(); err == nil || !strings.Contains(err.Error(), "ACH_TRUSTED_IDP_CLAIM") {
+		t.Fatalf("a claim that is not the email must refuse to start: %v", err)
+	}
+}
+
+func TestOrganizationBudgetFromEnv(t *testing.T) {
+	for _, c := range []struct {
+		limit, duration string
+		want            *litellm.TagBudget
+		fails           bool
+	}{
+		{"", "", nil, false},
+		{"9000.5", "", &litellm.TagBudget{MaxBudget: 9000.5, BudgetDuration: "none"}, false},
+		{"0", "30d", &litellm.TagBudget{BudgetDuration: "30d"}, false},
+		{"-1", "", nil, true},
+		{"NaN", "", nil, true},
+		{"10", "monthly", nil, true},
+	} {
+		t.Setenv("ACH_ORGANIZATION_MAX_BUDGET", c.limit)
+		t.Setenv("ACH_ORGANIZATION_BUDGET_DURATION", c.duration)
+		got, err := organizationBudgetFromEnv()
+		if (err != nil) != c.fails || (got == nil) != (c.want == nil) || (got != nil && *got != *c.want) {
+			t.Errorf("%q %q: got %+v %v", c.limit, c.duration, got, err)
+		}
 	}
 }

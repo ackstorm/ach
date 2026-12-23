@@ -15,6 +15,8 @@ With `ACH_SOURCE_DIR` set (`ach lite` sets it) `runOperator` skips the manager a
 
 Reconciles ACH CRDs; `Environment.spec.budget` → the `environment:<name>` tag budget (`budgetDuration` defaults to `30d` in the CRD, `none` = never resets; `litellm.UpsertTagBudget` owns the period rule for every budget ACH writes: a write without a period keeps the stored one, `30d` on a new budget; condition `BudgetSynced`; absent budget publishes no condition, and the §6.5 drain reaps the tag + its budget object unconditionally); hourly LiteLLM orphan-key reaper scoped to keys stamped `metadata.ach_issuer == ACH_BASE_URL` (required) — never another release's or foreign keys; managed set = every non-revoked row across `personal_keys`+`environment_keys` — suspended/expired/invalid `ek_` rows are never reaped, only a revoked row's lingering LiteLLM key is (that reap IS the revoke retry)
 
+`ACH_ORGANIZATION_MAX_BUDGET` / `ACH_ORGANIZATION_BUDGET_DURATION` (default `none`; Helm `organizationBudget`) → the `organization` tag budget, rewritten every minute by `OrganizationBudget` (`internal/controller/ach/organization_budget.go`), which exports `ach_organization_budget_{spend,max}_usd`. Unset: nothing is written and the forwarder stops stamping the tag, so a budget left in LiteLLM caps nobody.
+
 ## Environment status (two axes)
 
 - **Environment two-axis status**: `ExecutionResourcesResolved`

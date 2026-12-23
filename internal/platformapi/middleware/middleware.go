@@ -508,6 +508,11 @@ func Authn(resolver keystore.Resolver, allowlist map[string]struct{}, auditLog *
 				render.Error(w, http.StatusForbidden, "ach_login_required",
 					"Your ACH access has expired or was never set up. Sign in once at "+opts.LoginURL+" to renew it, then retry.", reqID)
 				return
+			case errors.Is(err, keystore.ErrSetupPending):
+				w.Header().Set("Retry-After", "5")
+				render.Error(w, http.StatusServiceUnavailable, "account_setup_pending",
+					"Your ACH account is being set up. Try again in a few seconds.", reqID)
+				return
 			case errors.Is(err, keystore.ErrIdPUnreachable):
 				render.Error(w, http.StatusServiceUnavailable, "idp_unreachable", "identity provider unreachable", reqID)
 				return

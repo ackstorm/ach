@@ -28,7 +28,11 @@ With no declared slot present, `Authorization: Bearer` is resolved only when it 
 
 ## Trusted external IdP
 
-**Trusted external IdP** (`forwarder.trustedIdP` → `ACH_TRUSTED_IDP_{ISSUER,AUDIENCES,CLAIM}`, off when the issuer is empty, issuer without audiences refuses to start): a JWS whose unverified `iss` equals that ONE issuer (Dex, for LibreChat) is verified (RS256 discovery JWKS, exp, aud list, claim non-empty, `email_verified` not false) and resolves to the user's EXISTING oauth `pk_` — never minted; each use slides that row like a plain pk_ (7 d, 90 d cap); no live row → 403 `ach_login_required` (names the console), issuer down → 503 `idp_unreachable`; detail in `docs/integrate/trust-path.md`.
+**Trusted external IdP** (`forwarder.trustedIdP` → `ACH_TRUSTED_IDP_{ISSUER,AUDIENCES,CLAIM}`, off when the issuer is empty, issuer without audiences refuses to start): a JWS whose unverified `iss` equals that ONE issuer (Dex, for LibreChat) is verified (RS256 discovery JWKS, exp, aud list, claim non-empty, `email_verified` not false) and resolves to the user's EXISTING oauth `pk_` — never minted here (`trustedIdP.provision` → `ACH_TRUSTED_IDP_PROVISION_URL` has platform-api mint it, one request per user in flight; not ready → 503 `account_setup_pending`); each use slides that row like a plain pk_ (7 d, 90 d cap); no live row → 403 `ach_login_required` (names the console), issuer down → 503 `idp_unreachable`; detail in `docs/integrate/trust-path.md`.
+
+## Organization budget
+
+`ACH_ORGANIZATION_MAX_BUDGET` set (Helm `organizationBudget.maxBudget`) adds the tag `organization` to every request that carries ACH tags; the operator writes the ceiling (`references/services/operator.md`). A raw LiteLLM key carries none.
 
 ## Model list filter
 

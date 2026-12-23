@@ -13,6 +13,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -117,14 +118,14 @@ func TestIdPVerifier(t *testing.T) {
 		return c
 	}
 
-	id, gotExp, err := v.Verify(ctx, signRS(t, "k1", k1, claims(nil)))
-	if err != nil || id != "alice@corp.io" || !gotExp.Equal(exp) {
-		t.Fatalf("valid: id=%q exp=%v err=%v", id, gotExp, err)
+	who, err := v.Verify(ctx, signRS(t, "k1", k1, claims(func(c jwtv5.MapClaims) { c["name"], c["groups"] = "Alice", []string{"eng"} })))
+	if err != nil || who.Email != "alice@corp.io" || who.Name != "Alice" || !slices.Equal(who.Groups, []string{"eng"}) || !who.Expires.Equal(exp) {
+		t.Fatalf("valid: %+v err=%v", who, err)
 	}
-	if _, _, err := v.Verify(ctx, signRS(t, "k1", k1, claims(func(c jwtv5.MapClaims) { c["aud"] = []string{"x", "other"} }))); err != nil {
+	if _, err := v.Verify(ctx, signRS(t, "k1", k1, claims(func(c jwtv5.MapClaims) { c["aud"] = []string{"x", "other"} }))); err != nil {
 		t.Fatalf("aud list with one accepted value: %v", err)
 	}
-	if _, _, err := v.Verify(ctx, signRS(t, "k1", k1, claims(func(c jwtv5.MapClaims) { delete(c, "email_verified") }))); err != nil {
+	if _, err := v.Verify(ctx, signRS(t, "k1", k1, claims(func(c jwtv5.MapClaims) { delete(c, "email_verified") }))); err != nil {
 		t.Fatalf("email_verified absent must pass: %v", err)
 	}
 
@@ -148,7 +149,7 @@ func TestIdPVerifier(t *testing.T) {
 		"alg none":             noneTok,
 	}
 	for name, raw := range invalid {
-		if _, _, err := v.Verify(ctx, raw); !errors.Is(err, ErrIdPTokenInvalid) {
+		if _, err := v.Verify(ctx, raw); !errors.Is(err, ErrIdPTokenInvalid) {
 			t.Errorf("%s: want ErrIdPTokenInvalid, got %v", name, err)
 		}
 	}
@@ -156,23 +157,23 @@ func TestIdPVerifier(t *testing.T) {
 	// Key rotation: a kid the issuer starts serving later is refetched.
 	k2 := rsaKey(t)
 	idp.serve("k2", k2)
-	if _, _, err := v.Verify(ctx, signRS(t, "k2", k2, claims(nil))); err != nil {
+	if _, err := v.Verify(ctx, signRS(t, "k2", k2, claims(nil))); err != nil {
 		t.Fatalf("rotated kid: %v", err)
 	}
 
 	// JWKS 5xx → unreachable, never invalid; recovers on the next call.
 	idp.failKeys(http.StatusBadGateway)
-	if _, _, err := v.Verify(ctx, signRS(t, "k3", rsaKey(t), claims(nil))); !errors.Is(err, ErrIdPUnreachable) {
+	if _, err := v.Verify(ctx, signRS(t, "k3", rsaKey(t), claims(nil))); !errors.Is(err, ErrIdPUnreachable) {
 		t.Fatalf("keys 502: want ErrIdPUnreachable, got %v", err)
 	}
 	idp.failKeys(0)
 	// A known kid triggers no fetch: the outage must not linger as a 503 on
 	// an expired token (clients refresh only on 401).
 	stale := signRS(t, "k1", k1, claims(func(c jwtv5.MapClaims) { c["exp"] = time.Now().Add(-time.Minute).Unix() }))
-	if _, _, err := v.Verify(ctx, stale); !errors.Is(err, ErrIdPTokenInvalid) {
+	if _, err := v.Verify(ctx, stale); !errors.Is(err, ErrIdPTokenInvalid) {
 		t.Fatalf("expired token after recovery: want ErrIdPTokenInvalid, got %v", err)
 	}
-	if _, _, err := v.Verify(ctx, signRS(t, "k1", k1, claims(nil))); err != nil {
+	if _, err := v.Verify(ctx, signRS(t, "k1", k1, claims(nil))); err != nil {
 		t.Fatalf("recovered: %v", err)
 	}
 }
@@ -186,7 +187,7 @@ func TestIdPVerifier_DiscoveryLazyAndRetried(t *testing.T) {
 
 	idp.srv.Close() // issuer down at "startup": construction must not touch it
 	v := NewIdPVerifier(IdPConfig{Issuer: url, Audiences: []string{"chat"}, Claim: "email"})
-	if _, _, err := v.Verify(context.Background(), tok); !errors.Is(err, ErrIdPUnreachable) {
+	if _, err := v.Verify(context.Background(), tok); !errors.Is(err, ErrIdPUnreachable) {
 		t.Fatalf("down: want ErrIdPUnreachable, got %v", err)
 	}
 }
@@ -229,7 +230,7 @@ func TestTrustedIdPResolver(t *testing.T) {
 	var hooked []string
 	hook := func(_ context.Context, tok string) { hooked = append(hooked, tok) }
 	inner := &fakeResolver{respond: func(string) (*KeyInfo, error) { return &KeyInfo{KeyID: "inner"}, nil }}
-	r := NewTrustedIdPResolver(inner, NewIdPVerifier(IdPConfig{Issuer: idp.srv.URL, Audiences: []string{"chat"}, Claim: "email"}), lookup, hook)
+	r := NewTrustedIdPResolver(inner, NewIdPVerifier(IdPConfig{Issuer: idp.srv.URL, Audiences: []string{"chat"}, Claim: "email"}), lookup, hook, nil)
 
 	info, err := r.Resolve(ctx, dex("U@x.com"))
 	if err != nil || info == nil || info.KeyID != "pkid_oa" || info.KeyType != keys.PrefixPk || info.OwnerEmail != "u@x.com" || info.LiteLLMKeyMaterial == nil {
@@ -271,7 +272,7 @@ func TestTrustedIdPResolver(t *testing.T) {
 	}
 
 	idp.srv.Close()
-	down := NewTrustedIdPResolver(inner, NewIdPVerifier(IdPConfig{Issuer: idp.srv.URL, Audiences: []string{"chat"}, Claim: "email"}), lookup, hook)
+	down := NewTrustedIdPResolver(inner, NewIdPVerifier(IdPConfig{Issuer: idp.srv.URL, Audiences: []string{"chat"}, Claim: "email"}), lookup, hook, nil)
 	if _, err := down.Resolve(ctx, dex("u@x.com")); !errors.Is(err, ErrIdPUnreachable) {
 		t.Fatalf("issuer down: want ErrIdPUnreachable, got %v", err)
 	}
@@ -293,12 +294,57 @@ func TestTrustedIdPResolver_NotInSharedCache(t *testing.T) {
 	lookup := func(_ context.Context, email string) (*db.PkKeyInfo, error) {
 		return &db.PkKeyInfo{KeyID: "pkid_oa", OwnerEmail: email, ExpiresAt: time.Now().Add(24 * time.Hour)}, nil
 	}
-	fwd := NewTrustedIdPResolver(shared, NewIdPVerifier(IdPConfig{Issuer: idp.srv.URL, Audiences: []string{"chat"}, Claim: "email"}), lookup, nil)
+	fwd := NewTrustedIdPResolver(shared, NewIdPVerifier(IdPConfig{Issuer: idp.srv.URL, Audiences: []string{"chat"}, Claim: "email"}), lookup, nil, nil)
 
 	if info, err := fwd.Resolve(ctx, dex); err != nil || info == nil {
 		t.Fatalf("forwarder: info=%+v err=%v", info, err)
 	}
 	if info, err := shared.Resolve(ctx, dex); err != nil || info != nil {
 		t.Fatalf("platform-api view of the same Dex token: want (nil,nil), got %+v %v", info, err)
+	}
+}
+
+// A user without a row is set up once through provision and resolves to the new
+// row; every refusal of provision reaches the caller as it is.
+func TestTrustedIdPResolver_Provision(t *testing.T) {
+	idp := newTestIdP(t)
+	k1 := rsaKey(t)
+	idp.serve("k1", k1)
+	ctx := context.Background()
+	dex := signRS(t, "k1", k1, jwtv5.MapClaims{"iss": idp.srv.URL, "aud": "chat", "exp": time.Now().Add(time.Hour).Unix(), "email": "new@x.com"})
+	minted := false
+	lookup := func(_ context.Context, email string) (*db.PkKeyInfo, error) {
+		if !minted {
+			return nil, nil
+		}
+		return &db.PkKeyInfo{KeyID: "pkid_new", OwnerEmail: email, ExpiresAt: time.Now().Add(24 * time.Hour)}, nil
+	}
+	status, calls := http.StatusNoContent, 0
+	papi := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.Method != http.MethodPost || r.URL.Path != "/platform/oauth/provision" || r.Header.Get("Authorization") != "Bearer "+dex {
+			t.Errorf("request: %s %s", r.Method, r.URL.Path)
+		}
+		minted = status == http.StatusNoContent
+		w.WriteHeader(status)
+	}))
+	defer papi.Close()
+	r := NewTrustedIdPResolver(nil, NewIdPVerifier(IdPConfig{Issuer: idp.srv.URL, Audiences: []string{"chat"}, Claim: "email"}),
+		lookup, nil, NewIdPProvision(papi.URL+"/"))
+
+	for code, want := range map[int]error{http.StatusForbidden: ErrLoginRequired, http.StatusServiceUnavailable: ErrSetupPending, http.StatusUnauthorized: ErrSetupPending} {
+		status = code
+		if info, err := r.Resolve(ctx, dex); info != nil || !errors.Is(err, want) {
+			t.Fatalf("%d: info=%+v err=%v, want %v", code, info, err, want)
+		}
+	}
+	status, calls = http.StatusNoContent, 0
+	for range 2 {
+		if info, err := r.Resolve(ctx, dex); err != nil || info == nil || info.KeyID != "pkid_new" {
+			t.Fatalf("info=%+v err=%v", info, err)
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("a user with a row must not be set up again: %d calls", calls)
 	}
 }
