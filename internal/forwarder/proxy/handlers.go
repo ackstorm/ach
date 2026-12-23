@@ -435,7 +435,7 @@ func codeMessage(code string) string {
 // statusRecorder captures the first WriteHeader for the duration metric.
 // Unwrap keeps http.ResponseController (and ReverseProxy's flush path)
 // working through the wrapper — same pattern as the platformapi
-// statusCapturingWriter.
+// accessWriter.
 type statusRecorder struct {
 	http.ResponseWriter
 	status int

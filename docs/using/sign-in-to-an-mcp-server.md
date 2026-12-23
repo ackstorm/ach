@@ -66,7 +66,7 @@ it depends on the tool:
 | Claude Code, Codex, OpenCode 2.6.0 or later | The entry names a command, `ach-cli token`, that prints your current token. There is nothing to sign in to, on any server or agent |
 | Pi, Antigravity, an older OpenCode, a client without `ach-cli` | The tool signs in to each server once, with your single sign-on ([below](#a-tool-without-ach-cli)) |
 
-The command needs `ach-cli` on the tool's `PATH` and a valid sign-in
+The command needs `ach-cli` 1.5.0 or later on the tool's `PATH` and a valid sign-in
 (`ach-cli whoami`). Claude Code runs it only in a folder you trust. A hydrate
 with an environment key writes that key into the entries instead.
 
@@ -136,7 +136,7 @@ an Environment.
 
 | Symptom | Cause | Do |
 |---|---|---|
-| Every server fails, or `Could not get a token for ACH` | `ach-cli` has no valid sign-in, or is not on the tool's `PATH` | `ach-cli whoami`; sign in with `ach-cli login`, then reconnect |
+| Every server fails, or `Could not get a token for ACH` | `ach-cli` has no valid sign-in, is older than 1.5.0, or is not on the tool's `PATH` | `ach-cli whoami`; sign in with `ach-cli login`, then reconnect |
 | `401` in a tool that signs in on its own | The tool never signed in to that server, or its sign-in is no longer valid | Sign out of that server in the tool, then sign in again |
 | `403` | Your teams have no access to that server | Signing in again does not help. A platform admin grants it through an Environment |
 | Connected, but no tools | The service behind the server has no permission from you | [Give it permission](#give-a-server-permission) and reconnect. If it stays empty, ask a platform admin |

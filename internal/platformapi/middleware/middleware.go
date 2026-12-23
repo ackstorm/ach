@@ -248,21 +248,34 @@ func RecoverPanic(opLogger, auditLog *slog.Logger) func(http.Handler) http.Handl
 	}
 }
 
-// statusCapturingWriter wraps http.ResponseWriter so AccessLog can read
-// the response status code after the inner handler returns. The wrapper
-// intentionally exposes NO other state — body bytes, headers, etc. are
+// accessWriter wraps http.ResponseWriter so AccessLog can read, after the
+// inner handler returns, the response status, the code of an error answer
+// (render.Error) and the caller Authn resolved. Body bytes and headers are
 // neither captured nor logged (FWD-11 analog).
-type statusCapturingWriter struct {
+type accessWriter struct {
 	http.ResponseWriter
-	status int
+	status             int
+	code, owner, keyID string
 }
 
-func (s *statusCapturingWriter) WriteHeader(code int) {
+// ErrorCode implements render.ErrorCodeWriter.
+func (s *accessWriter) ErrorCode(code string) { s.code = code }
+
+type accessKey struct{}
+
+// noteCaller puts the resolved caller on the request's access line.
+func noteCaller(ctx context.Context, info *keystore.KeyInfo) {
+	if s, ok := ctx.Value(accessKey{}).(*accessWriter); ok {
+		s.owner, s.keyID = info.OwnerEmail, info.KeyID
+	}
+}
+
+func (s *accessWriter) WriteHeader(code int) {
 	s.status = code
 	s.ResponseWriter.WriteHeader(code)
 }
 
-func (s *statusCapturingWriter) Write(b []byte) (int, error) {
+func (s *accessWriter) Write(b []byte) (int, error) {
 	if s.status == 0 {
 		s.status = http.StatusOK
 	}
@@ -272,28 +285,34 @@ func (s *statusCapturingWriter) Write(b []byte) (int, error) {
 // Unwrap lets http.ResponseController reach the inner writer's Flush and
 // Hijack: the forwarder's ReverseProxy streams SSE/MCP/A2A through them and
 // hijacks the connection for a WebSocket upgrade.
-func (s *statusCapturingWriter) Unwrap() http.ResponseWriter { return s.ResponseWriter }
+func (s *accessWriter) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
-// AccessLog logs {method, path, status, latency_ms, request_id} for
-// every request. NEVER reads or logs the x-ach-key header, request body,
-// or response body (T-03-05-01 / FWD-11 invariant).
+// AccessLog logs one "<service>: access" line per request: {method, path,
+// status, code, owner, key_id, user_agent, latency_ms, request_id}. code is
+// the error code answered, owner and key_id the caller Authn resolved; each is
+// empty when there is none. NEVER reads or logs the x-ach-key header, request
+// body, or response body (T-03-05-01 / FWD-11 invariant).
 //
 // opLogger is the operational logger (NOT the audit logger). Pass nil
 // to disable access logging — useful for test fixtures that capture
 // output via a custom logger.
-func AccessLog(opLogger *slog.Logger) func(http.Handler) http.Handler {
+func AccessLog(opLogger *slog.Logger, service string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
-			sw := &statusCapturingWriter{ResponseWriter: w}
-			next.ServeHTTP(sw, r)
+			sw := &accessWriter{ResponseWriter: w}
+			next.ServeHTTP(sw, r.WithContext(context.WithValue(r.Context(), accessKey{}, sw)))
 			if opLogger == nil {
 				return
 			}
-			opLogger.Info("platform-api: access",
+			opLogger.Info(service+": access",
 				"method", r.Method,
 				"path", r.URL.Path,
 				"status", sw.status,
+				"code", sw.code,
+				"owner", sw.owner,
+				"key_id", sw.keyID,
+				"user_agent", r.UserAgent(),
 				"latency_ms", time.Since(start).Milliseconds(),
 				"request_id", RequestIDFromCtx(r.Context()),
 			)
@@ -320,6 +339,9 @@ func (c *contentTypeJSONWriter) WriteHeader(code int) {
 	}
 	c.ResponseWriter.WriteHeader(code)
 }
+
+// Unwrap lets render.NoteErrorCode reach the access log's writer.
+func (c *contentTypeJSONWriter) Unwrap() http.ResponseWriter { return c.ResponseWriter }
 
 func (c *contentTypeJSONWriter) Write(b []byte) (int, error) {
 	if !c.wroteHeader {
@@ -397,6 +419,7 @@ func Authn(resolver keystore.Resolver, allowlist map[string]struct{}, auditLog *
 
 			// finish is the shared tail: admin flag, KeyContext, audit meta.
 			finish := func(w http.ResponseWriter, r *http.Request, info *keystore.KeyInfo) {
+				noteCaller(r.Context(), info)
 				// BLK-02: admin status is decided here, on pk_ only: the
 				// allowlist, then the SSO admin record.
 				isAdmin := false

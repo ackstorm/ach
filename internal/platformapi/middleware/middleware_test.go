@@ -5,6 +5,7 @@ package middleware
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -200,7 +201,7 @@ func TestAccessLogShapeNoBodyNoHeaders(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.WriteString(w, `{"secret":"super-private"}`)
 	})
-	chain := RequestID(AccessLog(opLog)(inner))
+	chain := RequestID(AccessLog(opLog, "platform-api")(inner))
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/secret", strings.NewReader(`{"password":"p@ss"}`))
 	chain.ServeHTTP(rec, req)
@@ -217,12 +218,49 @@ func TestAccessLogShapeNoBodyNoHeaders(t *testing.T) {
 	}
 }
 
+// TestAccessLogNamesCallerAndCode — the access line says who called and why a
+// request was refused, though Authn and the error run inside it.
+func TestAccessLogNamesCallerAndCode(t *testing.T) {
+	const good = "pk-good"
+	resolver := fakeResolver(func(v string) (*keystore.KeyInfo, error) {
+		if v == good {
+			return &keystore.KeyInfo{KeyID: "pkid_1", KeyType: keys.PrefixPk, OwnerEmail: "u@x.com"}, nil
+		}
+		return nil, nil
+	})
+	line := func(key string) map[string]any {
+		opLog, opBuf := newOpCapture()
+		h := RequestID(AccessLog(opLog, "forwarder")(ContentTypeJSON(Authn(resolver, nil, nil, AuthnOptions{Headers: []CredentialHeader{{Name: "x-ach-key", Mode: ModeResolve}}})(helloHandler(t)))))
+		req := httptest.NewRequest("GET", "/mcp/x", nil)
+		req.Header.Set("User-Agent", "tool/1")
+		if key != "" {
+			req.Header.Set("X-Ach-Key", key)
+		}
+		h.ServeHTTP(httptest.NewRecorder(), req)
+		var got map[string]any
+		if err := json.Unmarshal(opBuf.Bytes(), &got); err != nil {
+			t.Fatalf("%v: %s", err, opBuf.String())
+		}
+		return got
+	}
+	for _, c := range []struct{ key, code, owner, keyID string }{
+		{good, "", "u@x.com", "pkid_1"},
+		{"pk-revoked", "expired_or_revoked", "", ""},
+		{"", "missing_key", "", ""},
+	} {
+		got := line(c.key)
+		if got["msg"] != "forwarder: access" || got["code"] != c.code || got["owner"] != c.owner || got["key_id"] != c.keyID || got["user_agent"] != "tool/1" {
+			t.Errorf("key %q: %v", c.key, got)
+		}
+	}
+}
+
 // TestAccessLogRedactsAchKey — x-ach-key plaintext is NEVER logged
 // (FWD-11 / T-03-05-01 invariant). The header value supplied by the
 // client must not appear in the captured log buffer.
 func TestAccessLogRedactsAchKey(t *testing.T) {
 	opLog, opBuf := newOpCapture()
-	chain := RequestID(AccessLog(opLog)(helloHandler(t)))
+	chain := RequestID(AccessLog(opLog, "platform-api")(helloHandler(t)))
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("GET", "/x", nil)
 	req.Header.Set("X-Ach-Key", "pk_supersecretplaintext1234567")
@@ -818,7 +856,7 @@ func TestParseCredentialHeaders(t *testing.T) {
 // (Flush) and upgrades WebSockets through it (Hijack): both must reach the
 // real connection through the AccessLog wrapper.
 func TestAccessLogKeepsFlushAndHijack(t *testing.T) {
-	srv := httptest.NewServer(AccessLog(nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(AccessLog(nil, "platform-api")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rc := http.NewResponseController(w)
 		if r.URL.Path == "/hijack" {
 			conn, _, err := rc.Hijack()

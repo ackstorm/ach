@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/oauth2"
 
+	"github.com/ackstorm/ach/internal/db"
 	pamw "github.com/ackstorm/ach/internal/platformapi/middleware"
 )
 
@@ -311,15 +312,15 @@ func TestConsole_RevalidationKeepsTheOAuthPKAlive(t *testing.T) {
 	if pks.minted != 1 {
 		t.Fatalf("minted=%d", pks.minted)
 	}
-	// The row is about to expire (inside oauthPKMinRemaining) when the next
-	// revalidation runs → replaced, exactly like /token would.
+	// The row is about to expire when the next revalidation runs → slid,
+	// exactly like /token would.
 	pks.rows["u@x.com"].ExpiresAt = f.now.Add(f.deps.AccessTTL + time.Minute)
 	f.now = f.now.Add(f.deps.AccessTTL + time.Second)
 	if _, ok, err := f.deps.ConsoleSession(context.Background(), c.Value); err != nil || !ok {
 		t.Fatalf("revalidate: %v %v", ok, err)
 	}
-	if pks.minted != 2 || len(pks.revoked) != 1 {
-		t.Fatalf("near-expiry row must be re-minted: minted=%d revoked=%v", pks.minted, pks.revoked)
+	if left := pks.rows["u@x.com"].ExpiresAt.Sub(f.now); pks.minted != 1 || len(pks.revoked) != 0 || left != db.PkSlidingWindow {
+		t.Fatalf("near-expiry row must slide: minted=%d revoked=%v left=%s", pks.minted, pks.revoked, left)
 	}
 	// LiteLLM down during that check (the healthy row's "does LiteLLM still
 	// list it" probe fails): temporary, session kept.

@@ -126,7 +126,8 @@ Its password is already in the environment: never print it. **Anywhere else**, l
 `--server <url>` out of the commands below.
 
 "Could not get a token for ACH", or every server from ACH failing at once: `ach-cli` has no
-sign-in. The user signs in ([login](login.md)); then reconnect the servers.
+sign-in or is older than 1.5.0 (`ach-cli --version`). The user signs in ([login](login.md)) or updates
+it ([install](install.md)); then reconnect the servers.
 
 ## Without ach-cli
 

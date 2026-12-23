@@ -504,8 +504,8 @@ func buildPlatformAPIDeps(ctx context.Context, cfg *platformAPIConfig, logger *s
 
 	platformStore := store.New(pool, cfg.Namespace, logr.Discard())
 
-	dbResolver, err := keystore.NewDBResolver(pool, cfg.Pepper,
-		keystore.NewLiteLLMPkExtendHook(liteLLM, db.PkSlidingWindow, ctrl.Log.WithName("pk-extend")))
+	extendHook := keystore.NewLiteLLMPkExtendHook(liteLLM, db.PkSlidingWindow, ctrl.Log.WithName("pk-extend"))
+	dbResolver, err := keystore.NewDBResolver(pool, cfg.Pepper, extendHook)
 	if err != nil {
 		return out, fmt.Errorf("keystore.NewDBResolver: %w", err)
 	}
@@ -532,6 +532,7 @@ func buildPlatformAPIDeps(ctx context.Context, cfg *platformAPIConfig, logger *s
 		Issuer: cfg.BaseURL, Audience: "ach", Namespace: cfg.Namespace,
 		AccessTTL: cfg.OAuthAccessTTL, RefreshTTL: cfg.OAuthRefreshTTL,
 		RedirectHosts: redirectHosts, SSOAdminGroups: ssoAdminGroups,
+		ExtendHook: extendHook,
 	}
 	// The OpenCode plugin (github.com/ackstorm/opencode-oidc-provider) only accepts a
 	// provider id matching its PROVIDER_ID and silently falls back to

@@ -21,8 +21,8 @@ import (
 	"github.com/ackstorm/ach/internal/forwarder/jwt"
 )
 
-// oauthPKMinRemaining: an OAuth row this close to expiry is replaced at the
-// next grant, so a 1h access token never outlives the row behind it.
+// oauthPKMinRemaining: an OAuth row that still ends this soon after its slide
+// (the 90-day cap) is replaced, so a 1h access token never outlives the row behind it.
 const oauthPKMinRemaining = 2 * time.Hour
 
 type oauthRefresh struct {
@@ -520,13 +520,19 @@ func writeTokenPair(w http.ResponseWriter, access, refresh string, expiresIn tim
 	})
 }
 
-// ensureOAuthPK guarantees one live purpose='oauth' row for sub: reuse it
-// when LiteLLM still has its key, or revoke the old and mint a fresh one —
+// ensureOAuthPK guarantees one live purpose='oauth' row for sub: slide it
+// (7 days, up to 90 from its creation) when LiteLLM still has its key, or
+// revoke the old and mint a fresh one —
 // in THAT order, because the partial unique index (migration 000020)
 // allows one active oauth row per owner. If the mint then fails the user
 // has no row until the next grant, which is the same state as a first
 // login. The pk_ plaintext is discarded — the forwarder resolves the row by
 // owner_email, never by presenting it.
+//
+// Replacing the row changes the user's LiteLLM key, which ends their running
+// streams (proxy.KeyWatch) and orphans their open MCP sessions (LiteLLM binds
+// a session to the key that opened it), so a key in use is never replaced
+// before its cap. Each replacement logs its reason.
 //
 // The LiteLLM check is one GET /key/list per token issue (login and each
 // refresh): a row whose key vanished from LiteLLM (deleted in its UI, a
@@ -538,17 +544,26 @@ func (d OAuthDeps) ensureOAuthPK(ctx context.Context, sub, userID string) error 
 	if err != nil {
 		return err
 	}
-	if cur != nil && cur.ExpiresAt.After(d.now().Add(oauthPKMinRemaining)) {
-		live, err := d.liteLLMHasKey(ctx, cur)
-		if err != nil {
-			return err
-		}
-		if live {
-			return nil
-		}
-		d.Auth.Logger.Warn("oauth: litellm no longer has the oauth pk_ key; re-minting", "key_id", cur.KeyID)
-	}
 	if cur != nil {
+		reason := "idle"
+		if cur.ExpiresAt.After(d.now()) {
+			live, err := d.liteLLMHasKey(ctx, cur)
+			if err != nil {
+				return err
+			}
+			reason = "litellm_missing"
+			if live {
+				row, err := d.extendOAuthPK(ctx, sub)
+				if err != nil {
+					return err
+				}
+				if row != nil && row.ExpiresAt.After(d.now().Add(oauthPKMinRemaining)) {
+					return nil
+				}
+				reason = "max_age"
+			}
+		}
+		d.Auth.Logger.Info("oauth: replacing the oauth pk_", "reason", reason, "key_id", cur.KeyID, "sub", sub)
 		if err := d.revokeOAuthPK(ctx, cur.KeyID); err != nil {
 			return err
 		}
@@ -614,6 +629,22 @@ func (d OAuthDeps) lookupOAuthPK(ctx context.Context, email string) (*db.PkKeyIn
 		return d.OAuthPKLookup(ctx, email)
 	}
 	return db.ActiveOAuthPKAnyExpiry(ctx, d.Auth.Pool, email)
+}
+
+// extendOAuthPK slides the row and mirrors the slide onto its LiteLLM key.
+// nil, nil when the row is past its cap.
+func (d OAuthDeps) extendOAuthPK(ctx context.Context, email string) (*db.PkKeyInfo, error) {
+	extend := d.OAuthPKExtend
+	if extend == nil {
+		extend = func(ctx context.Context, email string) (*db.PkKeyInfo, error) {
+			return db.OAuthPKCheckAndExtend(ctx, d.Auth.Pool, email)
+		}
+	}
+	row, err := extend(ctx, email)
+	if err == nil && row != nil && row.Extended && row.LiteLLMToken != nil && d.ExtendHook != nil {
+		d.ExtendHook(context.WithoutCancel(ctx), *row.LiteLLMToken)
+	}
+	return row, err
 }
 
 func (d OAuthDeps) revokeOAuthPK(ctx context.Context, keyID string) error {
