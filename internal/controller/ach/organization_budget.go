@@ -12,7 +12,11 @@ import (
 	achmetrics "github.com/ackstorm/ach/internal/metrics"
 )
 
-const organizationBudgetInterval = time.Minute
+const (
+	organizationBudgetInterval = time.Minute
+	// After a failed pass: at start the LiteLLM connection takes a few seconds.
+	organizationBudgetRetry = 5 * time.Second
+)
 
 // OrganizationBudget keeps the install-wide ceiling on LiteLLM's
 // "organization" tag, which the forwarder stamps on every ACH caller's
@@ -27,18 +31,19 @@ type OrganizationBudget struct {
 	Log     logr.Logger
 }
 
-// Start syncs at once, then every organizationBudgetInterval.
+// Start syncs at once, then every organizationBudgetInterval, or sooner after
+// a failure.
 func (o *OrganizationBudget) Start(ctx context.Context) error {
-	t := time.NewTicker(organizationBudgetInterval)
-	defer t.Stop()
 	for {
+		wait := organizationBudgetInterval
 		if err := o.sync(ctx, time.Now()); err != nil {
 			o.Log.Error(err, "sync the organization budget")
+			wait = organizationBudgetRetry
 		}
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-t.C:
+		case <-time.After(wait):
 		}
 	}
 }
