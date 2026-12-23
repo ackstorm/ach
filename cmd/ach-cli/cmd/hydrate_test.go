@@ -997,7 +997,7 @@ func TestRunHydrate_Only(t *testing.T) {
 }
 
 // TestRenderHydrate pins the post-header output: items, Finished, Models,
-// notice, relayed engine notes, and hints on a first run only.
+// notice, relayed engine notes, and hints.
 func TestRenderHydrate(t *testing.T) {
 	person := summaryMeta{global: true, oauth: true}
 	r := hydrate.Result{
@@ -1024,7 +1024,7 @@ func TestRenderHydrate(t *testing.T) {
 		"      Models 5 available, not routed — add --models\n" +
 		"      Notice read me\n" +
 		"        Note claude-code: x\n" +
-		"        hint MCP servers sign in on first use: claude mcp login <name>\n"
+		"        hint sign in once to each new MCP server (github): claude mcp login <name>\n"
 	if got := render(person, r); got != want {
 		t.Fatalf("first run:\n%s\nwant:\n%s", got, want)
 	}
@@ -1066,41 +1066,45 @@ func TestRenderHydrate(t *testing.T) {
 	}
 }
 
-func TestHydrateHints_OpencodeServiceRestart(t *testing.T) {
-	const restart = "opencode service restart  — OpenCode loads MCP servers when its service starts"
-	res := func(platform string, first bool, op hydrate.Op, kind string) hydrate.Result {
-		return hydrate.Result{PlatformID: platform, FirstRun: first,
-			Changes: []hydrate.ItemChange{{Op: op, Kind: kind, Name: "x"}}}
-	}
-	count := func(hints []string) int {
-		n := 0
-		for _, h := range hints {
-			if h == restart {
-				n++
-			}
+// Every hydrate that adds servers names them and says where each tool signs in;
+// inside OpenChamber that is not the plain opencode command.
+func TestHydrateHints_SignIn(t *testing.T) {
+	res := func(platform string, op hydrate.Op, kind string, names ...string) hydrate.Result {
+		r := hydrate.Result{PlatformID: platform}
+		for _, n := range names {
+			r.Changes = append(r.Changes, hydrate.ItemChange{Op: op, Kind: kind, Name: n})
 		}
-		return n
+		return r
 	}
+	const prefix = "sign in once to each new MCP server "
+	person := summaryMeta{oauth: true}
 	for name, tc := range map[string]struct {
+		client  string
 		results []hydrate.Result
 		meta    summaryMeta
-		want    int
+		want    []string
 	}{
-		"mcp add, first run": {
-			[]hydrate.Result{res("opencode", true, hydrate.OpAdd, "mcp")}, summaryMeta{oauth: true}, 1},
-		"mcp remove, not first run": {[]hydrate.Result{res("opencode", false, hydrate.OpRemove, "mcp")}, summaryMeta{}, 1},
-		"a2a add":                   {[]hydrate.Result{res("opencode", false, hydrate.OpAdd, "a2a")}, summaryMeta{}, 1},
-		"skill only":                {[]hydrate.Result{res("opencode", false, hydrate.OpAdd, "skill")}, summaryMeta{}, 0},
-		"mcp update only":           {[]hydrate.Result{res("opencode", false, hydrate.OpUpdate, "mcp")}, summaryMeta{}, 0},
-		"claude-code mcp add":       {[]hydrate.Result{res("claude-code", false, hydrate.OpAdd, "mcp")}, summaryMeta{}, 0},
-		"dry run": {
-			[]hydrate.Result{res("opencode", false, hydrate.OpAdd, "mcp")}, summaryMeta{dryRun: true}, 0},
-		"two opencode results": {[]hydrate.Result{
-			res("opencode", false, hydrate.OpAdd, "mcp"), res("opencode", false, hydrate.OpAdd, "mcp")}, summaryMeta{}, 1},
+		"servers": {"", []hydrate.Result{res("opencode", hydrate.OpAdd, "mcp", "b", "a")}, person,
+			[]string{prefix + "(a, b): opencode mcp auth <name>"}},
+		"agent": {"cli", []hydrate.Result{res("opencode", hydrate.OpAdd, "a2a", "a2a-x")}, person,
+			[]string{prefix + "(a2a-x): opencode mcp auth <name>"}},
+		"two tools": {"", []hydrate.Result{
+			res("claude-code", hydrate.OpAdd, "mcp", "a"), res("codex", hydrate.OpAdd, "mcp", "a")}, person,
+			[]string{prefix + "(a): claude mcp login <name> / codex mcp login <name>"}},
+		"openchamber": {"openchamber", []hydrate.Result{res("opencode", hydrate.OpAdd, "mcp", "a")}, person,
+			[]string{prefix + "(a): " + openChamberLogin}},
+		"openchamber, other tool": {"openchamber", []hydrate.Result{res("codex", hydrate.OpAdd, "mcp", "a")}, person,
+			[]string{prefix + "(a): codex mcp login <name>"}},
+		"removed":         {"", []hydrate.Result{res("opencode", hydrate.OpRemove, "mcp", "a")}, person, nil},
+		"skill":           {"", []hydrate.Result{res("opencode", hydrate.OpAdd, "skill", "a")}, person, nil},
+		"environment key": {"", []hydrate.Result{res("opencode", hydrate.OpAdd, "mcp", "a")}, summaryMeta{}, nil},
+		"dry run": {"", []hydrate.Result{res("opencode", hydrate.OpAdd, "mcp", "a")},
+			summaryMeta{oauth: true, dryRun: true}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := count(hydrateHints(tc.results, tc.meta)); got != tc.want {
-				t.Errorf("restart hints = %d; want %d", got, tc.want)
+			t.Setenv("OPENCODE_CLIENT", tc.client)
+			if got := hydrateHints(tc.results, tc.meta); !slices.Equal(got, tc.want) {
+				t.Errorf("hints = %q; want %q", got, tc.want)
 			}
 		})
 	}

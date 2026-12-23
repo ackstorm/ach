@@ -10,9 +10,11 @@ The organization's gateway for models, MCP servers, A2A agents, skills and plugi
 `{{provider}}` provider come from ACH through single sign-on, with no API key. If they
 stop working, the user signs in again with `opencode auth login {{provider}}` (OpenCode
 v1: `opencode auth login -p {{provider}}`). No plugin at all? `opencode auth login {{base}}`
-installs it first. After installing or signing in, restart OpenCode: on OpenCode v2,
-`opencode service restart` (the background service loads the plugin only when it
-starts); the models appear a few seconds later.
+installs it first. After installing or signing in, the user restarts OpenCode from a
+terminal (on OpenCode v2, `opencode service restart`); the models appear a few seconds later.
+That is the only restart in this guide: MCP servers, skills and plugins that `ach-cli` installs
+load by themselves within seconds. Never run `opencode service restart` or `opencode reload`
+from inside a session: it can run the current turn twice.
 
 This skill gets `ach-cli` working, the user's Environments visible and a named
 Environment installed. For everything else (calling a tool or agent from the shell,
@@ -88,25 +90,40 @@ ach-cli environment list
 If one the user needs is missing, they do not have access to it: an ACH administrator
 grants it.
 
-If the user named an Environment, install that one into the current folder:
-
-```bash
-ach-cli environment hydrate <name> --target opencode
-```
-
 If the user named one MCP server, plugin or skill, find its Environment and install only
 that item:
 
 ```bash
 ach-cli search <name>
-ach-cli environment hydrate <environment> --only mcp/<name> --target opencode   # or plugin/, skill/
+ach-cli environment hydrate <environment> --only mcp/<name> --target opencode   # or plugin/, skill/; -g for global
 ```
 
 Never write the entry in `opencode.json` by hand, never use `opencode mcp add` for an ACH
 server, and never guess an Environment's name from the server's.
 
+### Where to install: global or a folder
+
+Decide this with the user before every install, and say in one sentence where it will be
+available:
+
+| | Global (`-g`) | A folder |
+|---|---|---|
+| Available | always: in every folder and every chat | only in sessions opened in that folder or below it |
+| Install here | what the user wants at hand everywhere: the organization's baseline, their team's Environment, tools they use every day | what only some work needs: the tools of one customer, system or task |
+| Command | `ach-cli environment hydrate <name> -g --target opencode` | `cd <folder>`, then `ach-cli environment hydrate <name> --target opencode` |
+
+If the user already said which ("everywhere", "here"), do that. Otherwise recommend one with
+the reason and ask. Every global tool is loaded in every session, so do not make everything global.
+
+**OpenChamber: a chat is not a folder.** `echo "$OPENCODE_CLIENT"` prints `openchamber` there.
+A chat started without choosing a folder runs in its own directory under
+`~/.config/openchamber/chats/`. If `pwd` is under it, tell the user before installing: "This is
+a chat, not one of your folders. What I install here is temporary and works only in this chat."
+Then let them choose: only this chat; a folder (they open a session in it, which OpenChamber
+calls a project, and ask again there); or global.
+
 {{#default_env}}
-### 4. Install the baseline for every project
+### 4. Install the baseline globally
 
 The organization's baseline Environment is `{{default_env}}`. Check whether it is
 already installed (`ach-cli environment status {{default_env}} -g`); if not, propose it:
@@ -116,10 +133,8 @@ ach-cli environment hydrate {{default_env}} -g --target opencode
 ```
 
 This writes into `~/.config/opencode/` its MCP servers (enabled), skills, commands and
-agents, including the `ach-cli` skill. Do not restart OpenCode afterwards: it picks up
-the new MCP servers by itself within seconds, and restarting from inside a session
-breaks that session. For anything else (another Environment, a folder per project,
-keys), run `ach-cli --skill`.
+agents, including the `ach-cli` skill. Its MCP servers give no tools until the user signs in
+to each one (below). For anything else (a folder per Environment, keys), run `ach-cli --skill`.
 
 {{/default_env}}
 ### Call an agent (A2A)
@@ -139,18 +154,50 @@ in to it, it may not show in the session at all; use `ach-cli a2a call`.
 
 ### Sign in to MCP servers
 
-`opencode mcp list` shows which servers need sign-in. Over SSH, have the user run
-`opencode mcp auth <server>` in their remote terminal, open the authorization link
-in their browser, and paste the final loopback URL into the waiting sign-in prompt.
-Keep the callback URL out of chat.
+OpenCode loads a new MCP server by itself, but the server gives no tools until the user signs
+in to it once. After an install, name the servers that need it and offer to sign in. This is
+OpenCode's own sign-in: `ach-cli mcp login` is another one, only for `ach-cli mcp call`.
 
-With a browser on the same machine, start sign-in for one server at a time:
+**In OpenChamber** (`OPENCODE_CLIENT` is `openchamber`), OpenChamber runs its own OpenCode server.
+A plain `opencode mcp` command talks to a different one: it says "connected" and this session
+gets nothing. Find OpenChamber's server; the address this prints is `<url>` below:
 
 ```bash
-LOG="${TMPDIR:-/tmp}/mcp-auth-<server>.log"
-nohup opencode mcp auth <server> </dev/null >"$LOG" 2>&1 &
-for i in $(seq 1 20); do grep -q http "$LOG" && break; sleep 1; done; cat "$LOG"
+p=$$
+while [ "${p:-0}" -gt 1 ]; do
+  port=$(ps -o args= -p "$p" | sed -n 's/.*opencode serve .*--port[ =]\([0-9][0-9]*\).*/\1/p')
+  [ -n "$port" ] && { echo "http://127.0.0.1:$port"; break; }
+  p=$(ps -o ppid= -p "$p" | tr -d ' ')
+done
 ```
 
-Give the user the authorization link. When they confirm approval, check with
-`opencode mcp list`.
+Its password is already in the environment: never print it. If this prints nothing, ask the user
+to press **Sign in** next to the server in OpenChamber's MCP panel instead.
+
+**Anywhere else**, leave `--server <url>` out of the commands below.
+
+1. From the folder of the install, `opencode mcp list --server <url>` shows which servers need
+   sign-in. "No MCP servers configured" right after an install: wait 3 seconds and run it again.
+2. Start the sign-in in the background, one server at a time:
+
+   ```bash
+   LOG="${TMPDIR:-/tmp}/mcp-auth-<server>.log"
+   nohup opencode mcp auth <server> --server <url> </dev/null >"$LOG" 2>&1 &
+   for i in $(seq 1 20); do grep -q http "$LOG" && break; sleep 1; done; cat "$LOG"
+   ```
+
+3. Give the user the authorization link. If their browser is on another machine (OpenChamber,
+   SSH), it ends on a `http://127.0.0.1` page that does not open: they copy that full address.
+   It never goes in the chat.
+   - With the `openchamber_secret` tool: call it right after giving the link (action
+     `secret.run`), asking for the address as `CALLBACK_URL` and running
+     `curl -sS "$CALLBACK_URL"`.
+   - Without it: in OpenChamber, the user presses **Sign in** in the MCP panel instead. Elsewhere
+     they run `opencode mcp auth <server>` in their own terminal on this machine and paste the
+     address into its prompt.
+4. Check with `opencode mcp list --server <url>`, then call one read-only tool of the server from
+   this session. `connected` in the list is not enough.
+
+If the browser shows "OpenChamber cannot finish this sign-in from here", that server was set up
+with OpenChamber's **Sign in** button: the user presses that button again. A server shown as
+disabled is turned on in the same panel. Never edit its entry.

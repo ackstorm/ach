@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/ackstorm/ach/internal/cli/adapter"
@@ -43,12 +42,9 @@ func TestNative_RegistersTheFolderAsAPlugin(t *testing.T) {
 	if err := os.WriteFile(config, []byte(`{"plugins":["someone-elses-plugin"]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	note, err := a.NativeRegister(context.Background(), p)
+	_, err := a.NativeRegister(context.Background(), p)
 	if err != nil {
 		t.Fatalf("NativeRegister: %v", err)
-	}
-	if !strings.Contains(note, "opencode service restart") {
-		t.Errorf("note = %q; want the restart command", note)
 	}
 	read := func() []string {
 		raw, err := os.ReadFile(config)

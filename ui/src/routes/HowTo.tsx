@@ -698,7 +698,7 @@ qwen`,
                   </span>
                   , then sign in with{' '}
                   <span className="font-mono text-text-primary">opencode mcp auth</span>{' '}
-                  — single sign-on, no key. Restart OpenCode after adding one.
+                  — single sign-on, no key.
                 </p>
                 <CodeBlock code={opencodeMcpCmd} caption="opencode" />
                 <p className="mt-4 mb-2 font-sans text-sm text-text-secondary">

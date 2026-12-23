@@ -90,6 +90,38 @@ func TestMCPLoginUsesOriginalCredential(t *testing.T) {
 	}
 }
 
+// The sign-in is saved before the tools are listed, so a slow server is a
+// warning, not a failed login.
+func TestMCPLoginSlowServerIsAWarning(t *testing.T) {
+	loginTestEnv(t)
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	prev := mcpDiscoveryTimeout
+	mcpDiscoveryTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { mcpDiscoveryTimeout = prev })
+	issuer := newLoginTestServer(t, "unused.browser.token")
+	mux := http.NewServeMux()
+	mux.Handle("/", issuer.Config.Handler)
+	mux.HandleFunc("/platform/environments", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, `{"items":[{"name":"one","runtime":{"mcpServers":["zoho"]}}]}`)
+	})
+	mux.HandleFunc("/v1/mcp/server", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, `[{"server_name":"zoho"}]`)
+	})
+	mux.HandleFunc("/mcp/", func(_ http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(5 * time.Second):
+		}
+	})
+	gateway := httptest.NewServer(mux)
+	t.Cleanup(gateway.Close)
+	seedProfile(t, "p", oauthProfile(gateway.URL))
+	_, stderr, _, err := executeCommand(t, newMCPLoginCmd(), "zoho", "--device")
+	if err != nil || !strings.Contains(stderr, "warning: signed in to zoho") {
+		t.Fatalf("err=%v stderr=%q; want a warning and success", err, stderr)
+	}
+}
+
 func TestMCPAuthRemotePrompt(t *testing.T) {
 	const authURL = "https://hub.example/authorize"
 	const callback = "http://127.0.0.1:32123/callback?state=pending&code=private-code"
