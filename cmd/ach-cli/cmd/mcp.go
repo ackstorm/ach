@@ -220,6 +220,12 @@ func runMCPInventory(cmd *cobra.Command, f credFlags, o outputFlag, expand bool,
 	if err != nil {
 		return err
 	}
+	label := "Searching MCP servers"
+	if query == "" {
+		label = "Listing MCP servers"
+	}
+	status := startProgress(cmd.ErrOrStderr(), isTerminal(cmd.ErrOrStderr()), label)
+	defer status.stop()
 	servers, err := runtimeCatalog(cmd.Context(), c, f.Verbose, "mcp")
 	if err != nil {
 		return err
@@ -231,6 +237,7 @@ func runMCPInventory(cmd *cobra.Command, f credFlags, o outputFlag, expand bool,
 		}
 	}
 	if !expand {
+		status.stop()
 		return inventory.write(cmd, o)
 	}
 	type entry struct {
@@ -240,13 +247,16 @@ func runMCPInventory(cmd *cobra.Command, f credFlags, o outputFlag, expand bool,
 	entries := make([]entry, len(servers))
 	var jobs errgroup.Group
 	jobs.SetLimit(6)
+	status.total.Store(int64(len(servers)))
 	for i, s := range servers {
 		jobs.Go(func() error {
 			entries[i].tools, entries[i].err = cachedMCPTools(cmd.Context(), c, f.Verbose, s.Name, refresh)
+			status.done.Add(1)
 			return nil
 		})
 	}
 	_ = jobs.Wait()
+	status.stop()
 	inventory.Tools = []mcpToolSummary{}
 	nameHits := map[string]int{}
 	for i, s := range servers {
@@ -324,6 +334,8 @@ func newMCPDescribeCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			status := startProgress(cmd.ErrOrStderr(), isTerminal(cmd.ErrOrStderr()), "Reading "+args[0])
+			defer status.stop()
 			servers, err := runtimeCatalog(cmd.Context(), c, f.Verbose, "mcp")
 			if err != nil {
 				return err
@@ -333,6 +345,7 @@ func newMCPDescribeCmd() *cobra.Command {
 				return err
 			}
 			tools, instructions, err := readMCPServer(cmd.Context(), c, f.Verbose, server.Name)
+			status.stop()
 			if err != nil {
 				return err
 			}

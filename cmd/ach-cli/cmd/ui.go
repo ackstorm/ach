@@ -9,6 +9,8 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/term"
@@ -123,6 +125,65 @@ func (u *ui) relay(buf *bytes.Buffer) {
 			_, _ = fmt.Fprintln(u.w, line)
 		}
 	}
+}
+
+const (
+	progressDelay = 500 * time.Millisecond
+	progressTick  = 100 * time.Millisecond
+)
+
+// progress is one status line redrawn in place while a command waits; only a
+// terminal shows it, and only once the wait passes progressDelay. It leaves the
+// cursor at column 0, so a warning printed meanwhile overwrites it.
+type progress struct {
+	w           io.Writer
+	label       string
+	done, total atomic.Int64
+	quit        chan struct{}
+	wg          sync.WaitGroup
+	once        sync.Once
+}
+
+func startProgress(w io.Writer, tty bool, label string) *progress {
+	p := &progress{w: w, label: label, quit: make(chan struct{})}
+	if tty {
+		p.wg.Add(1)
+		go p.run()
+	}
+	return p
+}
+
+func (p *progress) run() {
+	defer p.wg.Done()
+	began := time.Now()
+	select {
+	case <-p.quit:
+		return
+	case <-time.After(progressDelay):
+	}
+	frames := []rune("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
+	tick := time.NewTicker(progressTick)
+	defer tick.Stop()
+	for i := 0; ; i++ {
+		count := ""
+		if total := p.total.Load(); total > 0 {
+			count = fmt.Sprintf(" %d/%d", p.done.Load(), total)
+		}
+		_, _ = fmt.Fprintf(p.w, "\r\x1b[K%c %s…%s (%s)\r",
+			frames[i%len(frames)], p.label, count, time.Since(began).Truncate(time.Second))
+		select {
+		case <-p.quit:
+			_, _ = fmt.Fprint(p.w, "\r\x1b[K")
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+// stop erases the line; call it before printing anything else.
+func (p *progress) stop() {
+	p.once.Do(func() { close(p.quit) })
+	p.wg.Wait()
 }
 
 func elapsed(d time.Duration) string { return fmt.Sprintf("%.1fs", d.Seconds()) }
