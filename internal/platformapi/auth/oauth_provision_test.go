@@ -68,4 +68,22 @@ func TestSetUpTrusted(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("revoked while the idle row is replaced", func(t *testing.T) {
+		f, did := setup(t)
+		revoked := false
+		f.deps.OAuthPKRenew = func(context.Context, string) (bool, error) { return !revoked, nil }
+		f.deps.OAuthPKLookup = func(context.Context, string) (*db.PkKeyInfo, error) {
+			return &db.PkKeyInfo{KeyID: "pkid_idle"}, nil
+		}
+		f.deps.OAuthPKRevoke = func(context.Context, string) error { revoked = true; return nil }
+		if _, err := f.deps.setUpTrusted(context.Background(), who); !errors.Is(err, keystore.ErrLoginRequired) {
+			t.Fatalf("err = %v", err)
+		}
+		for _, d := range *did {
+			if d == "mint new@x.com uid oauth" {
+				t.Fatal("minted for a revoked user")
+			}
+		}
+	})
 }

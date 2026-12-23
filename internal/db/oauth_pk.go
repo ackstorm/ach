@@ -55,14 +55,13 @@ func oauthPK(ctx context.Context, pool *pgxpool.Pool, ownerEmail, expiryFilter s
 
 // OAuthPKRenewable reports whether an oauth row may be minted for the user
 // without an ACH sign-in: the identity provider has not refused them and
-// their newest oauth row was not revoked. An idle or capped row stays active
-// until it is replaced, so only a deliberate revoke, or a replacement whose
-// mint failed, reads as revoked.
+// nobody revoked their newest oauth row. A row ACH replaced does not count,
+// also when its successor is not there (yet).
 func OAuthPKRenewable(ctx context.Context, pool *pgxpool.Pool, ownerEmail string) (bool, error) {
 	var ok bool
 	err := pool.QueryRow(ctx, `
 		SELECT NOT EXISTS (SELECT 1 FROM idp_refusals WHERE email = lower($1))
-		   AND COALESCE((SELECT status <> 'revoked' FROM personal_keys
+		   AND COALESCE((SELECT status <> 'revoked' OR replaced FROM personal_keys
 		                  WHERE owner_email = $1 AND purpose = 'oauth'
 		                  ORDER BY created_at DESC LIMIT 1), true)`, ownerEmail).Scan(&ok)
 	return ok, err

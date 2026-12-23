@@ -340,7 +340,7 @@ forwarder:
   # issuer without audiences refuses to start.
   # provision: true has platform-api set up a user with no live row on their
   # first request, as an ACH sign-in would (LiteLLM user, teams, budget), so
-  # they never open the console. A user whose row was revoked, or whom the
+  # they never open the console. It needs claim: email. A user whose row was revoked, or whom the
   # identity provider refused, still needs an ACH sign-in. For the
   # platformApi.teams.sso groups the client must request the `groups` scope.
   trustedIdP:

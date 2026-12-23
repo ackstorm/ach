@@ -763,7 +763,7 @@ row) answers this, on purpose; a new or idle user is set up on the spot, and
 503 `account_setup_pending` that does not clear is platform-api's log line
 `oauth: trusted sign-in setup failed`, or an operator that is not attaching
 Environments.
-Check: `SELECT key_id, status, expires_at, created_at FROM personal_keys WHERE
+Check: `SELECT key_id, status, replaced, expires_at, created_at FROM personal_keys WHERE
 owner_email = '<email>' AND purpose = 'oauth' ORDER BY created_at DESC LIMIT 1;`
 
 ### ❌ LibreChat (trusted IdP): 503 `idp_unreachable`

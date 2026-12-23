@@ -111,7 +111,14 @@ func TestOAuthPKRenewable(t *testing.T) {
 	if err := db.SetIdPRefused(ctx, pool, "refused@x.com", true); err != nil {
 		t.Fatal(err)
 	}
-	for email, want := range map[string]bool{"new@x.com": true, "idle@x.com": true, "replaced@x.com": true,
+	// ACH replaced the row and the mint failed: nobody revoked the person.
+	mustExec(t, ctx, pool, `
+		INSERT INTO personal_keys (key_id, credential_hash, owner_email, expires_at, purpose)
+		VALUES ('pkid_half', 'h7', 'half@x.com', now() - interval '1 day', 'oauth')`)
+	if row, err := db.ReplacePersonalKey(ctx, pool, "pkid_half"); err != nil || row == nil {
+		t.Fatalf("replace: %v %v", row, err)
+	}
+	for email, want := range map[string]bool{"half@x.com": true, "new@x.com": true, "idle@x.com": true, "replaced@x.com": true,
 		"gone@x.com": false, "refused@x.com": false} {
 		if got, err := db.OAuthPKRenewable(ctx, pool, email); err != nil || got != want {
 			t.Errorf("%s: %v %v, want %v", email, got, err, want)

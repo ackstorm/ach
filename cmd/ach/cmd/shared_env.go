@@ -38,8 +38,13 @@ func trustedIdPFromEnv() (*keystore.IdPConfig, string, error) {
 		return nil, "", errors.New("ACH_TRUSTED_IDP_AUDIENCES: a non-empty JSON list is required " +
 			"when ACH_TRUSTED_IDP_ISSUER is set")
 	}
-	return &keystore.IdPConfig{Issuer: iss, Audiences: auds,
-		Claim: cmp.Or(strings.TrimSpace(os.Getenv("ACH_TRUSTED_IDP_CLAIM")), "email")}, provision, nil
+	claim := cmp.Or(strings.TrimSpace(os.Getenv("ACH_TRUSTED_IDP_CLAIM")), "email")
+	if provision != "" && claim != "email" {
+		// The value becomes a new account's email: any other claim would give one
+		// person a second identity, past a revoke of the first.
+		return nil, "", fmt.Errorf("ACH_TRUSTED_IDP_PROVISION_URL needs ACH_TRUSTED_IDP_CLAIM email, not %q", claim)
+	}
+	return &keystore.IdPConfig{Issuer: iss, Audiences: auds, Claim: claim}, provision, nil
 }
 
 // organizationBudgetFromEnv reads ACH_ORGANIZATION_{MAX_BUDGET,BUDGET_DURATION}:

@@ -82,10 +82,11 @@ func (d OAuthDeps) setUpTrusted(ctx context.Context, who keystore.IdPIdentity) (
 		}
 	}
 	// Again: a revoke may have landed during the wait.
-	if err := d.renewable(ctx, email); err != nil {
+	allowed := func() error { return d.renewable(ctx, email) }
+	if err := allowed(); err != nil {
 		return false, err
 	}
-	if err := d.ensureOAuthPK(ctx, email, userID); err != nil {
+	if err := d.ensureOAuthPK(ctx, email, userID, allowed); err != nil {
 		return false, err
 	}
 	d.Auth.Logger.Info("oauth: account set up from a trusted identity provider token", "sub", email)

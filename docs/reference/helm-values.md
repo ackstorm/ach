@@ -103,7 +103,7 @@ The data path for model, MCP and A2A requests.
 | `forwarder.otel.metricsURL` | `""` | OTLP/HTTP metrics endpoint the forwarder relays Claude Code and Codex metrics to, with the caller's identity stamped on. Empty: `/otel/v1/metrics` is not served. See [Collect coding-tool metrics](../platform/collect-tool-metrics.md). |
 | `forwarder.trustedIdP.issuer` | `""` | External OIDC issuer whose access tokens are accepted as `Authorization: Bearer`; empty turns it off. |
 | `forwarder.trustedIdP.audiences` | `[]` | Accepted `aud` values. Required with an issuer. |
-| `forwarder.trustedIdP.claim` | `email` | Token claim that names the ACH user. |
+| `forwarder.trustedIdP.claim` | `email` | Token claim that names the ACH user. `provision` needs `email`. |
 | `forwarder.trustedIdP.provision` | `false` | Set up a user who never signed in to ACH on their first request, with the teams and budget an ACH sign-in gives. A revoked user still has to sign in to ACH. |
 
 ## `organizationBudget`

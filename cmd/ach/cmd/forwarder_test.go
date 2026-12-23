@@ -163,6 +163,10 @@ func TestForwarderConfig_TrustedIdPProvision(t *testing.T) {
 	if cfg, err := validateForwarderConfig(); err != nil || cfg.TrustedIdPProvisionURL != "http://ach-platform-api:8080" {
 		t.Fatalf("set: %+v %v", cfg, err)
 	}
+	t.Setenv("ACH_TRUSTED_IDP_CLAIM", "sub")
+	if _, err := validateForwarderConfig(); err == nil || !strings.Contains(err.Error(), "ACH_TRUSTED_IDP_CLAIM") {
+		t.Fatalf("a claim that is not the email must refuse to start: %v", err)
+	}
 }
 
 func TestOrganizationBudgetFromEnv(t *testing.T) {

@@ -347,7 +347,9 @@ where platform-api verifies it again, creates the user, teams and budget as a
 sign-in does, waits up to 15 s for their Environments and mints the row. A user
 whose newest oauth row was revoked, or whom the IdP refused, is not set up
 again: the chat client renews its tokens without them, so only an ACH sign-in
-counts as their return.
+counts as their return. A row ACH itself replaced (`personal_keys.replaced`: idle,
+past the 90-day cap, or gone from LiteLLM) is not a revoke, also when minting its
+successor failed. `provision` needs `claim: email`, or ACH refuses to start.
 
 | Case | Answer |
 |---|---|

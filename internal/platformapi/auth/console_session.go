@@ -112,7 +112,7 @@ func (d OAuthDeps) consoleLogin(w http.ResponseWriter, r *http.Request) {
 // the same provisioning a /token issue runs, no console key), mint the
 // session, set the cookie, drop the binding cookie, go back to the app.
 func (d OAuthDeps) consoleFinish(w http.ResponseWriter, r *http.Request, p oauthPending, pendingID string, u oauthUser) {
-	if err := d.ensureOAuthPK(r.Context(), u.Sub, u.UserID); err != nil {
+	if err := d.ensureOAuthPK(r.Context(), u.Sub, u.UserID, nil); err != nil {
 		if errors.Is(err, ErrMintLiteLLM) {
 			d.htmlError(w, 503, "LiteLLM is unreachable; try again shortly")
 			return
@@ -205,7 +205,7 @@ func (d OAuthDeps) ConsoleSession(ctx context.Context, sid string) (string, bool
 		}
 		return "", false, err
 	}
-	if err := d.ensureOAuthPK(ctx, s.Sub, s.UserID); err != nil {
+	if err := d.ensureOAuthPK(ctx, s.Sub, s.UserID, nil); err != nil {
 		if errors.Is(err, ErrMintLiteLLM) {
 			return "", false, pamw.ErrTemporarilyUnavailable
 		}
