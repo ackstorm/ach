@@ -14,6 +14,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 - `ach-cli environment hydrate` without a name also says which of the MCP servers it added need your permission, and that a new Codex instructions hook needs approval.
 - `ach-cli search` with an environment key finds the key's own Environment.
 - `ach-cli mcp describe` and the tables of `search`, `mcp list` and `a2a list` drop terminal escape sequences from the text a server wrote.
+- The `ach-cli` waiting line leaves the cursor after its text, so a block cursor no longer hides the spinner.
 
 ## [1.5.0] - 2026-12-23
 

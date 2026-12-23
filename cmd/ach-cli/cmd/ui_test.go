@@ -58,7 +58,7 @@ func TestProgress(t *testing.T) {
 	}{
 		{"no terminal", false, 2 * time.Second, ""},
 		{"fast answer", true, progressDelay / 2, ""},
-		{"slow answer", true, progressDelay + progressTick/2, erase + "⠋ Searching… 1/2 (0s)\r" + erase},
+		{"slow answer", true, progressDelay + progressTick/2, erase + "⠋ Searching… 1/2 (0s)" + erase},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -80,7 +80,7 @@ func TestProgress(t *testing.T) {
 		p := startProgress(&out, true, "Reading crm")
 		time.Sleep(83*time.Second + progressTick/2)
 		p.stop()
-		if !strings.Contains(out.String(), " Reading crm… (1m23s)\r") {
+		if !strings.Contains(out.String(), " Reading crm… (1m23s)\r\x1b[K") {
 			t.Errorf("no elapsed time in %q", out.String()[max(0, out.Len()-80):])
 		}
 	})
@@ -106,7 +106,7 @@ func TestProgressNote(t *testing.T) {
 		p.note("bot", "Still working...")
 		time.Sleep(progressDelay + progressTick/2)
 		p.stop()
-		if !strings.Contains(out.String(), "⠋ bot: Still working… (0s)\r") {
+		if !strings.Contains(out.String(), "⠋ bot: Still working… (0s)\r\x1b[K") {
 			t.Errorf("spinner = %q", out.String())
 		}
 	})
