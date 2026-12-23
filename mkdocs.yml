@@ -45,6 +45,7 @@ nav:
           - using/troubleshoot.md
   - Integrate:
       - integrate/write-an-mcp-backend.md
+      - integrate/use-agentcore-gateway.md
       - integrate/exchange-a-serviceaccount-token.md
       - integrate/trust-path.md
   - Reference:
