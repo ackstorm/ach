@@ -10,6 +10,8 @@ ach-cli mcp describe mcp-zoho-crm-ro.crm_search_contacts -o json
 ach-cli mcp call mcp-zoho-crm-ro.crm_search_contacts - -o json < args.json
 ```
 
+When a tool fails, `mcp call` prints the server's error and the tool's input schema. A tool name the server does not have is not called: the error lists the closest names. Structured content that the tool's text does not carry follows it under `Structured result:`.
+
 Search groups results by server, with the strongest matching group first. Within each group, tools matching more words come first. A tool can match words from its own name and description and from the server's. Search and `mcp list --tools` check your server grants on every run and reuse tool metadata for five minutes. Add `--refresh` to read the inventory again. If some servers need sign-in, the command lists them on stderr and succeeds when the other servers respond. In JSON, check `errors` for the skipped names. If every queried server needs sign-in or any query fails for another reason, the command exits nonzero.
 
 If the server asks for provider consent, run `ach-cli mcp login <server>` with your personal login, approve access in the browser, and retry.

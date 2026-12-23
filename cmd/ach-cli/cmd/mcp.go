@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"slices"
 	"strings"
 	"text/tabwriter"
@@ -462,16 +463,19 @@ func newMCPCallCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if tool != nil {
-				name = tool.Name
-			} else if toolSuffix != "" {
-				name = toolSuffix
+			if tool == nil {
+				return unknownMCPTool(servers, server, tools, cmp.Or(toolSuffix, name))
 			}
-			result, err := callRuntimeTool(cmd.Context(), cs, name, arguments)
+			result, err := callRuntimeTool(cmd.Context(), cs, tool.Name, arguments)
 			if err != nil {
 				return err
 			}
-			return writeToolResult(cmd, o, result)
+			schema, err := json.Marshal(tool.InputSchema)
+			if err != nil {
+				return err
+			}
+			return writeToolResult(cmd, o, result,
+				fmt.Errorf("%s failed. Its input schema:\n%s", mcpToolReference(servers, server, tools, tool), schema))
 		},
 	}
 	registerCredFlags(cmd, &f)
@@ -479,7 +483,57 @@ func newMCPCallCmd() *cobra.Command {
 	return cmd
 }
 
-func writeToolResult(cmd *cobra.Command, o outputFlag, result *runtimeToolResult) error {
+func mcpToolReference(servers []runtimeTarget, server runtimeTarget, tools []*mcp.Tool, tool *mcp.Tool) string {
+	s := mcpServerSummary{Name: server.Name, Tools: []mcpToolSummary{summarizeTool(tool)}}
+	s.setToolReferences(servers, tools)
+	return s.Tools[0].reference
+}
+
+func unknownMCPTool(servers []runtimeTarget, server runtimeTarget, tools []*mcp.Tool, name string) error {
+	words := strings.NewReplacer("_", " ", "-", " ", ".", " ", "/", " ").Replace(name)
+	matches, _ := matchingMCPTools(server, tools, mcpSearchTerms(words))
+	s := mcpServerSummary{Name: server.Name, Tools: matches[:min(len(matches), 5)]}
+	s.setToolReferences(servers, tools)
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s has no tool %q.", server.Name, name)
+	if len(s.Tools) > 0 {
+		b.WriteString(" Closest:")
+	}
+	for _, tool := range s.Tools {
+		fmt.Fprintf(&b, "\n  %s  %s", tool.reference, tool.Description)
+	}
+	fmt.Fprintf(&b, "\nAll tools: ach-cli mcp describe %s", server.Name)
+	return errors.New(b.String())
+}
+
+// structuredOnly returns the structured content that no text part carries, or nil.
+func structuredOnly(result *runtimeToolResult, texts []string) (json.RawMessage, error) {
+	if result.StructuredContent == nil {
+		return nil, nil
+	}
+	carried := []any{result.StructuredContent}
+	// FastMCP wraps a result that is not an object as {"result": …}.
+	if object, ok := result.StructuredContent.(map[string]any); ok && len(object) == 1 && object["result"] != nil {
+		carried = append(carried, object["result"])
+	}
+	for _, text := range texts {
+		var parsed any
+		if json.Unmarshal([]byte(text), &parsed) != nil {
+			parsed = text
+		}
+		for _, value := range carried {
+			if value == text || reflect.DeepEqual(value, parsed) {
+				return nil, nil
+			}
+		}
+	}
+	var raw struct{ StructuredContent json.RawMessage }
+	err := json.Unmarshal(result.Raw, &raw)
+	return raw.StructuredContent, err
+}
+
+// writeToolResult prints a tool's result and returns failure when the tool reports an error.
+func writeToolResult(cmd *cobra.Command, o outputFlag, result *runtimeToolResult, failure error) error {
 	if o.v == outputJSON {
 		if err := writeJSON(cmd.OutOrStdout(), result.Raw); err != nil {
 			return err
@@ -498,12 +552,21 @@ func writeToolResult(cmd *cobra.Command, o outputFlag, result *runtimeToolResult
 			if _, err := fmt.Fprintln(cmd.OutOrStdout(), strings.Join(lines, "\n")); err != nil {
 				return err
 			}
+			structured, err := structuredOnly(result, lines)
+			if err != nil {
+				return err
+			}
+			if structured != nil {
+				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Structured result:\n%s\n", structured); err != nil {
+					return err
+				}
+			}
 		} else if err := writeJSON(cmd.OutOrStdout(), result.Raw); err != nil {
 			return err
 		}
 	}
 	if result.IsError {
-		return errors.New("MCP tool returned an error")
+		return failure
 	}
 	return nil
 }

@@ -7,6 +7,9 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 ### Changed
 
 - `ach-cli mcp describe <server>` prints the server's instructions above its tools, and `mcp describe <server>`, `mcp search` and `mcp list --tools` show each tool's required parameters in a `REQUIRED` column (`required` in `-o json`; `instructions` in `describe <server> -o json`).
+- `ach-cli mcp call` prints the tool's input schema after the server's error when a tool fails, and the last line names the tool. `ach-cli a2a call` names the agent.
+- `ach-cli mcp call` with a tool name the server does not have lists the closest names instead of calling the server.
+- `ach-cli mcp call` prints structured content that the tool's text does not carry under `Structured result:`; before, only `-o json` showed it.
 
 ## [1.4.3] - 2026-12-19
 
