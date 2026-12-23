@@ -313,7 +313,8 @@ ach-cli environment uninstall <environment>             # this folder; -g for th
 
 Only what hydrate wrote is removed. In files it shares with you (`.mcp.json`,
 `.agents/mcp_config.json`, `.codex/config.toml`, `.opencode/opencode.json`) only its own
-entries go. `--only plugin/<name>` removes one item; `--only-runtime` removes
+entries go. A plugin or skill file that another Environment in the same folder also
+uses stays. `--only plugin/<name>` removes one item; `--only-runtime` removes
 just the MCP entries.
 
 ## An Environment is not listed

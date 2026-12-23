@@ -128,3 +128,40 @@ func TestNative_NeverTouchesAFolderItDidNotPlace(t *testing.T) {
 		t.Errorf("the user's own plugin folder was removed: %v", err)
 	}
 }
+
+// Two Environments hold the plugin and share its one copy: unregistering one
+// puts the other's version in place, and the last one removes it.
+func TestNative_UnregisterLeavesASiblingsPlugin(t *testing.T) {
+	a := &antigravity.Adapter{}
+	p := nativePlugin(t)
+	other := p
+	other.Env = "ops"
+	other.Root = filepath.Join(p.ToolRoot, ".ach", "ops", "native", "antigravity")
+	for dir, body := range map[string]string{p.Dir(): "dev", other.Dir(): "ops"} {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "plugin.json"), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := a.NativeRegister(context.Background(), p); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.NativeUnregister(context.Background(), p); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(p.ToolRoot, ".agents", "plugins", "memory")
+	if got, err := os.ReadFile(filepath.Join(dest, "plugin.json")); err != nil || string(got) != "ops" {
+		t.Fatalf("plugin.json = %q, %v; want the sibling's", got, err)
+	}
+	if err := os.RemoveAll(p.Dir()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.NativeUnregister(context.Background(), other); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dest); !os.IsNotExist(err) {
+		t.Error("the last Environment left the copy behind")
+	}
+}

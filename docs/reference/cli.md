@@ -801,6 +801,7 @@ Co-owned files (.mcp.json, .codex/config.toml, .opencode/opencode.json)
 are inverse-merged: only the engine's keys are removed; other
 contributors' and the user's keys survive.
 User-edited projected files are preserved unless --force (drift-wins).
+Files another Environment installed in the same scope also uses are kept.
 
 Example:
   ach-cli environment uninstall frontend-dev --only plugin/code-review -g

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/ackstorm/ach/internal/cli/exit"
+	"github.com/ackstorm/ach/internal/cli/hash"
 	"github.com/ackstorm/ach/internal/cli/hydrate"
 	"github.com/ackstorm/ach/internal/cli/state"
 )
@@ -454,5 +455,69 @@ func TestUninstall_KeepsSiblingInstructionFile(t *testing.T) {
 	}
 	if !rec.called || len(rec.prev.Instructions) != 0 {
 		t.Fatalf("called=%v prev instructions=%+v; want none", rec.called, rec.prev.Instructions)
+	}
+}
+
+// Two Environments hold one plugin: uninstalling either keeps the plugin's
+// files on disk, whichever target the other recorded them for, and removes
+// what it alone installed. The second uninstall removes the rest.
+func TestUninstall_KeepsFilesASiblingUses(t *testing.T) {
+	ws := t.TempDir()
+	const shared, own = ".agents/skills/plug-sk/SKILL.md", ".agents/skills/solo-sk/SKILL.md"
+	row := func(target, source string) state.FileEntry {
+		abs := filepath.Join(ws, target)
+		if err := os.MkdirAll(filepath.Dir(abs), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(abs, []byte(source), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return state.FileEntry{Target: target, Hash: hash.HashBytes([]byte(source)), Merge: "replace", Source: source}
+	}
+	save := func(env, platform string, rows ...state.FileEntry) {
+		dir := filepath.Join(ws, ".ach", env)
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := state.Save(filepath.Join(dir, "state-"+platform+".json"),
+			&state.File{SchemaVersion: "3", Environment: env, Plugins: rows}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	onDisk := func(target string) bool {
+		_, err := os.Stat(filepath.Join(ws, target))
+		return err == nil
+	}
+	save("a", "codex", row(shared, "plug"), row(own, "solo"))
+	save("b", "opencode", row(shared, "plug"))
+
+	// Removing the other item leaves the shared rows in a's state.
+	if _, _, code, err := executeUninstall(t, "--dir", ws, "a", "--only", "plugin/solo"); err != nil || code != exit.OK {
+		t.Fatalf("uninstall --only: code=%d err=%v", code, err)
+	}
+	f, err := state.Load(filepath.Join(ws, ".ach", "a", "state-codex.json"))
+	if err != nil || f == nil || len(f.Plugins) != 1 || f.Plugins[0].Target != shared {
+		t.Fatalf("state after --only = %+v, %v; want the shared row", f, err)
+	}
+	if onDisk(own) || !onDisk(shared) {
+		t.Fatalf("own on disk=%v shared on disk=%v; want false, true", onDisk(own), onDisk(shared))
+	}
+
+	out, _, code, err := executeUninstall(t, "--dir", ws, "a")
+	if err != nil || code != exit.OK {
+		t.Fatalf("uninstall a: code=%d err=%v", code, err)
+	}
+	if !onDisk(shared) {
+		t.Fatal("uninstalling a deleted a file b still uses")
+	}
+	if !strings.Contains(out, "0 removed, 1 kept (used by another Environment)") {
+		t.Errorf("output does not name the kept file:\n%s", out)
+	}
+
+	if _, _, code, err := executeUninstall(t, "--dir", ws, "b"); err != nil || code != exit.OK {
+		t.Fatalf("uninstall b: code=%d err=%v", code, err)
+	}
+	if onDisk(shared) {
+		t.Error("the last Environment left its file behind")
 	}
 }

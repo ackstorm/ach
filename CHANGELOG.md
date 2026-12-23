@@ -46,6 +46,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 - `ach-cli mcp login` no longer fails when the sign-in was saved but the server is slow to list its tools: it prints a warning and exits 0.
 - `ach-cli environment status` after `environment hydrate --only` compares the installed item with the server instead of answering `version unknown: hydrate once to record its version`. Items picked earlier keep their own version, so one that changed since still shows as behind.
 - A failed `ach-cli environment hydrate` in a new folder leaves no empty `.ach/<environment>/` behind.
+- `ach-cli environment uninstall` and `environment hydrate --sync` keep the plugin and skill files that another Environment installed in the same folder (or with `-g`) also uses, and uninstall says how many it kept. Before, uninstalling one Environment deleted them for the other. For Antigravity, a native plugin two Environments share stays too, at the remaining Environment's version.
+- `ach-cli environment hydrate` writes a missing skill file again instead of stopping with "your local changes to <file> would be overwritten" when several tools share it (`.agents/skills`). An Environment that stopped updating for this reason recovers on its next hydrate, without `--force`.
 
 ## [1.4.3] - 2026-12-19
 
