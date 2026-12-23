@@ -75,7 +75,7 @@ alitellm-auth, and the legacy keys serve alitellm-auth's users.
 ```bash
 git log --oneline main | grep -E "console session|ek_ suspended|console stats"
 make helm-render-check
-make e2e-full            # local-only gate; CI does not run e2e
+make e2e-full
 ```
 
 - [ ] `CHANGELOG.md` carries the D-29 sentence verbatim under the entry being

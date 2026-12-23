@@ -7,7 +7,7 @@ to close it; `ROADMAP.md` says which ones are scheduled.
 
 | Gap | Effect | Notes |
 |-----|--------|-------|
-| E2E does not gate pull requests | A PR can merge with a red `e2e.yml`, and the release PR does not run it again | `e2e.yml` runs on every PR that touches the e2e surfaces or the CLI: check that it is green before merging. Run `make e2e-full` locally before merging a change to the e2e surfaces. |
+| E2E does not gate pull requests | `main` can hold a change that breaks E2E until the next release is cut | `e2e.yml` runs on the `release/v*` branch and `make release-cut` publishes nothing until it passes. It takes ~22 min against ~10 for `ci-ok`, and failed 5 of 200 runs (2026-11-19 to 2026-12-23). For a risky change run it on the branch: AGENTS.md "Pull requests". |
 | Environment authoring is admin-only | No per-object ACLs, no team self-service | Writing a content CR or a `LiteLLMConnection` is equivalent to reading every Secret in the ACH namespace (`authSecretRef` resolves with the operator's identity), so writers need admin-tier trust. |
 | UI write path is Environment-only | `/platform/objects` drafts Environments, no other kind; the console has no screen for it | GitOps wins: the operator takes a draft over on CR apply. |
 | Content service HA needs RWX | `contentService.standalone=true` needs a `ReadWriteMany` `operator.cache` | Default is the sidecar on an RWO volume. |

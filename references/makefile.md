@@ -208,7 +208,7 @@ Helm (`cluster.sh`, `helm-sync`) is the only supported deploy path.
 ### E2E (`e2e-`)
 | Target | Ctx | Description |
 |--------|-----|-------------|
-| `e2e-full` | B | `cluster-up` → `e2e-run`; cluster **kept up** after the run (pass or fail). `make cluster-down` to reclaim. CI does NOT use this target (it tears down via its own `if: always()` step). |
+| `e2e-full` | B | `cluster-up` → `e2e-run`; cluster **kept up** after the run (pass or fail). `make cluster-down` to reclaim. `e2e.yml` runs it on `release/v*` branches and on demand. |
 | `e2e-run` | A | Build e2e-tagged binaries, then run the e2e suite against an already-up cluster; executes `./test/e2e` first, then helper packages, so verbose output from the main suite streams sooner. |
 | `e2e-focus RUN=…` | A | Focused subtest (stdlib `-run`). |
 | `e2e-lite` | B | ach lite end to end: builds the image as `ghcr.io/ackstorm/ach:e2e-lite`, starts `examples/lite` in Docker Compose (project `ach-lite-e2e`, ports 8080 and 5556) with `test/e2e/lite/compose.e2e.yaml` (a canned model reply, a copy of `resources/` under `.gocache/e2e-lite`), then runs `test/e2e/lite` (tag `e2e_lite`) in devtools. Stack **kept up**; `e2e-lite-down` removes it. `e2e-lite.yml` runs it on PRs touching lite. |

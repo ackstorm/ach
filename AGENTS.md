@@ -259,13 +259,9 @@ independent collections.)
 `ci.yml` is **PR-only** — `pull_request → main` is the single trigger, no
 `push:` trigger. Release commits (`chore(release): v*`) → `release.yml`.
 **Soak and leak run NOWHERE in CI**: their `make` targets are
-**local-only, on demand**. `e2e.yml` runs `make e2e-full` on PRs touching the
-surfaces below or the CLI (`internal/cli/`, `cmd/ach-cli/`) as a **non-required**
-measurement of hosted runners, and skips a PR that only touches docs or version
-lines (a release PR). Until that decision lands, run `make e2e-full` locally before merging any change touching
-`internal/controller|platformapi|forwarder|contentservice/`, `api/ach/v1alpha1/`,
-`deploy/helm/ach/`, or `test/e2e/` — see "E2E debug loop" (presentation-only
-changes are exempt, see there). A failing `e2e.yml` does not block a merge. `main` is protected, admins included: every commit
+**local-only, on demand**. `e2e.yml` runs `make e2e-full` (~22 min) on `release/v*`
+branches, where `make release-cut` publishes nothing until it passes, and on demand on
+any other (see "Pull requests"). `main` is protected, admins included: every commit
 arrives through a PR with `ci-ok` green and the branch up to date, and no
 approval is required. `ci.yml` always runs and `ci-ok` is the one required
 check; `scripts/ci-changes.sh` skips the test jobs when a PR only touches docs
@@ -277,6 +273,22 @@ which runs the same `scripts/govulncheck-gate.sh`, on every PR; carrying both
 triggers ran the identical whole-module analysis twice per PR. The cron earns
 its keep by catching advisories that a vuln-DB refresh surfaces against an
 unchanged `main` — which is exactly how the go1.26.5 → 1.26.6 bump was found.
+
+## Pull requests: one per topic
+
+`main` requires an up-to-date branch, so every merge makes each other open PR
+update and run CI again (~10 min each), and they all conflict in `CHANGELOG.md`
+and the plugin version.
+
+- One PR per session or topic, one commit per change. Split only what must be
+  reverted or released on its own.
+- Several PRs ready at once: combine them in one branch and test it once.
+- Don't stack PRs: `ci.yml` runs only against `main`, and each squash merge
+  forces a rebase of the next.
+- Merge when `ci-ok` is green. E2E runs on the release branch, before anything is
+  published. For a change to sign-in, permissions, migrations, the chart or
+  `test/e2e/`, run it on the branch before merging:
+  `gh workflow run e2e.yml --ref <branch>`, or `make e2e-full` where Docker allows it.
 
 ## Toolchain — host has NO Go (always Docker)
 
@@ -344,7 +356,7 @@ umbrella and deliberately avoids `docker system prune` / `image prune -a`.
 | `make test-envtest`     | controller-runtime envtest (race), ~7m | before commit on controller changes |
 | `make test-envtest-fast`| envtest without -race, ~3m | dev inner loop |
 | `make test-integration` | `integration`-tagged tests against a real Postgres in containers (testcontainers), ~8m (`internal/db` is most of it) | before commit on `internal/db` or anything with a `*_integration_test.go`; `make test-integration-pkg PKG=…` for one package |
-| `make e2e-full`         | kind + Helm + e2e binary build + stdlib testing, ~6m | final gate before commit |
+| `make e2e-full`         | kind + Helm + e2e binary build + stdlib testing, ~6m | before merging a change to sign-in, permissions, migrations, the chart or `test/e2e/` |
 | `make e2e-focus`        | `RUN='TestPhase4Promotion/SC11a'` (stdlib) | dev loop on one sub-test |
 | `make e2e-lite`         | `examples/lite` in Docker Compose with this tree's image + `test/e2e/lite` | after touching `ach lite` (`cmd/ach/cmd/lite.go`, `internal/operator/sourcedir|crdschema`, `config/crd`, `examples/lite`); `e2e-lite.yml` runs it on those PRs, non-required |
 | `make qa-security`      | govulncheck, ≤6m (gosec via qa-lint) | in-container; **rarely — CI owns it, see below** |
@@ -505,11 +517,9 @@ unchanged. ✅ Use absolute paths; verify with `pwd && git remote -v` (expect
 
 ## E2E debug loop
 
-`make e2e-full` is the full-suite final gate (~10 min). It **keeps the cluster
+`make e2e-full` is the full suite (~10 min). It **keeps the cluster
 up** after the run — pass OR fail — so a red run can be diagnosed live; reclaim
-with `make cluster-down`. **`e2e.yml`
-is not a required check**, so the local run stays the gate. Run `make e2e-full` on the host before merging any
-change to the controller/services/CRDs/Helm/e2e surfaces. On a host where
+with `make cluster-down`. When a change needs it → "Pull requests". On a host where
 devtools cannot reach Docker (a Coder pod), e2e cannot start: take it from
 `e2e.yml` or another machine.
 Iterate with the kept-cluster loop (full diagnosis recipe in
@@ -522,12 +532,6 @@ make e2e-focus RUN="TestPhase4Promotion/SC11a" # focused subtest
 make cluster-sync                             # after a code edit: rebuild image + roll ach pods
 make cluster-down && make e2e-full            # clean-room start; cluster kept after
 ```
-
-Never push a change touching `internal/controller|platformapi|forwarder|
-contentservice/`, `api/ach/v1alpha1/`, `deploy/helm/ach/`, or `test/e2e/` without
-confirming E2E green. **Exempt — presentation-only changes** (HTML/CSS
-templates, copy text, `ui/`): no behavior or contract moves, so the package's
-unit tests + lint + a rendered-page check are the gate, not a ~15 min e2e.
 
 Kept-cluster tests see prior runs' history (each e2e process mints its own
 `demo-ek`; spend rows accumulate). Assert deltas from a baseline captured
