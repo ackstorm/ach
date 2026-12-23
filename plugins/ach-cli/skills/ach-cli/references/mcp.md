@@ -85,6 +85,11 @@ Some servers act on the user's account at a provider (Google, GitLab, Zoho, Slac
 user approves that once. Hydrate prints `<server> needs your permission`; in the tool, the server
 shows as connected and has no tools. The approval serves every tool and `ach-cli mcp call`.
 
+It is missing when the server has no tools, or when every call, `authenticate` included, fails with
+`upstream authentication required (HTTP 401)`: the permission was withdrawn or expired during the
+session. `ach-cli mcp describe <server>` confirms it with `provider sign-in required`. Do not call
+`authenticate`, and do not send the user to sign in again in the tool.
+
 1. Start it in the background, one server at a time:
 
    ```bash
@@ -95,7 +100,7 @@ shows as connected and has no tools. The approval serves every tool and `ach-cli
 
 2. Give the user the link and the code, and wait for them to say they approved; do not poll. The
    log then ends with `Signed in to <server>`.
-3. Reconnect the server in the tool. Claude Code: the user picks it in `/mcp`. Codex: a new
+3. If the server had no tools, reconnect it (after a 401 the open session just works again). Claude Code: the user picks it in `/mcp`. Codex: a new
    session. OpenCode, from the folder of the session:
 
    ```bash

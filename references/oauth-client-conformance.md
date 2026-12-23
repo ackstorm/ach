@@ -120,7 +120,12 @@ must leave the identity the other's servers name.
 The provider's consent is separate: with none, the gateway answers `initialize` with
 200 and `tools/list` with no tools and `_meta["litellm.ai/server_outcomes"]`
 `auth_required`, so the tool shows "connected". Hydrate asks each server it adds and
-names those (`serversWithoutConsent`).
+names those (`serversWithoutConsent`). Lost during a session, the tools stay listed and
+every call, mcp-oauth's `authenticate` included, returns `upstream authentication required
+(HTTP 401)` as a tool error: only `ach-cli mcp login` or a client's own OAuth cures it.
+Once it is back, open sessions of the three tools work with no reconnect. A session
+opened without it gets the tools after a reconnect (Claude Code, opencode) or in a new
+session (Codex, also after `config/mcpServer/reload`).
 
 The rest of this section is the entry with no credential, which any other client uses:
 a `401` starts the ceremony.

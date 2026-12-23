@@ -164,6 +164,11 @@ Some servers act on the user's account at a provider (Google, GitLab, Zoho, Slac
 approves that once. Hydrate names them with `needs your permission`; until then the server shows as
 connected and has no tools.
 
+It is missing when the server has no tools, or when every call, `authenticate` included, fails with
+`upstream authentication required (HTTP 401)`: the permission was withdrawn or expired during the
+session. `ach-cli mcp describe <server>` confirms it with `provider sign-in required`. Do not call
+`authenticate`, and do not send the user to sign in again in the tool.
+
 1. Start it in the background, one server at a time:
 
    ```bash
@@ -174,7 +179,8 @@ connected and has no tools.
 
 2. Give the user the link and the code, and wait for them to say they approved; do not poll. The
    log then ends with `Signed in to <server>`.
-3. Reconnect the server, from the folder of the session:
+3. If the server had no tools, reconnect it from the folder of the session (after a 401 the open
+   session just works again):
 
    ```bash
    opencode api experimental.mcp.connect --param server=<server> --param "location[directory]=$PWD" --server <url>

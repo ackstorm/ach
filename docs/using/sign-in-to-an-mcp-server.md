@@ -140,6 +140,7 @@ an Environment.
 | `401` in a tool that signs in on its own | The tool never signed in to that server, or its sign-in is no longer valid | Sign out of that server in the tool, then sign in again |
 | `403` | Your teams have no access to that server | Signing in again does not help. A platform admin grants it through an Environment |
 | Connected, but no tools | The service behind the server has no permission from you | [Give it permission](#give-a-server-permission) and reconnect. If it stays empty, ask a platform admin |
+| `upstream authentication required (HTTP 401)` on every call | Your permission was withdrawn or expired | [Give it permission](#give-a-server-permission) again; the open session works again without reconnecting |
 | "this browser did not start the authorization request" | The sign-in finished in another browser than the one that started it, or cookies are blocked for your ACH | Start the sign-in again from the tool |
 | A server disappeared | The Environment changed | Hydrate again |
 
