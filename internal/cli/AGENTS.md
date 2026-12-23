@@ -52,14 +52,15 @@ ach-cli login [url] [--profile p] [--no-browser] | logout | whoami | token [-o j
 ach-cli profile list | show [name] [--reveal] | use <name> | add <name> --url U --key ek-… | rename | remove
 
 # shell access to granted remote tools and agents
-ach-cli mcp list [--tools] [--refresh] | search <words...> [--refresh]
+ach-cli search [words...] [--kind skill,mcp-tool,…] [--admin] [--refresh]
+ach-cli mcp list [--tools] [--refresh]
 ach-cli mcp describe <server> [tool] | describe <server.tool>
 ach-cli mcp call <server> <tool> [json-object|-] | call <server.tool> [json-object|-]
 ach-cli mcp login <server> [--device | --no-browser] (alias: auth)
-ach-cli a2a list | search <words...> | call <agent> <message> [--context-id <id>]
+ach-cli a2a list | call <agent> <message> [--context-id <id>]
 
 # governed remote object (CR-defined, server-mediated)
-ach-cli environment list [-o] | search <text> [--admin] [-o] | describe <env> | fetch <env> <kind> <name> [--file f]
+ach-cli environment list [-o] | describe <env> | fetch <env> <kind> <name> [--file f]
 ach-cli environment hydrate [env] [--only plugin|skill|mcp|a2a/<name>] [--dir d] [-g] [--target a,b] [--only-runtime] [--sync] [--dry-run] [--models] [--telemetry]
 ach-cli environment clone <env> [dir] --target a,b [--only-runtime] [--models]   # git-clone shape: mkdir ./<env>, refuse non-empty, hydrate; rm the dir it created on failure. Bare `environment hydrate` updates every env recorded under .ach/
 ach-cli environment status [env] [-g] [--dir d] [--files] [--offline] [-o] | uninstall <env> [--only kind/name] [--dir d] [-g] [--only-runtime]
@@ -80,10 +81,10 @@ ach-cli local skill  list [--repo] | install <name@repo>… --target … [--dry-
 
 Every network command takes `--profile`, `--key <ek-…>`, `--verbose`
 (`registerCredFlags`, cred.go). Only the list/read commands also take
-`-o table|json` (`registerOutputFlag`): `environment list`, `environment search`, `environment describe`,
+`-o table|json` (`registerOutputFlag`): `search`, `environment list`, `environment describe`,
 `environment status`, `keys list`, `keys create`, `admin list` (also `yaml`),
 `admin keys list`, `profile list`, `profile show`, `whoami`, `token`, `subscription status`,
-`mcp list|search|describe|call`, `a2a list|search|call`. JSON goes out on one line (`writeJSON`).
+`mcp list|describe|call`, `a2a list|call`. JSON goes out on one line (`writeJSON`).
 `mcp`/`a2a` rule: stdout is the result, stderr errors, warnings and progress (`progress`, ui.go: a
 spinner on a terminal; without one, only a call's own messages, as `[mm:ss] text` lines), exit 0 or 1, no case per
 server; `call -o json` is always `{tool|agent, isError, output}` (`toolOutput`, mcp.go).
@@ -407,7 +408,8 @@ projected (self-heals on `<b>`'s next hydrate).
   --update-environments`) cuts the manifest to the list (`commit.pick`) and
   then runs as any hydrate, so a folder that picked one server never fills up.
   There is no flag back to the whole Environment: uninstall, then hydrate.
-  `environment status` compares only the listed items with the server. The
+  `environment status` compares only the listed items with the server, each at the
+  revision it was hydrated at (`withItemVersion`: `--only` records its item's alone). The
   list is per target (one state file each). State is decoded strictly, so an
   ach-cli older than this field refuses a state file that carries a list.
 - **`environment uninstall <env> --only …`** feeds `BuildItemRemoved` to the
@@ -880,10 +882,13 @@ arbitrary markdown) — mutates prose, edge-case-prone.
   Environment. `keys create` stays team-scoped: the `ek_` mint has no admin
   bypass. The console's Environments tab mirrors this (admin-only "Show all
   environments" toggle).
-- **`environment search <text>`** reads that same list and matches
-  client-side, case-insensitively, against each Environment's name +
-  description and every context/runtime item NAME (no frontmatter, no server
-  endpoint); every word must match. `--admin` works as for `environment list`.
+- **`search [words...] [--kind k,…]`** (`search.go`) is the only search. It matches
+  client-side every item of that same list by name, plus the descriptions the gateway
+  gives for MCP servers and agents, plus the MCP tools (`mcp-tool`, the only kind that
+  opens servers). Every word must match; one row per thing.
+  `environment|mcp|a2a search` are hidden shortcuts with fixed kinds
+  (`newSearchShortcut`), never a second implementation. `--admin` adds other teams'
+  Environments; tools always come from the caller's own.
 - **Version warning.** Every API response behind Authn carries
   `X-ACH-Server-Version`; `ach-cli` warns on stderr, once per run, when it is
   OLDER than the server (`hint: upgrade with \`ach-cli upgrade\``). A newer CLI

@@ -26,9 +26,10 @@ login` reads it on its own), or ask the user for it. Never guess a URL.
 ## Tools and agents from any repository
 
 When a user asks for a lookup and the server is missing from the session, run
-`ach-cli mcp search <words...>`. For a contact lookup, try `ach-cli mcp search zoho contacts`.
-Use one or two keywords: every word must match. Search shows each tool's required parameters.
-Run `ach-cli mcp describe <server>` to read the server's instructions, then
+`ach-cli search <words...>`. For a contact lookup, try `ach-cli search zoho contacts`.
+Use one or two keywords: every word must match. It finds tools (`mcp-tool`), servers (`mcp`),
+agents (`a2a`), skills, plugins, models and more; `--kind mcp-tool,a2a` keeps only those.
+Run `ach-cli mcp describe <server>` to read the server's instructions and each tool's required parameters, then
 `ach-cli mcp describe <server.tool>` for the tool's description and parameters before calling
 it. Pass only those parameters to `ach-cli mcp call <server.tool>` inline or from a file with
 `- < args.json`. It prints what the tool returned; with `-o json`, read `.output`. A failure
@@ -36,9 +37,9 @@ prints the error on stderr and exits 1. These commands use the active ACH creden
 They work without installing a local server, hydrating an Environment, or editing the repo.
 See [MCP tools and A2A agents](references/mcp.md).
 
-An A2A agent is called, not installed: find it with `ach-cli a2a list` (or `ach-cli a2a search
-<words...>`) and call it with `ach-cli a2a call <agent> '<message>'`. `mcp search` finds only
-MCP servers and `a2a search` only agents. Never hydrate an Environment just to call an agent.
+An A2A agent is called, not installed: find it with `ach-cli a2a list` (or `ach-cli search
+<words...>`, kind `a2a`) and call it with `ach-cli a2a call <agent> '<message>'`. Never
+hydrate an Environment just to call an agent.
 A call can take several minutes: run it in the background with a time limit (`timeout 900`)
 and tell the user. Its stderr shows the agent's progress (`[02:05] Still working...`); the
 reply comes on stdout when it ends. An agent that is not in the list: tell the
@@ -130,7 +131,10 @@ In OpenChamber a plain `opencode mcp list` or `mcp auth` talks to another OpenCo
   Environment yet the tool is autodetected (none or several is an error). `ACH_TARGET` is the same.
 - One item, not the whole Environment: `environment hydrate <env> --only mcp/<name>` (or
   `a2a/`, `plugin/`, `skill/`) puts just that item in the folder, and later hydrates keep
-  the folder to the picked items ([hydrate](references/hydrate.md)).
+  the folder to the picked items ([hydrate](references/hydrate.md)). When the user names a
+  server, plugin or skill, run `ach-cli search <name>` to get its Environment and install only
+  that item. Never write the entry by hand or with the tool's own `mcp add`, and never guess an
+  Environment's name from the server's. Hydrate a whole Environment only when the user names it.
 - Models: by default a tool keeps its own model login. `--models` also sends that tool's
   model traffic through ACH (Claude Code and Codex; needs `ach-cli` on the `PATH`). For Codex
   it needs `-g`: Codex reads its model provider only from the user config. It never sets

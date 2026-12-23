@@ -4,76 +4,33 @@ package render
 
 import (
 	"encoding/json"
-	"reflect"
-	"strings"
+	"slices"
 	"testing"
 )
 
-// catalog decodes the wire shape GET /platform/environments returns, so the
-// test also pins CatalogView's json tags.
-func catalog(t *testing.T) []CatalogView {
-	t.Helper()
-	var envs []CatalogView
-	err := json.Unmarshal([]byte(`[
-	  {"name":"finops","description":"Cloud cost reports",
-	   "context":{"plugins":["cloud-costs"],"skills":["budget-alerts"],"instructions":["finops-review"],"prompts":["finops-persona"]},
-	   "runtime":{"mcpServers":["aws-billing"],"models":["ackstorm.smart"]}},
-	  {"name":"design","description":"Web and 3D work",
-	   "context":{"skills":["threejs-animation","web-design"],"artifacts":["brand-kit"]},
-	   "runtime":{"a2aAgents":["design-reviewer"]}}
-	]`), &envs)
-	if err != nil {
-		t.Fatal(err)
+// The JSON is the wire shape GET /platform/environments returns, so the test
+// also pins CatalogView's json tags.
+func TestCatalogItems(t *testing.T) {
+	var env CatalogView
+	err := json.Unmarshal([]byte(`{"name":"finops","description":"Cloud cost reports",
+	   "context":{"plugins":["costs"],"skills":["budgets"],"instructions":["review"],"prompts":["persona"],"artifacts":["kit"]},
+	   "runtime":{"mcpServers":["billing"],"models":["smart"],"a2aAgents":["auditor"]}}`), &env)
+	want := []CatalogItem{
+		{"environment", "finops", "finops", "Cloud cost reports"},
+		{"plugin", "costs", "finops", ""}, {"skill", "budgets", "finops", ""},
+		{"instruction", "review", "finops", ""}, {"prompt", "persona", "finops", ""},
+		{"artifact", "kit", "finops", ""}, {"mcp", "billing", "finops", ""},
+		{"model", "smart", "finops", ""}, {"a2a", "auditor", "finops", ""},
 	}
-	return envs
-}
-
-func TestSearch(t *testing.T) {
-	envs := catalog(t)
-	for _, tc := range []struct {
-		query string
-		want  []SearchHit
-	}{
-		{"FinOps", []SearchHit{
-			{"environment", "finops", "finops"},
-			{"instruction", "finops-review", "finops"},
-			{"prompt", "finops-persona", "finops"},
-		}},
-		{"cost", []SearchHit{
-			{"environment", "finops", "finops"}, // description
-			{"plugin", "cloud-costs", "finops"},
-		}},
-		{"billing", []SearchHit{{"mcp", "aws-billing", "finops"}}},
-		{"smart", []SearchHit{{"model", "ackstorm.smart", "finops"}}},
-		{"brand", []SearchHit{{"artifact", "brand-kit", "design"}}},
-		{"reviewer", []SearchHit{{"a2a", "design-reviewer", "design"}}},
-		// Every word must match: "3d" only the description, "web" both.
-		{"web 3d", []SearchHit{{"environment", "design", "design"}}},
-		{"design", []SearchHit{
-			{"environment", "design", "design"},
-			{"skill", "web-design", "design"},
-			{"a2a", "design-reviewer", "design"},
-		}},
-		{"nothing-here", nil},
-		{"   ", nil},
-	} {
-		if got := Search(envs, tc.query); !reflect.DeepEqual(got, tc.want) {
-			t.Errorf("Search(%q) = %v; want %v", tc.query, got, tc.want)
-		}
+	if got := env.Items(); err != nil || !slices.Equal(got, want) {
+		t.Fatalf("items = %v, %v; want %v", got, err, want)
 	}
 }
 
-func TestFormatSearch(t *testing.T) {
-	if got := FormatSearch(nil); got != "No matches.\n" {
-		t.Errorf("empty: %q", got)
-	}
-	got := FormatSearch([]SearchHit{{"skill", "web-design", "design"}})
-	for _, want := range []string{"KIND", "ENVIRONMENT", "web-design", "--only <kind>/<name>"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("missing %q in:\n%s", want, got)
+func TestMatchTerms(t *testing.T) {
+	for query, want := range map[string]bool{"WEB 3d": true, "web": true, "web finops": false, "web,3d": false, "  ": false} {
+		if got := MatchTerms(query, "design", "Web and 3D work"); got != want {
+			t.Errorf("MatchTerms(%q) = %v", query, got)
 		}
-	}
-	if got := FormatSearch([]SearchHit{{"mcp", "aws-billing", "finops"}}); strings.Contains(got, "--only") {
-		t.Errorf("install hint on a non-installable hit:\n%s", got)
 	}
 }

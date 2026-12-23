@@ -27,8 +27,9 @@ type File struct {
 	Skills        []FileEntry    `json:"skills,omitempty"`
 	RuntimeFiles  []FileEntry    `json:"runtimeFiles,omitempty"`
 	Adapter       AdapterSection `json:"adapter,omitempty"`
-	// EnvVersion is the Environment version this target was last fully
-	// hydrated at; environment status compares it with the server's.
+	// EnvVersion is the Environment version this target was last hydrated at,
+	// each item at its own revision; environment status compares it with the
+	// server's.
 	EnvVersion *EnvVersion `json:"envVersion,omitempty"`
 	// Only lists the items ("kind/name") this target holds when the
 	// Environment was first installed with --only; a hydrate without --only

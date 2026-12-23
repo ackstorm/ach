@@ -2,7 +2,7 @@
 
 ## Use the shell from any directory
 
-Your active ACH credential can discover and call a remote tool without local MCP configuration. To look up a contact, start with `ach-cli mcp search zoho contacts`. Search shows each tool's required parameters; `ach-cli mcp describe <server>` adds the server's instructions. Copy the tool name into `ach-cli mcp describe <server.tool>` to read its description and parameters. You can pass a JSON object inline or read it from a file. For example, if search returns `mcp-zoho-crm-ro.crm_search_contacts`, run:
+Your active ACH credential can discover and call a remote tool without local MCP configuration. To look up a contact, start with `ach-cli search zoho contacts`. `ach-cli mcp describe <server>` shows the server's instructions and each tool's required parameters. Copy the tool name into `ach-cli mcp describe <server.tool>` to read its description and parameters. You can pass a JSON object inline or read it from a file. For example, if search returns `mcp-zoho-crm-ro.crm_search_contacts`, run:
 
 ```bash
 ach-cli mcp describe mcp-zoho-crm-ro
@@ -18,9 +18,9 @@ ach-cli mcp call mcp-zoho-crm-ro.crm_search_contacts - -o json < args.json
 
 `output` holds the tool's structured content, or its text when there is none, nested as JSON when it is a JSON object or list. When a tool fails, its error goes to stderr and the exit code is 1.
 
-Search takes one or more words, and every word must match the tool or its server. It lists the matching servers first and then the matching tools, those that match by name on top. When nothing matches, try a single word.
+Search takes one or more words, and every word must match the tool or its server. It finds everything your Environments offer, with the MCP tools last (`KIND` `mcp-tool`), those that match by name on top; `--kind mcp,mcp-tool` keeps servers and tools only. When nothing matches, try a single word.
 
-Search and `mcp list --tools` check your server grants on every run and reuse each server's tools for five minutes. Add `--refresh` to read them again. If some servers need sign-in, the command names them on stderr and succeeds when the other servers respond. In JSON, check `errors` for the skipped names. If every queried server needs sign-in or any query fails for another reason, the command exits nonzero.
+Search and `mcp list --tools` check your server grants on every run and reuse each server's tools for five minutes. Add `--refresh` to read them again. If some servers need sign-in, the command names them on stderr and succeeds when the other servers respond. If every queried server needs sign-in or any query fails for another reason, the command exits nonzero.
 
 If the server asks for provider consent, run `ach-cli mcp login <server>` with your personal login, approve access in the browser, and retry.
 
@@ -47,7 +47,7 @@ from ACH's OAuth metadata. Send the MCP server URL (for example,
 user signs in and approves the provider. The client receives
 `authorization_pending` while consent is in progress.
 
-To call an A2A agent, find it with `ach-cli a2a list` or `ach-cli a2a search <words...>` and use
+To call an A2A agent, find it with `ach-cli a2a list` or `ach-cli search <words...>` and use
 `ach-cli a2a call <agent> '<message>'`. There is nothing to install. A call can take several
 minutes; meanwhile the agent's progress messages show on stderr.
 
@@ -122,7 +122,7 @@ Then list the servers in the tool to check the connection.
 
     ```bash
     ach-cli environment describe <environment>
-    ach-cli environment search <server>
+    ach-cli search <server> --kind mcp
     ```
 
 If none does, the server is not available to you. A platform admin adds it to

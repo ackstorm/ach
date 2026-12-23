@@ -555,12 +555,12 @@ func hydrateEnv(cmd *cobra.Command, in hydrateInputs, baseURL, bearer, effective
 		hc.ExtraHeaders = http.Header{"x-ach-environment": {effectiveEnv}}
 	}
 
-	// A full hydrate records the Environment version it was written at,
+	// A hydrate records the Environment version it was written at,
 	// fetched before writing so content that moves during the run reads as
 	// behind, never as up to date. A server without the endpoint leaves it
 	// unrecorded and the hydrate goes on.
 	var ver *state.EnvVersion
-	if !in.dryRun && !in.onlyRuntime && in.only == nil {
+	if !in.dryRun && !in.onlyRuntime {
 		ver, _ = fetchEnvVersion(cmd.Context(), hc, effectiveEnv)
 	}
 

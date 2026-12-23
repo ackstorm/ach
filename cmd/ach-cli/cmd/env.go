@@ -29,7 +29,6 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -72,7 +71,7 @@ describe gracefully degrades on 403 unauthorized_team — printing
 	}
 	parent.AddCommand(
 		newEnvListCmd(),
-		newEnvSearchCmd(),
+		newSearchShortcut(searchKinds[:len(searchKinds)-1]...),
 		newEnvDescribeCmd(),
 		newHydrateCmd(),
 		newEnvCloneCmd(),
@@ -113,55 +112,6 @@ func newEnvListCmd() *cobra.Command {
 	}
 	c.Flags().IntVar(&flagLimit, "limit", defaultEnvListLimit, "Per-page limit (server cap is 500)")
 	c.Flags().BoolVar(&flagAdmin, "admin", false, "List every environment, not only your teams' (admins only)")
-	registerCredFlags(c, &f)
-	registerOutputFlag(c, &out, "table", "json")
-	return c
-}
-
-// newEnvSearchCmd returns the `ach-cli environment search <text>` leaf. It reads the
-// same list as `environment list` — names only, no new endpoint — and matches it here.
-func newEnvSearchCmd() *cobra.Command {
-	var (
-		flagAdmin bool
-		f         credFlags
-		out       outputFlag
-	)
-	c := &cobra.Command{
-		Use:   "search <text>",
-		Short: "Find plugins, skills, MCP servers and more across your environments",
-		Long: `Find what your environments offer by name.
-
-Matches <text>, case-insensitively, against each environment's name and
-description and the name of every plugin, skill, instruction, prompt, artifact, MCP
-server, model and A2A agent it serves. Several words must all match.
-Only names are searched, not what is written inside a skill or plugin.
-`,
-		Example: `  ach-cli environment search finops
-  ach-cli environment search web design -o json`,
-		Args: cobra.MinimumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			hc, err := buildEnvHTTPClient(cmd, f)
-			if err != nil {
-				return err
-			}
-			envs, err := fetchAll[render.CatalogView](cmd.Context(), hc, "", func(c string) string {
-				return buildEnvListPath(defaultEnvListLimit, c, flagAdmin)
-			})
-			if err != nil {
-				return err
-			}
-			hits := render.Search(envs, strings.Join(args, " "))
-			if out.v == outputJSON {
-				if hits == nil {
-					hits = []render.SearchHit{}
-				}
-				return writeJSON(cmd.OutOrStdout(), hits)
-			}
-			_, _ = fmt.Fprint(cmd.OutOrStdout(), render.FormatSearch(hits))
-			return nil
-		},
-	}
-	c.Flags().BoolVar(&flagAdmin, "admin", false, "Search every environment, not only your teams' (admins only)")
 	registerCredFlags(c, &f)
 	registerOutputFlag(c, &out, "table", "json")
 	return c
@@ -325,19 +275,10 @@ func buildEnvListPath(limit int, cursor string, all bool) string {
 
 // findEnvironmentByName reads GET /platform/environments/{name}, which
 // applies the server's read rule (admins read any Environment, anyone
-// else needs a shared team → 403 unauthorized_team). A 404 maps to a
-// CodedError{General} "not found" hint; every other error passes through.
+// else needs a shared team → 403 unauthorized_team).
 func findEnvironmentByName(ctx context.Context, hc *httpclient.Client, name string) (render.EnvView, error) {
 	var view render.EnvView
 	err := hc.Do(ctx, http.MethodGet, pathEnvironments+"/"+url.PathEscape(name), nil, &view)
-	var sErr *httpclient.ServerError
-	if errors.As(err, &sErr) && sErr.Status == http.StatusNotFound {
-		return render.EnvView{}, &exit.CodedError{
-			Code: exit.General,
-			Msg: fmt.Sprintf("environment %q not found; run `ach-cli environment list` "+
-				"to see the Environments you can use", name),
-		}
-	}
 	return view, err
 }
 

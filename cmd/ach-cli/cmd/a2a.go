@@ -11,8 +11,6 @@ import (
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
-
-	"github.com/ackstorm/ach/internal/cli/render"
 )
 
 func newA2ACmd() *cobra.Command {
@@ -22,17 +20,16 @@ func newA2ACmd() *cobra.Command {
 		SuggestFor: []string{"agent", "agents"},
 		RunE:       helpOrUnknownSubcommand,
 	}
-	list := &cobra.Command{Use: "list", Short: "List agents visible to the active credential", Args: cobra.NoArgs}
-	search := &cobra.Command{
-		Use: "search [words...]", Short: "Find agents by name, description or skill; without words, list them all",
-		Args: cobra.ArbitraryArgs,
-	}
-	for _, c := range []*cobra.Command{list, search} {
-		var f credFlags
-		var out outputFlag
-		registerCredFlags(c, &f)
-		registerOutputFlag(c, &out, "table", "json")
-		c.RunE = func(cmd *cobra.Command, args []string) error {
+	parent.AddCommand(newA2AListCmd(), newSearchShortcut(a2aKind), newA2ACallCmd())
+	return parent
+}
+
+func newA2AListCmd() *cobra.Command {
+	var f credFlags
+	var out outputFlag
+	c := &cobra.Command{
+		Use: "list", Short: "List agents visible to the active credential", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			cr, err := resolveCred(cmd.Context(), f)
 			if err != nil {
 				return err
@@ -41,21 +38,11 @@ func newA2ACmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if len(args) > 0 {
-				query := strings.Join(args, " ")
-				targets = slices.DeleteFunc(targets, func(t runtimeTarget) bool {
-					return !render.MatchTerms(query, t.Name, t.Description, strings.Join(t.Skills, " "))
-				})
-			}
 			if out.v == outputJSON {
 				return writeJSON(cmd.OutOrStdout(), targets)
 			}
 			if len(targets) == 0 {
-				message := "No agents."
-				if len(args) > 0 {
-					message = "No matches."
-				}
-				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), message)
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "No agents.")
 				return nil
 			}
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
@@ -66,10 +53,11 @@ func newA2ACmd() *cobra.Command {
 				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\n", t.Name, description, skills)
 			}
 			return w.Flush()
-		}
+		},
 	}
-	parent.AddCommand(list, search, newA2ACallCmd())
-	return parent
+	registerCredFlags(c, &f)
+	registerOutputFlag(c, &out, "table", "json")
+	return c
 }
 
 func newA2ACallCmd() *cobra.Command {

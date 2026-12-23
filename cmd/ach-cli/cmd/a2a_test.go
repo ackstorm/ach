@@ -4,7 +4,6 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -14,7 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func TestA2ASearch(t *testing.T) {
+func TestA2AList(t *testing.T) {
 	envTestEnv(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -33,18 +32,10 @@ func TestA2ASearch(t *testing.T) {
 	defer srv.Close()
 	t.Setenv("ACH_KEY", testEK)
 	t.Setenv("ACH_URL", srv.URL)
-	out, _, _, err := executeCommand(t, newA2ACmd(), "search", "LEDGER", "foreCAST", "-o", "json")
-	var got []runtimeTarget
-	if err != nil || json.Unmarshal([]byte(out), &got) != nil || len(got) != 1 || got[0].Name != "accounting" {
-		t.Fatalf("search: %q, %v", out, err)
-	}
-	out, _, _, err = executeCommand(t, newA2ACmd(), "list")
-	if err != nil || !strings.Contains(out, "accounting") ||
+	out, _, _, err := executeCommand(t, newA2ACmd(), "list")
+	if err != nil || !strings.Contains(out, "accounting") || !strings.Contains(out, "Forecasts") ||
 		strings.Contains(out, "other") || strings.Contains(out, "unavailable") {
 		t.Fatalf("list: %q, %v", out, err)
-	}
-	if all, _, _, err := executeCommand(t, newA2ACmd(), "search"); err != nil || all != out {
-		t.Fatalf("search without words: %q, %v; want the list %q", all, err, out)
 	}
 }
 

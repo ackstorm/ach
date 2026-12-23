@@ -13,18 +13,25 @@ import (
 	"github.com/ackstorm/ach/internal/cli/state"
 )
 
+type envVersionResponse struct {
+	Environment string `json:"environment"`
+	Version     string `json:"version"`
+	Items       []struct {
+		Kind string `json:"kind"`
+		Name string `json:"name"`
+		Rev  string `json:"rev"`
+	} `json:"items"`
+}
+
+func postEnvVersion(ctx context.Context, hc *httpclient.Client, env string) (resp envVersionResponse, err error) {
+	err = hc.Do(ctx, http.MethodPost, "/platform/hydrate/version", map[string]string{"environment": env}, &resp)
+	return resp, err
+}
+
 // fetchEnvVersion asks the server for an Environment's version and items.
 func fetchEnvVersion(ctx context.Context, hc *httpclient.Client, env string) (*state.EnvVersion, error) {
-	var resp struct {
-		Version string `json:"version"`
-		Items   []struct {
-			Kind string `json:"kind"`
-			Name string `json:"name"`
-			Rev  string `json:"rev"`
-		} `json:"items"`
-	}
-	body := map[string]string{"environment": env}
-	if err := hc.Do(ctx, http.MethodPost, "/platform/hydrate/version", body, &resp); err != nil {
+	resp, err := postEnvVersion(ctx, hc, env)
+	if err != nil {
 		return nil, err
 	}
 	v := &state.EnvVersion{Version: resp.Version, Items: make(map[string]string, len(resp.Items))}

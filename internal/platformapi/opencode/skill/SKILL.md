@@ -90,6 +90,17 @@ ach-cli environment list
 If one the user needs is missing, they do not have access to it: an ACH administrator
 grants it.
 
+If the user named one MCP server, plugin or skill, find its Environment and install only
+that item:
+
+```bash
+ach-cli search <name>
+ach-cli environment hydrate <environment> --only mcp/<name> --target opencode   # or plugin/, skill/; -g for global
+```
+
+Never write the entry in `opencode.json` by hand, never use `opencode mcp add` for an ACH
+server, and never guess an Environment's name from the server's.
+
 ### Where to install: global or a folder
 
 Decide this with the user before every install, and say in one sentence where it will be
@@ -135,7 +146,7 @@ ach-cli a2a list
 timeout 900 ach-cli a2a call <agent> '<message>'
 ```
 
-`ach-cli mcp search` never shows agents, and calling one needs no hydrate. A call can take
+Calling an agent needs no hydrate. A call can take
 several minutes: run it in the background and tell the user. Its stderr shows the agent's
 progress (`[02:05] Still working...`); the reply comes on stdout when it ends. An agent that is not in the list: tell the user it was not found. A hydrated
 Environment also writes each agent as an MCP server named `a2a-<agent>`: until the user signs
