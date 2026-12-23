@@ -100,6 +100,8 @@ func TestQuota_MCPToolsCallLimited(t *testing.T) {
 	upstream, rec := upstreamSpy()
 	defer upstream.Close()
 	deps, _ := quotaDeps(t, upstream, mcpQuota(db.BackendQuotaRow{Name: "q", Limits: daily(db.ScopePerUser, 2)}))
+	logger, logs := capturedLog()
+	deps.Deps.Logger = logger
 	h := HandlerMCP(deps)
 
 	other := middleware.KeyContext{KeyType: keys.PrefixEk, OwnerEmail: "u@e", Environment: "no-such-env"}
@@ -120,6 +122,12 @@ func TestQuota_MCPToolsCallLimited(t *testing.T) {
 	}
 	if s, err := strconv.Atoi(w.Header().Get("Retry-After")); err != nil || s <= 0 {
 		t.Errorf("Retry-After = %q, want seconds > 0", w.Header().Get("Retry-After"))
+	}
+	if want := "the daily perUser call quota (2 calls) of BackendQuota/q is reached"; !strings.Contains(w.Body.String(), want) {
+		t.Errorf("body = %s, want %q", w.Body.String(), want)
+	}
+	if want := `msg="forwarder: quota reached; refusing" quota=q limit="daily perUser" calls=2 owner=u@e`; strings.Count(logs.String(), want) != 1 {
+		t.Errorf("logs = %s, want one %q", logs.String(), want)
 	}
 	if rec.Calls() != 2 {
 		t.Errorf("upstream calls = %d, want 2", rec.Calls())

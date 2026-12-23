@@ -22,6 +22,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 - `ach-cli a2a call` and `ach-cli mcp call` show the progress messages the agent or server sends while they wait: in the spinner on a terminal, and as `[02:05] Still working...` lines on stderr without one, so an assistant can tell a long call is alive. stdout carries only the result.
 - `ach-cli a2a search` without words lists every agent, like `ach-cli a2a list`, instead of failing.
 - The OpenCode bootstrap skill and the `ach-cli` plugin's skill tell the assistant to find an agent with `ach-cli a2a list` and call it with `ach-cli a2a call`, with nothing to install.
+- A call refused by a `BackendQuota` says how many calls the limit allows (`the daily perUser call quota (10 calls) of BackendQuota/image-generator is reached; it resets at …`), and the forwarder logs who was refused (`forwarder: quota reached; refusing`, with `owner`, `team`, `quota` and `limit`).
 
 ## [1.4.3] - 2026-12-19
 
