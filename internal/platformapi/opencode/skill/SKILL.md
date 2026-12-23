@@ -5,7 +5,7 @@ description: Entry point to the organization's AI platform (ACH) at {{base}}. En
 
 # {{provider}} platform (ACH): first setup
 
-The organization's gateway for models, MCP servers, skills and plugins is ACH, at
+The organization's gateway for models, MCP servers, A2A agents, skills and plugins is ACH, at
 `{{base}}`. The user is already signed in to it in this OpenCode: the models of the
 `{{provider}}` provider come from ACH through single sign-on, with no API key. If they
 stop working, the user signs in again with `opencode auth login {{provider}}` (OpenCode
@@ -111,6 +111,21 @@ breaks that session. For anything else (another Environment, a folder per projec
 keys), run `ach-cli --skill`.
 
 {{/default_env}}
+### Call an agent (A2A)
+
+An agent is called, not installed. Find it and call it from the shell:
+
+```bash
+ach-cli a2a list
+timeout 900 ach-cli a2a call <agent> '<message>'
+```
+
+`ach-cli mcp search` never shows agents, and calling one needs no hydrate. A call can take
+several minutes and prints nothing until it ends: run it in the background and tell the
+user. An agent that is not in the list: tell the user it was not found. A hydrated
+Environment also writes each agent as an MCP server named `a2a-<agent>`: until the user signs
+in to it, it may not show in the session at all; use `ach-cli a2a call`.
+
 ### Sign in to MCP servers
 
 `opencode mcp list` shows which servers need sign-in. Over SSH, have the user run

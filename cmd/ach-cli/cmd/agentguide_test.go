@@ -35,6 +35,11 @@ func TestAgentGuide_PrintsTheShippedSkill(t *testing.T) {
 	if !strings.Contains(got, "| install |") {
 		t.Fatal("the routing table lost its labels")
 	}
+	for _, command := range []string{"ach-cli a2a list", "ach-cli a2a call"} {
+		if !strings.Contains(got, command) {
+			t.Errorf("--skill does not mention %q", command)
+		}
+	}
 }
 
 func TestAgentGuide_HelpPointsAgentsAtIt(t *testing.T) {

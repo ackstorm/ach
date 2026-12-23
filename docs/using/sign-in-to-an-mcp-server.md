@@ -39,7 +39,9 @@ from ACH's OAuth metadata. Send the MCP server URL (for example,
 user signs in and approves the provider. The client receives
 `authorization_pending` while consent is in progress.
 
-For an A2A agent, use `ach-cli a2a search <words...>` and `ach-cli a2a call <agent> '<message>'`.
+To call an A2A agent, find it with `ach-cli a2a list` or `ach-cli a2a search <words...>` and use
+`ach-cli a2a call <agent> '<message>'`. There is nothing to install. A call can take several
+minutes.
 
 ## Configure a server in your coding tool
 

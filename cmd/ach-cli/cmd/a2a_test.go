@@ -43,6 +43,9 @@ func TestA2ASearch(t *testing.T) {
 		strings.Contains(out, "other") || strings.Contains(out, "unavailable") {
 		t.Fatalf("list: %q, %v", out, err)
 	}
+	if all, _, _, err := executeCommand(t, newA2ACmd(), "search"); err != nil || all != out {
+		t.Fatalf("search without words: %q, %v; want the list %q", all, err, out)
+	}
 }
 
 func TestA2ACallUsesBridge(t *testing.T) {

@@ -187,6 +187,7 @@ ach-cli mcp describe <server.tool>
 ach-cli mcp call <server.tool> - -o json < args.json
 ach-cli mcp login <server>   # when the provider asks for consent
 ach-cli mcp auth <server> --device   # approve from another device
+ach-cli a2a list             # agents: called, not installed
 ach-cli a2a search <words...>
 ach-cli a2a call <agent> '<message>'`}
               />

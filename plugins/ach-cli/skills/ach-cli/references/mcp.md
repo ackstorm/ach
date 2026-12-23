@@ -47,7 +47,7 @@ as that account. "<account> has no access to the MCP server <name>" means the
 account is not granted that server in any Environment: an administrator has to
 grant it.
 
-For an A2A agent, search by name, description or skill, then send a message:
+For an A2A agent, list them or search by name, description or skill, then send a message:
 
 ```bash
 ach-cli a2a list

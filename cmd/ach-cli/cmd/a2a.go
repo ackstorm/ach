@@ -24,8 +24,8 @@ func newA2ACmd() *cobra.Command {
 	}
 	list := &cobra.Command{Use: "list", Short: "List agents visible to the active credential", Args: cobra.NoArgs}
 	search := &cobra.Command{
-		Use: "search <words...>", Short: "Find agents by name, description or skill",
-		Args: cobra.MinimumNArgs(1),
+		Use: "search [words...]", Short: "Find agents by name, description or skill; without words, list them all",
+		Args: cobra.ArbitraryArgs,
 	}
 	for _, c := range []*cobra.Command{list, search} {
 		var f credFlags
