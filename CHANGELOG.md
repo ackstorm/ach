@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-23
+
 ### Breaking
 
 - `ach-cli mcp call -o json` and `ach-cli a2a call -o json` print one object of ACH's own, `{"tool":…,"isError":…,"output":…}` (`agent` in place of `tool` for `a2a call`), instead of the raw MCP result. `output` holds the tool's structured content, or its text when there is none, nested as JSON when it is a JSON object or list. A script that read `.structuredContent` or `.content[0].text` reads `.output`.
