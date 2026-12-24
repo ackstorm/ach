@@ -58,6 +58,20 @@ type HydrateRequest struct {
 	Environment string `json:"environment"`
 }
 
+// intentExtra reads ?intent=, what the client will do with the manifest, and
+// returns it as the audit field hydrate.intent; nil when absent (older clients
+// send none). The server cannot tell a describe or a dry run from an install.
+func intentExtra(r *http.Request) (map[string]string, bool) {
+	switch intent := r.URL.Query().Get("intent"); intent {
+	case "":
+		return nil, true
+	case "describe", "preview", "install":
+		return map[string]string{"hydrate.intent": intent}, true
+	default:
+		return nil, false
+	}
+}
+
 // RuntimeItem is one entry in the runtime block (Hub §15.2 / D-17).
 // `id` is the resource name (DNS-1123 — stable across reconciles).
 // `endpoint` points at the ACH Forwarder ingress for the kind (Phase 4
@@ -166,6 +180,7 @@ func emptyContext() ContextBlock {
 // Error matrix (Hub §15.1):
 //
 //   - 400 invalid_argument          — body has unknown fields / non-JSON
+//   - 400 invalid_argument          — ?intent= is not describe, preview or install
 //   - 400 missing_environment       — pk_ caller, body.environment is empty
 //   - 401 invalid_key_type          — caller is neither pk_ nor ek_ (defensive)
 //   - 403 wrong_environment         — ek_ caller, body.environment != keyCtx.Environment
@@ -197,7 +212,14 @@ func HydrateHandler(deps Deps) http.HandlerFunc {
 			return
 		}
 
-		env, envName, ok := resolveEnvironment(w, r, deps, req)
+		extra, valid := intentExtra(r)
+		if !valid {
+			render.Error(w, http.StatusBadRequest, "invalid_argument",
+				"intent must be describe, preview or install", reqID)
+			return
+		}
+
+		env, envName, ok := resolveEnvironment(w, r, deps, req, extra)
 		if !ok {
 			return
 		}
@@ -247,6 +269,7 @@ func HydrateHandler(deps Deps) http.HandlerFunc {
 				RequestID: reqID,
 				KeyID:     keyCtx.KeyID,
 				Target:    &audit.Target{Kind: "environment", Name: envName},
+				Extra:     extra,
 			})
 		}
 
@@ -256,8 +279,9 @@ func HydrateHandler(deps Deps) http.HandlerFunc {
 
 // resolveEnvironment applies the hydrate caller rules: a pk_ names the
 // Environment, an ek_ is bound to one, and a non-admin caller must share a
-// team with it. It writes the error response itself and returns ok=false.
-func resolveEnvironment(w http.ResponseWriter, r *http.Request, deps Deps, req HydrateRequest) (*db.EnvironmentRow, string, bool) {
+// team with it. It writes the error response itself and returns ok=false;
+// refusals are audited through deps.Audit with extra attached.
+func resolveEnvironment(w http.ResponseWriter, r *http.Request, deps Deps, req HydrateRequest, extra map[string]string) (*db.EnvironmentRow, string, bool) {
 	ctx := r.Context()
 	reqID := middleware.RequestIDFromCtx(ctx)
 	actor := middleware.ActorFromCtx(ctx)
@@ -281,6 +305,7 @@ func resolveEnvironment(w http.ResponseWriter, r *http.Request, deps Deps, req H
 					Actor:     actor,
 					RequestID: reqID,
 					KeyID:     keyCtx.KeyID,
+					Extra:     extra,
 				})
 			}
 			render.Error(w, http.StatusBadRequest, audit.OutcomeMissingEnvironment,
@@ -298,6 +323,7 @@ func resolveEnvironment(w http.ResponseWriter, r *http.Request, deps Deps, req H
 					RequestID: reqID,
 					KeyID:     keyCtx.KeyID,
 					Target:    &audit.Target{Kind: "environment", Name: req.Environment},
+					Extra:     extra,
 				})
 			}
 			render.Error(w, http.StatusForbidden, audit.OutcomeWrongEnvironment,
@@ -343,6 +369,7 @@ func resolveEnvironment(w http.ResponseWriter, r *http.Request, deps Deps, req H
 					RequestID: reqID,
 					KeyID:     keyCtx.KeyID,
 					Target:    &audit.Target{Kind: "environment", Name: envName},
+					Extra:     extra,
 				})
 			}
 			render.Error(w, http.StatusServiceUnavailable, audit.OutcomeLitellmUnreachable,
@@ -358,6 +385,7 @@ func resolveEnvironment(w http.ResponseWriter, r *http.Request, deps Deps, req H
 					RequestID: reqID,
 					KeyID:     keyCtx.KeyID,
 					Target:    &audit.Target{Kind: "environment", Name: envName},
+					Extra:     extra,
 				})
 			}
 			render.Error(w, http.StatusForbidden, audit.OutcomeUnauthorizedTeam,

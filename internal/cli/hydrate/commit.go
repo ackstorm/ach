@@ -213,8 +213,12 @@ func newCommit(opts Opts) (*commit, error) {
 		Verbose: opts.Verbose,
 		Stderr:  opts.Stderr,
 	}
+	intent := "install"
+	if opts.DryRun {
+		intent = "preview"
+	}
 	c.fetcher = func(ctx context.Context, environment string) (*manifest.Manifest, error) {
-		return manifest.Fetch(ctx, hc, environment)
+		return manifest.Fetch(ctx, hc, environment, intent)
 	}
 
 	// Read the TEST-ONLY SIGKILL injection seam value exactly once.

@@ -177,11 +177,24 @@ connector re-reads the Directory API on refresh); 204. The `/token` refresh and
 console revalidation never enrol, by design: the per-team LiteLLM lookups stay
 off the hourly path.
 
+## Hydrate intent
+
+`POST /platform/hydrate` takes an optional `?intent=describe|preview|install`:
+what the client does with the manifest (`environment describe` and
+`hydrate --raw`, `hydrate --dry-run`, a hydrate). Every `platform.hydrate`
+audit event, refusals included, carries it as `hydrate.intent`; a request
+without it (an older `ach-cli`, ach-agent) gets events without the field, and
+any other value answers 400 `invalid_argument`. It is a query parameter
+because the body is decoded with `DisallowUnknownFields`: a new body field
+would make every older server refuse the hydrate.
+
 ## Environment version
 
 `POST /platform/hydrate/version` takes the hydrate body (`{"environment": …}`)
 and the same caller rules (a `pk_` names the Environment, an `ek_` is bound to
-one, a non-admin needs a shared team). It answers
+one, a non-admin needs a shared team), and writes no audit event: a full
+hydrate calls it before `POST /platform/hydrate`, which records the request and
+any refusal. It answers
 `{environment, version, items[{kind, name, rev}]}`: every item the environment lists
 (`prompt|instruction|plugin|artifact|skill|model|mcp|a2a`, sorted by kind then name), `rev`
 the revision it serves (the content row's `upstream_rev`; a `name@marketplace`

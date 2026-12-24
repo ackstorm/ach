@@ -117,7 +117,9 @@ func Decode(r io.Reader) (*Manifest, error) {
 // httpclient.Client, buffers the response body, and runs Decode on it.
 // `environment` is sent as `{"environment": "<env>"}` in the request
 // body; when empty (ek_ + no --environment), an empty object `{}` is
-// sent. Non-2xx responses surface as *httpclient.ServerError via
+// sent. `intent` (describe, preview or install) goes in ?intent= for the
+// server's audit; a query parameter, because an older server's strict body
+// decode would refuse a new field. Non-2xx responses surface as *httpclient.ServerError via
 // DoRaw — the caller layer (07-W1-06) maps that envelope to the
 // appropriate Phase 6 exit code per D-13.
 //
@@ -128,14 +130,14 @@ func Decode(r io.Reader) (*Manifest, error) {
 // the manifest contract is strict per §15.2); (2) the buffered-body
 // path keeps Decode unit-testable directly against examples/hydrate.json
 // without an httptest.Server in the loop.
-func Fetch(ctx context.Context, client *httpclient.Client, environment string) (*Manifest, error) {
+func Fetch(ctx context.Context, client *httpclient.Client, environment, intent string) (*Manifest, error) {
 	var body any
 	if environment != "" {
 		body = map[string]string{"environment": environment}
 	} else {
 		body = struct{}{}
 	}
-	resp, err := client.DoRaw(ctx, http.MethodPost, "/platform/hydrate", body)
+	resp, err := client.DoRaw(ctx, http.MethodPost, "/platform/hydrate?intent="+intent, body)
 	if err != nil {
 		return nil, err
 	}

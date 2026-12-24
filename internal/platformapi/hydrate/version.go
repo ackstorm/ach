@@ -39,6 +39,9 @@ type VersionItem struct {
 // VersionHandler serves POST /platform/hydrate/version with the hydrate
 // endpoint's caller rules.
 func VersionHandler(deps Deps) http.HandlerFunc {
+	// No audit event here: POST /platform/hydrate records a hydrate and its
+	// refusals, and a full hydrate calls both routes.
+	deps.Audit = nil
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
 		reqID := middleware.RequestIDFromCtx(ctx)
@@ -50,7 +53,7 @@ func VersionHandler(deps Deps) http.HandlerFunc {
 				"request body must be valid JSON with no unknown fields", reqID)
 			return
 		}
-		env, envName, ok := resolveEnvironment(w, r, deps, req)
+		env, envName, ok := resolveEnvironment(w, r, deps, req, nil)
 		if !ok {
 			return
 		}

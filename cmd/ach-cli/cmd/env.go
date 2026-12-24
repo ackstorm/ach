@@ -289,7 +289,7 @@ func callHydrate(ctx context.Context, hc *httpclient.Client, name string) (*rend
 	body := struct {
 		Environment string `json:"environment"`
 	}{Environment: name}
-	resp, err := hc.DoRaw(ctx, http.MethodPost, "/platform/hydrate", body)
+	resp, err := hc.DoRaw(ctx, http.MethodPost, "/platform/hydrate?intent=describe", body)
 	if err != nil {
 		return nil, err
 	}

@@ -4,6 +4,14 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Added
+
+- `platform.hydrate` audit events carry `hydrate.intent`: `describe` for `ach-cli environment describe` and `hydrate --raw`, `preview` for `hydrate --dry-run`, `install` for a hydrate. Counting `created` events no longer mixes a look at an Environment with an install: filter on `hydrate.intent=install`. Older `ach-cli` versions send no intent, and their events have no field.
+
+### Changed
+
+- `POST /platform/hydrate/version` writes no audit event. A refused hydrate was recorded twice, once per route; it is now recorded once. A refused `ach-cli environment status` is no longer audited.
+
 ### Fixed
 
 - The console's How-to page names the install's default model (`genai.defaultModel`, `ACH_GENAI_DEFAULT_MODEL` in `ach lite`) when you have access to it, else your first model. It always said `ackstorm.fast`. Its chat card carries the install's brand name.
