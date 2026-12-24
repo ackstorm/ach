@@ -318,7 +318,7 @@ func TestEnv_Describe_HappyPath(t *testing.T) {
 		// Verify body shape.
 		var body map[string]string
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		if body["environment"] != "demo" {
+		if body["environment"] != "demo" || r.URL.Query().Get("intent") != "describe" {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}

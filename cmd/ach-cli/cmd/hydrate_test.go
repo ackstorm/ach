@@ -88,7 +88,7 @@ func newHydrateMock(t *testing.T, body []byte) *hydrateMock {
 		buf := make([]byte, 4096)
 		n, _ := r.Body.Read(buf)
 		body0 = string(buf[:n])
-		if r.URL.Path != "/platform/hydrate" {
+		if r.URL.Path != "/platform/hydrate" || r.URL.Query().Get("intent") != "describe" {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}

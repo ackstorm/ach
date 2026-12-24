@@ -1094,7 +1094,7 @@ func runHydrateRaw(cmd *cobra.Command, baseURL, bearer, effectiveEnv string, ver
 		body = struct{}{}
 	}
 	hc := newAPIClient(baseURL, bearer, hydrateHTTPClient, verbose, cmd.ErrOrStderr())
-	resp, err := hc.DoRaw(cmd.Context(), http.MethodPost, "/platform/hydrate", body)
+	resp, err := hc.DoRaw(cmd.Context(), http.MethodPost, "/platform/hydrate?intent=describe", body)
 	if err != nil {
 		return mapHydrateError(err)
 	}

@@ -212,11 +212,12 @@ func TestDecode_UnknownField_Rejects(t *testing.T) {
 // POST to /platform/hydrate with body `{"environment": "<env>"}` when
 // the environment arg is non-empty.
 func TestFetch_PostShape_BuildsCorrectBody(t *testing.T) {
-	var gotMethod, gotPath string
+	var gotMethod, gotPath, gotIntent string
 	var gotBody map[string]string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotMethod = r.Method
 		gotPath = r.URL.Path
+		gotIntent = r.URL.Query().Get("intent")
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
 			t.Errorf("server: read body: %v", err)
@@ -230,7 +231,7 @@ func TestFetch_PostShape_BuildsCorrectBody(t *testing.T) {
 	defer srv.Close()
 
 	c := &httpclient.Client{BaseURL: srv.URL, APIKey: "pk_test"}
-	m, err := manifest.Fetch(context.Background(), c, "demo")
+	m, err := manifest.Fetch(context.Background(), c, "demo", "install")
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
@@ -242,6 +243,9 @@ func TestFetch_PostShape_BuildsCorrectBody(t *testing.T) {
 	}
 	if gotBody["environment"] != "demo" {
 		t.Errorf("body = %+v, want {environment: demo}", gotBody)
+	}
+	if gotIntent != "install" {
+		t.Errorf("intent = %q, want install (in the query, not the body)", gotIntent)
 	}
 	if m.Environment != "demo" {
 		t.Errorf("decoded Environment = %q, want demo", m.Environment)
@@ -265,7 +269,7 @@ func TestFetch_EmptyEnvironment_SendsEmptyObject(t *testing.T) {
 	defer srv.Close()
 
 	c := &httpclient.Client{BaseURL: srv.URL, APIKey: "ek_test"}
-	if _, err := manifest.Fetch(context.Background(), c, ""); err != nil {
+	if _, err := manifest.Fetch(context.Background(), c, "", "install"); err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
 	if got := strings.TrimSpace(string(gotRaw)); got != "{}" {
@@ -287,7 +291,7 @@ func TestFetch_EnvironmentWithEscapes_Encodes(t *testing.T) {
 	defer srv.Close()
 
 	c := &httpclient.Client{BaseURL: srv.URL, APIKey: "pk_test"}
-	if _, err := manifest.Fetch(context.Background(), c, `weird"env`); err != nil {
+	if _, err := manifest.Fetch(context.Background(), c, `weird"env`, "install"); err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
 	if gotBody["environment"] != `weird"env` {
@@ -307,7 +311,7 @@ func TestFetch_ServerError_BubblesUp(t *testing.T) {
 	defer srv.Close()
 
 	c := &httpclient.Client{BaseURL: srv.URL, APIKey: "pk_test"}
-	_, err := manifest.Fetch(context.Background(), c, "demo")
+	_, err := manifest.Fetch(context.Background(), c, "demo", "install")
 	if err == nil {
 		t.Fatal("Fetch returned nil error on 401; want *httpclient.ServerError")
 	}
