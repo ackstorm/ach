@@ -15,6 +15,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 ### Fixed
 
 - The console's How-to page names the install's default model (`genai.defaultModel`, `ACH_GENAI_DEFAULT_MODEL` in `ach lite`) when you have access to it, else your first model. It always said `ackstorm.fast`. Its chat card carries the install's brand name.
+- `ach lite` finishes cleaning up a removed resource after a restart. If ACH restarted before the cleanup ended, a removed Environment stayed active, and its people and keys kept their access. An Environment already stuck this way is not cleaned up: add its file back, wait until it is available, then remove it.
 
 ## [1.5.2] - 2026-12-23
 
