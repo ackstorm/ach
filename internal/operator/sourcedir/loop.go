@@ -216,11 +216,23 @@ func (l *Loop) sync(ctx context.Context) error {
 		}
 		o.SetNamespace(k.name.Namespace)
 		o.SetName(k.name.Name)
-		if err := l.Client.Delete(ctx, o); err != nil && !apierrors.IsNotFound(err) {
+		err = l.Client.Get(ctx, k.name, o)
+		if err == nil && o.GetDeletionTimestamp() != nil {
+			continue
+		}
+		if err == nil {
+			err = l.Client.Delete(ctx, o)
+		}
+		if apierrors.IsNotFound(err) {
+			delete(l.applied, k)
+			continue
+		}
+		if err != nil {
 			return fmt.Errorf("sourcedir: delete %s %s: %w", k.kind, k.name.Name, err)
 		}
-		delete(l.applied, k)
-		changed = true
+		// Owned until its finalizers drain, so the state file carries a pending
+		// cleanup over a restart. No hash: a re-added file is applied again.
+		l.applied[k], changed = "", true
 	}
 	if changed {
 		for _, s := range skipped {

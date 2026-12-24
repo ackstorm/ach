@@ -4,6 +4,7 @@ package sourcedir
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -151,6 +152,7 @@ type recorder struct {
 	c     client.Client
 	mu    sync.Mutex
 	calls map[string]int
+	stuck bool // the cleanup fails
 }
 
 func (r *recorder) Reconcile(ctx context.Context, req reconcile.Request) (reconcile.Result, error) {
@@ -162,6 +164,9 @@ func (r *recorder) Reconcile(ctx context.Context, req reconcile.Request) (reconc
 		return reconcile.Result{}, client.IgnoreNotFound(err)
 	}
 	if !p.DeletionTimestamp.IsZero() {
+		if r.stuck {
+			return reconcile.Result{}, errors.New("cleanup failed")
+		}
 		p.Finalizers = nil
 		return reconcile.Result{}, r.c.Update(ctx, &p)
 	}
@@ -290,7 +295,7 @@ func TestLoopGuards(t *testing.T) {
 	if err := l.sync(ctx); err != nil { // deletes; the finalizer holds it
 		t.Fatal(err)
 	}
-	write(t, dir, "p.yaml", strings.ReplaceAll(prompt, "%REF%", "v2"))
+	write(t, dir, "p.yaml", strings.ReplaceAll(prompt, "%REF%", "main"))
 	if err := l.sync(ctx); err != nil {
 		t.Fatalf("a re-add during deletion blocked the folder: %v", err)
 	}
@@ -299,7 +304,7 @@ func TestLoopGuards(t *testing.T) {
 		t.Fatal(err)
 	}
 	var p achv1alpha1.Prompt
-	if err := c.Get(ctx, client.ObjectKey{Namespace: "ach", Name: "p1"}, &p); err != nil || p.Spec.GitHub.Ref != "v2" {
+	if err := c.Get(ctx, client.ObjectKey{Namespace: "ach", Name: "p1"}, &p); err != nil || p.DeletionTimestamp != nil {
 		t.Fatalf("re-added object not created: err=%v ref=%q", err, p.Spec.GitHub.Ref)
 	}
 }
@@ -366,6 +371,32 @@ func TestLoopStateSurvivesRestart(t *testing.T) {
 	var gone achv1alpha1.Prompt
 	if err := l.Client.Get(ctx, client.ObjectKey{Namespace: "ach", Name: "p1"}, &gone); err == nil || rec.count("p1") == 0 {
 		t.Fatalf("deleted while down: cleanup not run (err=%v, calls=%d)", err, rec.count("p1"))
+	}
+	write(t, dir, "p.yaml", strings.ReplaceAll(prompt, "%REF%", "main"))
+
+	// Deleted while up, restarted before its cleanup finished: still deleted.
+	l, rec = start()
+	l.pass(ctx)
+	if err := os.Remove(filepath.Join(dir, "p.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	rec.stuck = true
+	if err := l.sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	l.pass(ctx)
+	l, rec = start()
+	if p := get(l); p.DeletionTimestamp.IsZero() {
+		t.Fatal("restarted during cleanup: not being deleted")
+	}
+	l.pass(ctx)
+	if err := l.Client.Get(ctx, client.ObjectKey{Namespace: "ach", Name: "p1"}, &gone); err == nil || rec.count("p1") == 0 {
+		t.Fatalf("restarted during cleanup: cleanup not run (err=%v, calls=%d)", err, rec.count("p1"))
+	}
+	// Gone: the next start does not bring it back.
+	l, _ = start()
+	if err := l.Client.Get(ctx, client.ObjectKey{Namespace: "ach", Name: "p1"}, &gone); err == nil {
+		t.Fatal("cleaned up, then back after a restart")
 	}
 	write(t, dir, "p.yaml", strings.ReplaceAll(prompt, "%REF%", "main"))
 
