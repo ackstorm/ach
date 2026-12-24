@@ -30,6 +30,8 @@ export interface SessionMe {
   apps: ConsoleApp[];
   /** OpenCode provider id users sign in with (chart genai.providerName). */
   provider_name: string;
+  /** Default model of the install (chart genai.defaultModel); "" when unset. */
+  default_model: string;
   is_admin: boolean;
   /** Helm enterprise.enabled: false = Enterprise pages are marked "Enterprise only". */
   enterprise: boolean;

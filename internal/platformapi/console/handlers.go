@@ -77,6 +77,9 @@ type Deps struct {
 	// ProviderName is the OpenCode provider id (ACH_GENAI_PROVIDER_NAME) the
 	// HowTo page tells users to sign in with.
 	ProviderName string
+	// DefaultModel (ACH_GENAI_DEFAULT_MODEL) is the model the How-to page's
+	// snippets name; empty = the first one the caller sees.
+	DefaultModel string
 }
 
 // scopePersonal is the ?scope=personal capabilities value, and doubles as
@@ -108,6 +111,7 @@ func (d Deps) bootstrap(w http.ResponseWriter, r *http.Request) {
 		"chat_url":                    d.ChatURL,
 		"apps":                        d.visibleApps(ctx, kc),
 		"provider_name":               d.ProviderName,
+		"default_model":               d.DefaultModel,
 		"is_admin":                    kc.IsAdmin,
 		"enterprise":                  d.Enterprise,
 		"suspend_propagation_seconds": SuspendPropagationSeconds,

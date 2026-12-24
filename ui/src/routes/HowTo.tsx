@@ -11,8 +11,8 @@
 //                    x-mcp-servers) are kept but hidden.
 //   §3 API keys    — COLLAPSED by default (not every account may mint keys):
 //                    mint a key (link to the Keys tab) + curl/Python/TypeScript
-//                    to the `ackstorm.fast` model alias against the user's gateway.
-//   §4 No terminal — chat-UI card (ACKstorm Chat, hosted).
+//                    to the install's default model against the user's gateway.
+//   §4 No terminal — chat-UI card (hosted).
 //
 // PERSONALIZATION (no rebuild): the gateway base URL is read live from the
 // session (`me.endpoint` === settings.api_public_url, e.g. https://api.<domain>);
@@ -53,9 +53,6 @@ import { AUTH_HEADER, FALLBACK_API_BASE, KEY_PLACEHOLDER } from '@/lib/api-snipp
 import { TAB_PILL, TAB_PILL_LIST } from '@/lib/ui';
 import { useConfigStore } from '@/stores/config';
 import { useSessionStore } from '@/stores/session';
-
-// Featured model alias for the quickstart (locked copy — the standard alias).
-const MODEL_ALIAS = 'ackstorm.fast';
 
 // ── TOC ──────────────────────────────────────────────────────────────────────
 // Sticky in-page nav. NOTE: this app is a HASH router (#/howto), so the URL hash
@@ -147,13 +144,18 @@ export function HowTo() {
   const navigate = useNavigate();
 
   // Model picker: personalize the quickstart snippets with a real alias from the
-  // catalog. Defaults to the standard MODEL_ALIAS; the picked value is always
-  // kept as a valid option.
+  // catalog. Starts on the install's default model when the user has it, as
+  // OpenCode does, else on their first one.
   const modelsQuery = useModels();
   const catalogAliases = (modelsQuery.data?.models ?? [])
     .map((m) => m.name)
     .filter((n): n is string => typeof n === 'string' && n.length > 0);
-  const [pickedModel, setPickedModel] = useState<string>(MODEL_ALIAS);
+  const [chosenModel, setPickedModel] = useState('');
+  const defaultModel =
+    me?.default_model && catalogAliases.includes(me.default_model)
+      ? me.default_model
+      : (catalogAliases[0] ?? '<model>');
+  const pickedModel = chosenModel || defaultModel;
   const modelOptions = Array.from(new Set([pickedModel, ...catalogAliases]));
 
   // Live gateway base (api_public_url). Falls back to a neutral placeholder so
@@ -481,7 +483,7 @@ supports_websockets = false`,
           code: `# Qwen Code CLI → ACH gateway (OpenAI-compatible)
 export OPENAI_BASE_URL="${apiBase}/v1"
 export OPENAI_API_KEY="${KEY_PLACEHOLDER}"
-export OPENAI_MODEL="${MODEL_ALIAS}"
+export OPENAI_MODEL="${pickedModel}"
 
 qwen`,
           // Qwen Code has no custom-header option — OPENAI_API_KEY is sent as
@@ -885,7 +887,7 @@ qwen`,
             sub="Prefer a chat window over a shell? Use a browser UI and sign in with your company account."
           >
             <div className="grid gap-4 sm:grid-cols-2">
-              {/* ACKstorm Chat — hosted; only when a chat URL is configured */}
+              {/* Hosted chat; only when a chat URL is configured */}
               {chatUrl && (
               <a
                 href={chatUrl}
@@ -895,7 +897,7 @@ qwen`,
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-sans text-sm font-semibold text-text-primary">
-                    ACKstorm Chat
+                    {brandShort} Chat
                   </span>
                   <ExternalLink
                     className="size-4 text-primary"
@@ -905,7 +907,7 @@ qwen`,
                 <p className="font-sans text-sm leading-relaxed text-text-secondary">
                   Hosted chat UI, ready to use — sign in and pick{' '}
                   <span className="font-mono text-text-primary">
-                    {MODEL_ALIAS}
+                    {defaultModel}
                   </span>
                   . Nothing to install.
                 </p>

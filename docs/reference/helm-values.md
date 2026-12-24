@@ -157,7 +157,7 @@ What ACH tells GenAI clients (OpenCode) about itself.
 | `genai.providerName` | `ai-platform` | Provider id users sign in with. Lowercase letters, digits and `-`. Changing it signs every user out. |
 | `genai.opencodePluginSpec` | a pinned `git+https://github.com/ackstorm/opencode-oidc-provider.git` tag | Plugin OpenCode installs at sign-in; empty turns it off. |
 | `genai.opencodeExtraProviders` | `[]` | Other provider ids OpenCode may enable next to `providerName`. |
-| `genai.defaultModel` | `""` | Default model for the client, when the user has access to it. |
+| `genai.defaultModel` | `""` | Default model for the client and for the examples of the console's How-to page, when the user has access to it. |
 | `genai.defaultSmallModel` | `""` | Default small model, under the same condition. |
 | `genai.defaultEnvironment` | `""` | Environment the onboarding skill tells users to hydrate globally. |
 

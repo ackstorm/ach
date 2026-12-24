@@ -4,6 +4,10 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Fixed
+
+- The console's How-to page names the install's default model (`genai.defaultModel`, `ACH_GENAI_DEFAULT_MODEL` in `ach lite`) when you have access to it, else your first model. It always said `ackstorm.fast`. Its chat card carries the install's brand name.
+
 ## [1.5.2] - 2026-12-23
 
 ### Added

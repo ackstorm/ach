@@ -14,7 +14,7 @@ import type { ModelsSelection } from '@/hooks/use-capabilities';
 vi.mock('react-router', () => ({ useNavigate: () => () => {} }));
 vi.mock('@/stores/session', () => ({
   useSessionStore: (sel: (s: unknown) => unknown) =>
-    sel({ me: { endpoint: 'https://api.ackstorm.ai', provider_name: 'acme' } }),
+    sel({ me: { endpoint: 'https://api.ackstorm.ai', provider_name: 'acme', default_model: 'omega.model' } }),
 }));
 vi.mock('@/stores/config', () => ({
   useConfigStore: (sel: (s: unknown) => unknown) => sel({ config: {} }),
@@ -94,11 +94,20 @@ describe('HowTo — model picker', () => {
     setModels(['zeta.model', 'omega.model']);
     render(<HowTo />);
     const select = screen.getByRole('combobox', { name: 'Model' });
-    // The default curl tab shows the standard alias before any pick.
-    expect(screen.getByText(/"model": "ackstorm.fast"/)).toBeInTheDocument();
+    // The default curl tab shows the install's default model before any pick.
+    expect(screen.getByText(/"model": "omega.model"/)).toBeInTheDocument();
     fireEvent.change(select, { target: { value: 'zeta.model' } });
     // The visible curl snippet now carries the picked alias.
     expect(screen.getByText(/"model": "zeta.model"/)).toBeInTheDocument();
+  });
+});
+
+describe('HowTo — default model', () => {
+  it('names a model the user has when the default is not theirs', () => {
+    setModels(['zeta.model']);
+    const { container } = render(<HowTo />);
+    expect(screen.getByText(/"model": "zeta.model"/)).toBeInTheDocument();
+    expect(container.textContent).not.toContain('ackstorm.fast');
   });
 });
 

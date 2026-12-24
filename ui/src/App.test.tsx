@@ -58,6 +58,7 @@ const ME: SessionMe = {
   chat_url: '',
   apps: [],
   provider_name: 'ai-platform',
+  default_model: '',
 };
 
 // Spies stand in for the store boot actions so mounting App never fetches.

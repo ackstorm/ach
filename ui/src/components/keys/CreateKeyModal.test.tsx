@@ -117,6 +117,7 @@ describe('CreateKeyModal — form view', () => {
         chat_url: '',
         apps: [],
         provider_name: 'ai-platform',
+        default_model: '',
       },
     });
     setEnvironments([{ name: 'prod', status: 'Available' }]);

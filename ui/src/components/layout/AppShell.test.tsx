@@ -44,6 +44,7 @@ const ME: SessionMe = {
   endpoint: 'https://api.acme.ai',
   chat_url: 'https://chat.acme.ai',
   provider_name: 'ai-platform',
+  default_model: '',
   apps: [],
 };
 

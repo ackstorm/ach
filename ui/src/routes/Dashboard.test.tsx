@@ -61,6 +61,7 @@ function makeMe(overrides: Partial<SessionMe> = {}): SessionMe {
     chat_url: '',
     apps: [],
     provider_name: 'ai-platform',
+    default_model: '',
     ...overrides,
   };
 }
