@@ -357,10 +357,11 @@ func TestBootstrapReportsDisplayName(t *testing.T) {
 	d.DisplayName = func(*http.Request) string { return "John Doe" }
 	d.ChatURL = "https://chat.example.com"
 	d.ProviderName = "acme"
+	d.DefaultModel = "balanced"
 	rec := do(t, d, "/platform/console/bootstrap", pkCtx(t, "u@x.com", false))
 	var got map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &got)
-	if rec.Code != 200 || got["name"] != "John Doe" || got["chat_url"] != "https://chat.example.com" || got["provider_name"] != "acme" {
+	if rec.Code != 200 || got["name"] != "John Doe" || got["chat_url"] != "https://chat.example.com" || got["provider_name"] != "acme" || got["default_model"] != "balanced" {
 		t.Fatalf("%d %v", rec.Code, got)
 	}
 }

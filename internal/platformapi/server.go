@@ -330,7 +330,7 @@ func New(deps Deps) http.Handler {
 				return db.UserKeyAllowance(ctx, deps.Pool, email, deps.DefaultMaxKeys)
 			},
 			DisplayName: displayName,
-			ChatURL:     deps.ConsoleChatURL, Apps: deps.ConsoleApps, ProviderName: deps.GenAIProvider,
+			ChatURL:     deps.ConsoleChatURL, Apps: deps.ConsoleApps, ProviderName: deps.GenAIProvider, DefaultModel: deps.GenAIDefaultModel,
 			Audit: deps.Audit, Logger: deps.Logger,
 		})
 
