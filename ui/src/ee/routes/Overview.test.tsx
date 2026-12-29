@@ -148,6 +148,15 @@ describe('Overview v3', () => {
     expect(screen.getAllByText('Unavailable')).toHaveLength(2);
   });
 
+  it('with no usage in the period it says so, never that it is unavailable', () => {
+    state.context = { ...context(null, null), generation_count: 0, input_coverage: 0, input_summary: { mean: null, median: null, max: null }, invocations: [], invocation_count: 0, context_bands: [] };
+    state.workloads = { provenance: ok, runtimes: [] };
+    render(<MemoryRouter><Overview /></MemoryRouter>);
+    expect(screen.getAllByText('No usage yet')).toHaveLength(3);
+    expect(within(screen.getByRole('region', { name: 'Input and output activity' })).queryByText(/unavailable/i)).toBeNull();
+    expect(screen.queryByText('Client attribution is unavailable.')).toBeNull();
+  });
+
   it('while the evidence loads it says so, never that it is unavailable', () => {
     state.evidencePending = true;
     render(<MemoryRouter><Overview /></MemoryRouter>);
