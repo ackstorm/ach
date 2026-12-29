@@ -6,6 +6,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ### Added
 
+- `/ach-setup` in OpenCode and OpenChamber starts the ACH setup: sign in, then install your Environments. Before, you had to ask the agent in words.
 - `platform.hydrate` audit events carry `hydrate.intent`: `describe` for `ach-cli environment describe` and `hydrate --raw`, `preview` for `hydrate --dry-run`, `install` for a hydrate. Counting `created` events no longer mixes a look at an Environment with an install: filter on `hydrate.intent=install`. Older `ach-cli` versions send no intent, and their events have no field.
 
 ### Changed
@@ -14,6 +15,9 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ### Fixed
 
+- The sign-in pages no longer send you back to "your terminal": the sign-in can start in OpenChamber or any other app.
+- The OpenCode setup skill asks you to write "done" once you signed in. The agent could show a card that mentioned a button that did not exist, and wait.
+- Enterprise console: Overview says it is loading while the generation measurements arrive, where it said "unavailable".
 - The console's How-to page names the install's default model (`genai.defaultModel`, `ACH_GENAI_DEFAULT_MODEL` in `ach lite`) when you have access to it, else your first model. It always said `ackstorm.fast`. Its chat card carries the install's brand name.
 
 ## [1.5.2] - 2026-12-23

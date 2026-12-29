@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
   traces: { isError: false, data: { traces: [{ trace_id: 'trace-a', project_id: 'default', started_at: '2026-10-26T10:00:00Z', span_count: 3, status: 'unknown' }] as Array<{ trace_id: string; project_id: string; started_at: string; span_count: number; status: string; input_tokens?: number | null; output_tokens?: number | null }>, total_count: 44726, provenance: { state: 'available', reason: null } } },
   sessions: { isError: false, data: { sessions: [{ session_id: '128db405-aaaa-bbbb', project_id: 'default', last_activity_at: '2026-10-26T10:00:00Z', duration_ms: 754_000, turns: 13, input_tokens: 12000 as number | null, output_tokens: 450 as number | null, status: 'unknown' }], provenance: { state: 'available', reason: null } } },
   sessionSort: undefined as unknown,
+  evidencePending: false,
   tooLong: false,
 }));
 state.stats.data.budget.projection = projection;
@@ -26,7 +27,7 @@ vi.mock('@/stores/console-range', () => ({ useConsoleStats: () => state.stats, u
 vi.mock('@ee/hooks/use-traces', () => ({ useTraces: () => state.traces }));
 vi.mock('@ee/hooks/use-sessions', () => ({ useSessions: (_cursor: number, sort: unknown) => (state.sessionSort = sort, state.sessions) }));
 vi.mock('@/hooks/use-evidence-reports', () => ({
-  useEvidenceReport: (name: string) => ({ data: name === 'context' ? state.context : name === 'classification' ? state.classification : state.workloads, isPending: false }),
+  useEvidenceReport: (name: string) => ({ data: name === 'context' ? state.context : name === 'classification' ? state.classification : state.workloads, isPending: state.evidencePending }),
   useEvidenceWindow: () => ({ range: { start: '2026-10-01', end: '2026-10-27' }, tooLong: state.tooLong }),
   EVIDENCE_LIMIT_NOTICE: 'This view covers up to 31 days for now. Choose a shorter range.',
   sourceUnavailable: (p: { state: string; reason: string | null }) => p.state === 'not_instrumented' || Boolean(p.reason),
@@ -44,7 +45,7 @@ const context = (ratio: number | null, share: number | null) => ({
   skill_invocation_count: 2, subagent_invocation_count: null,
 });
 
-afterEach(() => { cleanup(); window.localStorage.clear(); state.context = undefined; state.workloads = undefined; state.classification = undefined; state.tooLong = false; });
+afterEach(() => { cleanup(); window.localStorage.clear(); state.context = undefined; state.workloads = undefined; state.classification = undefined; state.tooLong = false; state.evidencePending = false; });
 
 describe('Overview v3', () => {
   it('while pending renders the header, KPI frames and panel titles, not the session card', () => {
@@ -145,6 +146,14 @@ describe('Overview v3', () => {
     state.context = context(null, null);
     render(<MemoryRouter><Overview /></MemoryRouter>);
     expect(screen.getAllByText('Unavailable')).toHaveLength(2);
+  });
+
+  it('while the evidence loads it says so, never that it is unavailable', () => {
+    state.evidencePending = true;
+    render(<MemoryRouter><Overview /></MemoryRouter>);
+    expect(screen.getByText('Loading generation measurements…')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Input and output activity' })).toBeInTheDocument();
+    expect(screen.queryByText(/unavailable/i)).toBeNull();
   });
 
   it('shows remaining allowance and the backend projection to reset', () => {

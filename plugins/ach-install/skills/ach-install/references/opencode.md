@@ -30,7 +30,8 @@ Behind it:
   chat models under provider `providerName`, the optional default models, and
   ONE skill named `<providerName>-ach`: a short onboarding that installs
   `ach-cli`, signs in, lists Environments and hydrates
-  `genai.defaultEnvironment` globally. It also returns `tuiPlugins`
+  `genai.defaultEnvironment` globally. The `/ach-setup` command runs it. The
+  answer also carries `tuiPlugins`
   (`genai.opencodeTuiPlugins`), which the plugin keeps in the user's `cli.json`.
 - MCP servers are not in that config: they reach OpenCode only through a
   hydrated Environment (`ach-cli environment hydrate <env> --target opencode`).

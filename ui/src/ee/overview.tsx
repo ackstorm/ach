@@ -12,7 +12,7 @@ import { targetStatus, traceOutcome } from '@/lib/status';
 import { cacheStatus, inputStatus, ratioStatus, runtimeLabel, type TargetStatus } from '@/lib/observability-targets';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { usePersistedChoice } from '@/hooks/use-persisted-choice';
-import { Bars, Panel, Segmented, SkelRows, Swatch, TableDonut } from '@/components/analytics/ReportParts';
+import { Bars, Panel, Segmented, SkelPanel, SkelRows, Swatch, TableDonut } from '@/components/analytics/ReportParts';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { useTraces } from './hooks/use-traces';
 import { useSessions } from './hooks/use-sessions';
@@ -115,23 +115,24 @@ function useEvidence() {
   const { tooLong } = useEvidenceWindow();
   const context = contextQuery.data && !sourceUnavailable(contextQuery.data.provenance) ? contextQuery.data : undefined;
   const workloads = workloadsQuery.data && !sourceUnavailable(workloadsQuery.data.provenance) ? workloadsQuery.data : undefined;
-  return { contextQuery, workloadsQuery, context, workloads, tooLong };
+  return { contextQuery, workloadsQuery, context, workloads, tooLong, loading: !tooLong && contextQuery.isPending };
 }
 
 // The fourth KPI card: average generation input.
 export function EvidenceKpi() {
-  const { context } = useEvidence();
+  const { context, loading } = useEvidence();
   const summary = context?.input_summary;
-  return <div className="panel kpi"><div className="khead"><span className="badge">◎</span>Average generation input</div><div className="value">{abbreviate(summary?.mean)}</div><div className="delta">{context ? `${formatInt(context.input_coverage)} generations with input usage` : 'Generation measurements unavailable'}</div></div>;
+  return <div className="panel kpi"><div className="khead"><span className="badge">◎</span>Average generation input</div><div className="value">{abbreviate(summary?.mean)}</div><div className="delta">{context ? `${formatInt(context.input_coverage)} generations with input usage` : loading ? 'Loading generation measurements…' : 'Generation measurements unavailable'}</div></div>;
 }
 
 // Verified signals and the input/output hero, under the KPI row.
 export function EvidenceHero({ range }: { range: { start: string; end: string } }) {
-  const { context, tooLong } = useEvidence();
+  const { context, tooLong, loading } = useEvidence();
   const ratio = context?.token_ratio?.uncached_value ?? null;
   const share = context?.cache_read_share?.value ?? null;
   const reasoning = context?.reasoning?.share ?? null;
   const summary = context?.input_summary;
+  if (loading) return <SkelPanel title="Input and output activity" />;
   return <>
     {context && !tooLong && <Signals context={context} />}
     {tooLong ? <section className="panel report-gap"><p className="report-notice">{EVIDENCE_LIMIT_NOTICE}</p></section> : <section className="panel ratio-hero" aria-label="Input and output activity">
