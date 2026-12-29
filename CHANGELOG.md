@@ -11,6 +11,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ### Changed
 
+- OpenCode and OpenChamber offer "SSO (device code)" first when you sign in to the provider, and "SSO (browser)" second. The device code also works when OpenCode runs on another machine, such as a Coder workspace. The chart's default `genai.opencodePluginSpec` is `v0.5.1`.
 - `POST /platform/hydrate/version` writes no audit event. A refused hydrate was recorded twice, once per route; it is now recorded once. A refused `ach-cli environment status` is no longer audited.
 
 ### Fixed
