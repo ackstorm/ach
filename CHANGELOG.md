@@ -17,6 +17,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 - The sign-in pages no longer send you back to "your terminal": the sign-in can start in OpenChamber or any other app.
 - The OpenCode setup skill asks you to write "done" once you signed in. The agent could show a card that mentioned a button that did not exist, and wait.
+- When an MCP server needs your permission, `ach-cli` gives the sign-in command with `--device`. The command it gave before returned to `127.0.0.1`, so in a Coder workspace or over SSH the sign-in never finished and an agent running it hung.
 - Enterprise console: Overview says it is loading while the generation measurements arrive, where it said "unavailable".
 - The console's How-to page names the install's default model (`genai.defaultModel`, `ACH_GENAI_DEFAULT_MODEL` in `ach lite`) when you have access to it, else your first model. It always said `ackstorm.fast`. Its chat card carries the install's brand name.
 

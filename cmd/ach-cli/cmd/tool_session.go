@@ -74,7 +74,7 @@ const mcpAuthRequiredStatus = "auth_required"
 var errMCPAuthRequired = errors.New("provider sign-in required")
 
 func mcpAuthRequired(server string) error {
-	return fmt.Errorf("%w: run ach-cli mcp login %s", errMCPAuthRequired, server)
+	return fmt.Errorf("%w: run ach-cli mcp login %s --device", errMCPAuthRequired, server)
 }
 
 func listRuntimeTools(ctx context.Context, cs *toolSession, server string) ([]*mcp.Tool, error) {

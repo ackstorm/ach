@@ -22,9 +22,9 @@ Search takes one or more words, and every word must match the tool or its server
 
 Search and `mcp list --tools` check your server grants on every run and reuse each server's tools for five minutes. Add `--refresh` to read them again. If some servers need sign-in, the command names them on stderr and succeeds when the other servers respond. If every queried server needs sign-in or any query fails for another reason, the command exits nonzero.
 
-If the server asks for provider consent, run `ach-cli mcp login <server>` with your personal login, approve access in the browser, and retry.
+If the server asks for provider consent, run `ach-cli mcp login <server> --device` with your personal login. Open the verification URL in any browser, confirm the short code, and approve provider access. The terminal waits for approval; then retry.
 
-Over SSH, run `ach-cli mcp auth <server> --device`. Open the verification URL in any browser, confirm the short code, and approve provider access. The terminal waits for approval. To use callback paste, run `ach-cli mcp auth <server> --no-browser` and paste the final loopback URL into the waiting terminal.
+On your own computer you can leave out `--device`: the browser opens and returns to the terminal by itself. To use callback paste, run `ach-cli mcp auth <server> --no-browser` and paste the final loopback URL into the waiting terminal.
 
 The browser must be signed in to ACH with the same account as your ACH
 profile. If it is signed in as someone else, ACH refuses the sign-in and says

@@ -114,8 +114,8 @@ func TestMCPInventoryCacheOutcomes(t *testing.T) {
 		t.Fatal(err)
 	}
 	status.Store("auth_required")
-	read(false, 1, "ach-cli mcp login crm", true, 2)
-	read(false, 1, "ach-cli mcp login crm", true, 0)
+	read(false, 1, "ach-cli mcp login crm --device", true, 2)
+	read(false, 1, "ach-cli mcp login crm --device", true, 0)
 	data, err = os.ReadFile(file)
 	if err != nil || json.Unmarshal(data, &stale) != nil || time.Until(stale.Expires) > 5*time.Minute {
 		t.Fatalf("a missing sign-in must expire in five minutes: %s, %v", data, err)
