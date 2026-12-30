@@ -70,5 +70,7 @@ COPY --from=builder /out/ach /ach
 # `ach migrate` subcommand (Plan 08 init container) finds them at the
 # default ACH_MIGRATIONS_PATH without needing a configmap mount.
 COPY db/migrations /db/migrations
+COPY LICENSE NOTICE /licenses/
+COPY ee/LICENSE /licenses/ee/LICENSE
 USER 65532:65532
 ENTRYPOINT ["/ach"]

@@ -57,6 +57,9 @@ archives:
     files:
       - README.md
       - LICENSE
+      - ee/LICENSE
+      - NOTICE
+      - THIRD_PARTY_NOTICES
       - CHANGELOG.md
     ids:
       - ach
@@ -69,6 +72,8 @@ archives:
     files:
       - README.md
       - LICENSE
+      - NOTICE
+      - THIRD_PARTY_NOTICES
       - CHANGELOG.md
     ids:
       - ach-cli
@@ -118,6 +123,10 @@ dockers:
     dockerfile: Dockerfile.goreleaser
     extra_files:
       - db/migrations
+      - LICENSE
+      - ee/LICENSE
+      - NOTICE
+      - THIRD_PARTY_NOTICES
     use: buildx
     goos: linux
     goarch: amd64
@@ -130,6 +139,7 @@ dockers:
       - "--label=org.opencontainers.image.revision={{.FullCommit}}"
       - "--label=org.opencontainers.image.version={{.Version}}"
       - "--label=org.opencontainers.image.source={{.GitURL}}"
+      - "--label=org.opencontainers.image.licenses=Apache-2.0 AND LicenseRef-ACKstorm-EE"
       - "--label=org.opencontainers.image.description=Pre-release build"
   - id: ach-arm64
     ids: [ach]
@@ -139,6 +149,10 @@ dockers:
     dockerfile: Dockerfile.goreleaser
     extra_files:
       - db/migrations
+      - LICENSE
+      - ee/LICENSE
+      - NOTICE
+      - THIRD_PARTY_NOTICES
     use: buildx
     goos: linux
     goarch: arm64
@@ -151,14 +165,19 @@ dockers:
       - "--label=org.opencontainers.image.revision={{.FullCommit}}"
       - "--label=org.opencontainers.image.version={{.Version}}"
       - "--label=org.opencontainers.image.source={{.GitURL}}"
+      - "--label=org.opencontainers.image.licenses=Apache-2.0 AND LicenseRef-ACKstorm-EE"
       - "--label=org.opencontainers.image.description=Pre-release build"
-  # ach-cli image (G4): distroless static, no extra_files. No :latest tag.
+  # ach-cli image (G4): distroless static. No :latest tag.
   - id: ach-cli-amd64
     ids: [ach-cli]
     image_templates:
       - "ghcr.io/ackstorm/ach-cli:v{{ .Version }}-amd64"
       - "ghcr.io/ackstorm/ach-cli:{{ .Major }}.{{ .Minor }}-prerelease-amd64"
     dockerfile: Dockerfile.ach-cli
+    extra_files:
+      - LICENSE
+      - NOTICE
+      - THIRD_PARTY_NOTICES
     use: buildx
     goos: linux
     goarch: amd64
@@ -171,6 +190,7 @@ dockers:
       - "--label=org.opencontainers.image.revision={{.FullCommit}}"
       - "--label=org.opencontainers.image.version={{.Version}}"
       - "--label=org.opencontainers.image.source={{.GitURL}}"
+      - "--label=org.opencontainers.image.licenses=Apache-2.0"
       - "--label=org.opencontainers.image.description=Pre-release build"
   - id: ach-cli-arm64
     ids: [ach-cli]
@@ -178,6 +198,10 @@ dockers:
       - "ghcr.io/ackstorm/ach-cli:v{{ .Version }}-arm64"
       - "ghcr.io/ackstorm/ach-cli:{{ .Major }}.{{ .Minor }}-prerelease-arm64"
     dockerfile: Dockerfile.ach-cli
+    extra_files:
+      - LICENSE
+      - NOTICE
+      - THIRD_PARTY_NOTICES
     use: buildx
     goos: linux
     goarch: arm64
@@ -190,6 +214,7 @@ dockers:
       - "--label=org.opencontainers.image.revision={{.FullCommit}}"
       - "--label=org.opencontainers.image.version={{.Version}}"
       - "--label=org.opencontainers.image.source={{.GitURL}}"
+      - "--label=org.opencontainers.image.licenses=Apache-2.0"
       - "--label=org.opencontainers.image.description=Pre-release build"
 
 docker_manifests:

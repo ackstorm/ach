@@ -71,5 +71,6 @@ flowchart LR
 ACH is open core. Everything outside `ee/`, `ui/src/ee/` and `cmd/ach/ee.go` is licensed under
 [Apache-2.0](LICENSE). The Enterprise code (`ee/`, `ui/src/ee/`, `cmd/ach/ee.go`), included in the
 `ghcr.io/ackstorm/ach` image and enabled with Helm `enterprise.enabled`, is licensed under the [ACKstorm Enterprise
-License](ee/LICENSE): production use requires an agreement with ACKstorm.
+License](ee/LICENSE): enabling it in any environment, evaluation included, requires a signed agreement with
+ACKstorm.
 See also [NOTICE](NOTICE).

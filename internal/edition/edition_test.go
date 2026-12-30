@@ -27,7 +27,7 @@ func TestEnabled(t *testing.T) {
 
 func TestRequire(t *testing.T) {
 	off := func(string) string { return "" }
-	if err := Require("ach classifier", off); err == nil || err.Error() != "ach classifier is an ACH Enterprise feature: set Helm enterprise.enabled=true (ACH_ENTERPRISE=true)" {
+	if err := Require("ach classifier", off); err == nil || err.Error() != "ach classifier is an ACH Enterprise feature: with a signed agreement with ACKstorm, set Helm enterprise.enabled=true (ACH_ENTERPRISE=true)" {
 		t.Fatalf("Require off = %v", err)
 	}
 	if err := Require("ach classifier", func(string) string { return "true" }); err != nil {

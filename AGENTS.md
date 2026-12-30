@@ -83,7 +83,7 @@ only. All Go code, CRDs, and Helm values are original ackstorm material.
 
 **Editions — open core.** Core is Apache-2.0 (`LICENSE`); Enterprise code lives
 under `ee/` and `ui/src/ee/` (+ `cmd/ach/ee.go`) under the ACKstorm Enterprise
-License (`ee/LICENSE`, `ui/src/ee/LICENSE`; DRAFT pending legal review), per-file SPDX
+License (`ee/LICENSE`, `ui/src/ee/LICENSE`), per-file SPDX
 `LicenseRef-ACKstorm-EE`. **Rule: core never imports `ee/`; a new Enterprise
 feature goes in `ee/` and registers through `internal/edition`.**
 
@@ -93,7 +93,7 @@ feature goes in `ee/` and registers through `internal/edition`.**
   turns the features on; enabling them anywhere needs a signed ACKstorm agreement.
 - **Seam**: `internal/edition` — `RegisterCommand`/`RegisterPlatformAPI`. Disabled, the
   Enterprise `/platform/observability/*` routes answer 403 `enterprise_only`,
-  `ach classifier` exits with "ACH Enterprise feature: set Helm enterprise.enabled=true",
+  `ach classifier` exits with "ACH Enterprise feature: with a signed agreement with ACKstorm, set Helm enterprise.enabled=true",
   and `CheckEnv` makes platform-api refuse to start with `ACH_OBSERVABILITY_CLICKHOUSE_URL` /
   `ACH_OBSERVABILITY_THANOS_URL` / `ACH_CLASSIFIER_TAXONOMY_FILE` set. Bootstrap carries `enterprise: bool`; the console
   marks Enterprise pages "Enterprise only".

@@ -11,6 +11,8 @@ FROM gcr.io/distroless/static:nonroot
 # COPY — no `COPY . .`).
 COPY ach-cli /ach-cli
 
+COPY LICENSE NOTICE THIRD_PARTY_NOTICES /licenses/
+
 USER 65532:65532
 
 ENTRYPOINT ["/ach-cli"]
