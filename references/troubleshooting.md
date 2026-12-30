@@ -802,9 +802,20 @@ configured.
 
 ### ❌ A disabled user still has working `ek_` keys
 
-Disabling a user at the IdP does not revoke their keys. ACH ends a session only
-when it sees Dex refuse (400); a leaver who stops refreshing is not detected,
-and an `ek_` never refreshes. Offboard with
+ACH stops them itself when Dex reports that the IdP refused the user (400, "The
+upstream identity provider rejected the refresh token."): at the user's next
+token refresh, or in the hourly sweep, which asks about each owner whose `ek_`
+was used in the last 7 days. Keys that still work after about an hour mean one
+of these:
+
+- Dex lacks dexidp/dex#5132, or #5142 / #5144 for the connectors they fix
+  (v2.46.1 has none of them). It answers 500, and platform-api logs `oauth: dex
+  refresh unreachable` and `oauth: idp sweep: owner not verifiable at the IdP`.
+- The connector never reports it: `saml`, `oauth`, `keystone`, `authproxy`.
+- No Dex refresh token is stored for the owner. platform-api logs `oauth: idp
+  sweep: no Dex refresh token stored; owner not verifiable at the IdP`.
+
+To stop the keys in those cases, or at once in any case, offboard with
 `ach-cli admin keys revoke --owner <email>` (`POST
 /platform/admin/users/{email}/revoke-keys`): the email is normalised, every
 page of both key types is walked, a failed list page is a 500, and rerunning

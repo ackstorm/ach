@@ -10,17 +10,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
 )
 
-// Each owner in use is replayed at Dex at most once per idpCheckEvery, and
-// an owner without a stored Dex token is skipped, not refused.
-func TestSweepIdP_ReplaysEachOwnerOncePerPeriod(t *testing.T) {
+// Each owner in use is replayed at Dex once per hourly tick, whatever the
+// number of replicas sweeping, and an owner without a stored Dex token is
+// skipped, not refused.
+func TestSweepIdP_ReplaysEachOwnerOncePerTick(t *testing.T) {
 	f := newAS(t)
 	installFakePKs(f)
+	mr := miniredis.RunT(t)
+	f.store.RDB = redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	ctx := context.Background()
-	_ = f.store.Put(ctx, dexRefreshKind, "a@x.com", "rt-a", time.Hour)
-	_ = f.store.Put(ctx, dexRefreshKind, "b@x.com", "rt-b", time.Hour)
+	_ = f.store.Put(ctx, dexRefreshKind, "a@x.com", "rt-a", 24*time.Hour)
+	_ = f.store.Put(ctx, dexRefreshKind, "b@x.com", "rt-b", 24*time.Hour)
 	f.deps.EkOwnersInUse = func(context.Context) ([]string, error) {
 		return []string{"a@x.com", "b@x.com", "nodex@x.com"}, nil
 	}
@@ -31,7 +35,12 @@ func TestSweepIdP_ReplaysEachOwnerOncePerPeriod(t *testing.T) {
 	}
 	f.deps.sweepIdP(ctx)
 	if len(f.dexSeen) != 2 {
-		t.Fatalf("second sweep inside the period replayed again: %v", f.dexSeen)
+		t.Fatalf("another replica's sweep in the same hour replayed again: %v", f.dexSeen)
+	}
+	mr.FastForward(time.Hour - time.Minute)
+	f.deps.sweepIdP(ctx)
+	if len(f.dexSeen) != 4 {
+		t.Fatalf("the next tick replayed %v, want both owners again", f.dexSeen)
 	}
 	if len(f.refusals) != 0 {
 		t.Fatalf("refusals = %v, want none", f.refusals)

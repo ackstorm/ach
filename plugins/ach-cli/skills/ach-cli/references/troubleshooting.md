@@ -22,9 +22,9 @@
   the message); `Retry-After` gives the seconds. **`503 quota_unavailable`**: ACH cannot check the quota right
   now; retry later.
 - **`ach-cli whoami` says not signed in, or a command returns 401**: sign in again
-  ([login](login.md)). A session ends when the identity provider refuses the user; a user who
-  stops refreshing is not detected, and an `ek-` key of a disabled user stays alive until an
-  admin runs `ach-cli admin keys revoke --owner <email>`.
+  ([login](login.md)). When the identity provider refuses a user, their session ends at its
+  next renewal and their `ek-` keys within about an hour. With SAML, or a Dex that does not report
+  the refusal, the keys work until an admin runs `ach-cli admin keys revoke --owner <email>`.
 - **`oauth session: … sign in again from any client`**: the sign-in at the identity provider
   was lost, not ended. One `ach-cli login` (or a sign-in from any other tool) brings every
   tool back. An `oauth session` error ending in `retry`, or `rotation in progress`, needs no

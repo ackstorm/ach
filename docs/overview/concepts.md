@@ -30,9 +30,9 @@ access group is in sync.
 | KeyGrant | The resource an admin writes to allow a key exchange: which ServiceAccount may act as which person in which Environment. |
 
 When your identity provider refuses you (for example, you left the company),
-your login and every Environment key you own stop working, within a day. This
-needs a Dex connector that asks the identity provider on refresh (Google,
-GitLab, Microsoft, GitHub and others); with SAML, an admin revokes the keys.
+your login and every Environment key you own stop working, within about an hour.
+This depends on the Dex version and connector, and does not happen with SAML:
+[When someone leaves](../platform/configure-sso.md#when-someone-leaves).
 
 ## Content
 

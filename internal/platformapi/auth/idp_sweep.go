@@ -13,12 +13,12 @@ import (
 // An ek_ never reaches Dex on its own, so a user the IdP dropped would keep
 // their keys for as long as they never log in again. The sweep replays the
 // Dex token of every owner whose ek_ was used within idpSweepWindow, at most
-// once per idpCheckEvery across all replicas; a refusal is recorded by
-// revalidateAtIdP. The replay also keeps the owner's Dex token from idling
+// once per idpCheckEvery across all replicas: under the hourly tick, so the
+// next tick checks the owner again. A refusal is recorded by revalidateAtIdP. The replay also keeps the owner's Dex token from idling
 // out (Dex validIfNotUsedFor).
 const (
 	idpSweepWindow = 7 * 24 * time.Hour
-	idpCheckEvery  = 24 * time.Hour
+	idpCheckEvery  = 50 * time.Minute
 	idpCheckKind   = "idp_check"
 )
 
