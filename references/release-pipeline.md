@@ -140,7 +140,10 @@ Per-release flow (after the `chore(release): v0.1.0` PR merges):
        `Dockerfile.ach-cli` (distroless static, server-free: no git, no
        migrations). Consumed by the `examples/ach-cli-initcontainer.yaml`
        headless-agent bootstrap.
-     - `sboms:` block generates the CycloneDX SBOM via cyclonedx-gomod.
+     - `sboms:` block publishes one CycloneDX SBOM per binary via
+       cyclonedx-gomod, which runs in `dist/`. `artifacts: source` matches
+       nothing here: the source archive is a `meta` archive, not goreleaser's
+       `source` artifact.
      - `signs:` block signs the checksums file with cosign keyless OIDC and
        publishes the signature (`checksums.txt.sig`) with its certificate
        (`checksums.txt.pem`), which `cosign verify-blob` needs.

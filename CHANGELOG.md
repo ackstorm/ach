@@ -9,6 +9,10 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 - platform-api asks the identity provider about the owner of an `ek_` key in use every hour instead of once a day. The keys of a person disabled there stop within about an hour, down from about 25.
 - The docs say when the environment keys of a person disabled at your identity provider stop by themselves, and when an administrator has to revoke them: Dex v2.46.1 or earlier, the `saml`, `oauth`, `keystone` and `authproxy` connectors, or an owner with no stored Dex refresh token. See "When someone leaves" in the SSO guide.
 
+### Fixed
+
+- Each release publishes the SBOM (CycloneDX) of `ach` and `ach-cli`. The release was set up to write them, but no release page carried one.
+
 ## [1.5.4] - 2026-12-30
 
 ### Changed

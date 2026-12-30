@@ -238,19 +238,20 @@ docker_manifests:
 checksum:
   name_template: 'checksums.txt'
 
+# `any`: one SBOM per binary, tied to no artifact. The command runs in dist/.
 sboms:
   - id: ach
     cmd: cyclonedx-gomod
-    args: ["app", "-main", "cmd/ach", "-licenses", "-json", "-output", "$document", "."]
+    args: ["app", "-main", "cmd/ach", "-licenses", "-json", "-output", "$document", ".."]
     documents:
       - "{{ .ProjectName }}_{{ .Version }}_sbom.cyclonedx.json"
-    artifacts: source
+    artifacts: any
   - id: ach-cli
     cmd: cyclonedx-gomod
-    args: ["app", "-main", "cmd/ach-cli", "-licenses", "-json", "-output", "$document", "."]
+    args: ["app", "-main", "cmd/ach-cli", "-licenses", "-json", "-output", "$document", ".."]
     documents:
       - "ach-cli_{{ .Version }}_sbom.cyclonedx.json"
-    artifacts: source
+    artifacts: any
 
 changelog:
   sort: asc
