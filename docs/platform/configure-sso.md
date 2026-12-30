@@ -210,15 +210,30 @@ ACH checks a session against Dex each time its access token is renewed. A
 shorter `ACH_OAUTH_ACCESS_TTL` ends the session of a user removed from your
 identity provider sooner, and asks Dex more often.
 
-When your identity provider refuses a user, because the account is suspended
-or deleted there, their environment keys stop working until they sign in
-again. This needs a Dex version and a connector that report the refusal; the
-`saml`, `oauth`, `keystone` and `authproxy` connectors never do. With those,
-when someone leaves, also run:
+## When someone leaves
+
+Suspend or delete the account at your identity provider, then run:
 
 ```bash
 ach-cli admin keys revoke --owner alice@example.com
 ```
+
+Without that command, ACH ends the person's sessions and environment keys by
+itself once the identity provider refuses them, until they sign in again:
+
+- **A tool is open**: at its next token renewal, within `ACH_OAUTH_ACCESS_TTL`.
+- **Only an environment key is in use**: ACH asks the identity provider about
+  its owner once a day, so within about 25 hours.
+
+It never does so, and the keys work until you revoke them, when:
+
+- Dex is v2.46.1 or earlier: it does not report the refusal. The fix is on
+  Dex's `master` branch and in no release yet.
+- The connector is `saml`, `oauth`, `keystone` or `authproxy`: they do not
+  report it in any version.
+- ACH holds no Dex refresh token for the owner, because they have neither
+  signed in nor used a key for `ACH_OAUTH_REFRESH_TTL` (30 days), or because
+  Valkey lost it. platform-api logs `owner not verifiable at the IdP`.
 
 ## Verify
 

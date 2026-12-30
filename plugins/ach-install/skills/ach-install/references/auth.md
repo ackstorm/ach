@@ -32,7 +32,7 @@ again, and a daily check replays the Dex token of every owner whose `ek-` key
 was used in the last 7 days, so a leaver who never signs in again is caught
 within a day. That needs a Dex build with dexidp/dex#5132 and the connector's
 own fix (dexidp/dex#5142 for `google`; dexidp/dex#5144 for `gitlab`,
-`microsoft`, `github`, `gitea`, `bitbucketcloud`; neither is in Dex v2.46.1).
+`microsoft`, `github`, `gitea`, `bitbucketcloud`; none of the three is in Dex v2.46.1).
 Connectors that never contact the upstream on refresh (`saml`, `oauth`,
 `keystone`, `authproxy`) cannot report it. A connector failure Dex does not
 classify as a rejection, or an unreachable Dex, is a 503 and ends nothing.

@@ -4,6 +4,10 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Changed
+
+- The docs say when the environment keys of a person disabled at your identity provider stop by themselves, and when an administrator has to revoke them: Dex v2.46.1 or earlier, the `saml`, `oauth`, `keystone` and `authproxy` connectors, or an owner with no stored Dex refresh token. See "When someone leaves" in the SSO guide.
+
 ## [1.5.3] - 2026-12-30
 
 ### Added
