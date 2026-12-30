@@ -9,7 +9,7 @@ import type { Tone } from '@/lib/status';
 import { abbreviate, formatCurrency, formatInt, formatLocalDate, formatPercent, formatShortDay } from '@/lib/format';
 import { STATES, cacheShare, useOrganization, type MemberState, type OrgPerson } from '@ee/hooks/use-organization';
 import { OrgHead, OrgTooLong, OrgUnavailable, periodLabel } from '@ee/components/OrgParts';
-import { useEvidenceWindow } from '@/hooks/use-evidence-reports';
+import { useEvidenceWindow } from '@ee/hooks/use-evidence-reports';
 
 const TONE: Record<MemberState, Tone> = { hour: 'ok', day: 'info', week: 'warn', month: 'danger', older: 'danger', inactive: 'danger' };
 const LABEL = Object.fromEntries(STATES.map((s) => [s.state, s.label])) as Record<MemberState, string>;

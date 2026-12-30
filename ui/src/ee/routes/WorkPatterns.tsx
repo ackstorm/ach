@@ -9,7 +9,7 @@ import { abbreviate, formatDecimal, formatInt, formatPercent } from '@/lib/forma
 import { cacheStatus, ratioStatus } from '@/lib/observability-targets';
 import { useOrgPatterns, type PatternPerson } from '@ee/hooks/use-organization';
 import { OrgHead, OrgTooLong, OrgUnavailable, periodLabel } from '@ee/components/OrgParts';
-import { useEvidenceWindow } from '@/hooks/use-evidence-reports';
+import { useEvidenceWindow } from '@ee/hooks/use-evidence-reports';
 
 const danger = { color: 'var(--danger)' };
 const cacheRead = (p: Pick<PatternPerson, 'cached_tokens' | 'cache_input_tokens'>) => p.cache_input_tokens > 0 ? p.cached_tokens / p.cache_input_tokens : null;

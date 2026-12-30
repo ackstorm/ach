@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-ACKstorm-EE
 // UsageByModel.tsx — one "Usage by model" widget for Overview (top N) and Cost
 // (paged), switchable Cost · Tokens · Calls. Each row shows one value and its
 // share; rows that are zero for the chosen metric are hidden and counted.
@@ -5,7 +6,7 @@ import type { ReactNode } from 'react';
 import type { StatsModelRow } from '@/lib/api-types';
 import { abbreviate, formatCurrency, formatInt, formatPercent } from '@/lib/format';
 import { usePersistedChoice } from '@/hooks/use-persisted-choice';
-import { Bars, Paged, Panel, Segmented } from './ReportParts';
+import { Bars, Paged, Panel, Segmented } from '@/components/analytics/ReportParts';
 
 /** Rows with recorded spend (≥ $0.005, i.e. not shown as $0.00). */
 export const withSpend = <T extends { spend: number }>(rows: T[]): T[] => rows.filter((row) => row.spend >= 0.005);

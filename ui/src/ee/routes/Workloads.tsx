@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-ACKstorm-EE
 // Workloads.tsx — generations by client runtime.
-import { EVIDENCE_LIMIT_NOTICE, useEvidenceReport, useEvidenceWindow, sourceUnavailable, type WorkloadReport } from '@/hooks/use-evidence-reports';
+import { EVIDENCE_LIMIT_NOTICE, useEvidenceReport, useEvidenceWindow, sourceUnavailable, type WorkloadReport } from '@ee/hooks/use-evidence-reports';
 import { ErrorCard } from '@/components/layout/ErrorCard';
 import { abbreviate, formatDecimal, formatInt, formatPercent, formatUsdSmall } from '@/lib/format';
 import { Metric, Panel, ReportHead, SkelKpis, SkelPanel, Swatch, TableDonut, rankClass } from '@/components/analytics/ReportParts';

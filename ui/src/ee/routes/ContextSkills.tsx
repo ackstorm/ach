@@ -3,7 +3,7 @@
 // delegated agents shape the caller's own generations
 // (/platform/observability/context). Each figure has its own matched
 // population; one the source does not carry reads unavailable, never 0.
-import { EVIDENCE_LIMIT_NOTICE, sourceUnavailable, useEvidenceReport, useEvidenceWindow, type ContextReport } from '@/hooks/use-evidence-reports';
+import { EVIDENCE_LIMIT_NOTICE, sourceUnavailable, useEvidenceReport, useEvidenceWindow, type ContextReport } from '@ee/hooks/use-evidence-reports';
 import { abbreviate, formatDecimal, formatInt, formatPercent } from '@/lib/format';
 import { ErrorCard } from '@/components/layout/ErrorCard';
 import { Bars, Metric, Panel, ReportHead, SkelKpis, SkelPanel, Unavailable } from '@/components/analytics/ReportParts';

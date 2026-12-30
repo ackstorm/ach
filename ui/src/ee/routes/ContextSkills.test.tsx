@@ -4,8 +4,8 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { ContextSkills } from './ContextSkills';
 
 const state = vi.hoisted(() => ({ context: {} as Record<string, unknown> }));
-vi.mock('@/hooks/use-evidence-reports', async (orig) => ({
-  ...(await orig<typeof import('@/hooks/use-evidence-reports')>()),
+vi.mock('@ee/hooks/use-evidence-reports', async (orig) => ({
+  ...(await orig<typeof import('@ee/hooks/use-evidence-reports')>()),
   useEvidenceReport: () => state.context,
   useEvidenceWindow: () => ({ tooLong: false }),
 }));

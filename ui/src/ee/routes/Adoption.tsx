@@ -7,7 +7,7 @@ import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { abbreviate, formatDecimal, formatInt, formatPercent, formatShortDay } from '@/lib/format';
 import { STATES, isActiveWeek, useOrganization, type OrgPerson, type OrgWeek } from '@ee/hooks/use-organization';
 import { OrgHead, OrgTooLong, OrgUnavailable } from '@ee/components/OrgParts';
-import { useEvidenceWindow } from '@/hooks/use-evidence-reports';
+import { useEvidenceWindow } from '@ee/hooks/use-evidence-reports';
 
 const weekLabel = (w: OrgWeek) => formatShortDay(w.end.slice(0, 10));
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-ACKstorm-EE
 import * as Dialog from '@radix-ui/react-dialog';
 import { useRef, type ReactNode } from 'react';
 

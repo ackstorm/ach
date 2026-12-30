@@ -2,7 +2,7 @@
 // use-traces.ts — the caller's own traces, GET /platform/observability/traces[/{id}].
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { getJson } from '@/lib/api';
-import { useEvidenceWindow } from '@/hooks/use-evidence-reports';
+import { useEvidenceWindow } from '@ee/hooks/use-evidence-reports';
 import type { TraceDetailResponse, TracesResponse } from '@/lib/api-types';
 
 export const TRACE_PAGE_SIZE = 10;

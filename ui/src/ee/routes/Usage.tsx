@@ -9,7 +9,7 @@ import { abbreviate, formatCurrency, formatCurrencyCompact, formatInt, formatPer
 import { CACHE_TARGET, cacheStatus } from '@/lib/observability-targets';
 import { readShare, sumUsage, useOrgUsage, type OrgUsageReport, type UsageTotals } from '@ee/hooks/use-organization';
 import { OrgHead, OrgTooLong, OrgUnavailable } from '@ee/components/OrgParts';
-import { useEvidenceWindow } from '@/hooks/use-evidence-reports';
+import { useEvidenceWindow } from '@ee/hooks/use-evidence-reports';
 
 const KINDS = [
   { key: 'people', label: 'People', color: 'var(--green)' },

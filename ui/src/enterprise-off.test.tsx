@@ -23,7 +23,7 @@ const state = vi.hoisted(() => ({
 vi.mock('@/stores/console-range', () => ({ useConsoleStats: () => state.stats, useConsoleDateRange: () => ({ start: '2026-10-01', end: '2026-10-27' }), useConsoleRange: (sel: (s: unknown) => unknown) => sel({ preset: 'This month', custom: null, setPreset: () => {}, setCustom: () => {} }) }));
 // The previous period (Sep 04 – Sep 30) answers a median of 1060 ms.
 vi.mock('@/hooks/use-gateway-latency', () => ({ useGatewayLatency: (r: { start: string }) => ({ isError: false, data: { available: true, sampled: true, row_count: 500, latency: { p50_ms: r.start === '2026-09-04' ? 1060 : 1378, p95_ms: 14125, p99_ms: null, avg_ms: null, ttft_p50_ms: null, ttft_p95_ms: null, tokens_per_sec_p50: 130 }, outcomes: [{ status: 'success', count: 498 }, { status: 'failure', count: 2 }] } }) }));
-vi.mock('@/hooks/use-evidence-reports', () => ({
+vi.mock('@ee/hooks/use-evidence-reports', () => ({
   useEvidenceReport: () => ({ data: undefined, isPending: false }),
   useEvidenceWindow: () => ({ range: { start: '2026-10-01', end: '2026-10-27' }, tooLong: false }),
   EVIDENCE_LIMIT_NOTICE: 'limit',

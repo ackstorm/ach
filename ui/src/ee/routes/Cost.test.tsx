@@ -16,7 +16,7 @@ const state = vi.hoisted(() => ({
   cost: undefined as unknown,
 }));
 vi.mock('@/stores/console-range', () => ({ useConsoleStats: () => state.stats, useConsoleDateRange: () => ({ start: '2026-10-01', end: '2026-10-03' }), useConsoleRange: (sel: (s: unknown) => unknown) => sel({ preset: 'This month', custom: null, setPreset: () => {}, setCustom: () => {} }) }));
-vi.mock('@/hooks/use-evidence-reports', () => ({
+vi.mock('@ee/hooks/use-evidence-reports', () => ({
   useEvidenceReport: () => ({ data: state.cost, isPending: false }),
   useEvidenceWindow: () => ({ range: { start: '2026-10-01', end: '2026-10-03' }, tooLong: false }),
   EVIDENCE_LIMIT_NOTICE: 'notice',

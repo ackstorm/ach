@@ -26,7 +26,7 @@ state.stats.data.budget.projection = projection;
 vi.mock('@/stores/console-range', () => ({ useConsoleStats: () => state.stats, useConsoleDateRange: () => ({ start: '2026-10-01', end: '2026-10-27' }), useConsoleRange: (sel: (s: unknown) => unknown) => sel({ preset: 'This month', custom: null, setPreset: () => {}, setCustom: () => {} }) }));
 vi.mock('@ee/hooks/use-traces', () => ({ useTraces: () => state.traces }));
 vi.mock('@ee/hooks/use-sessions', () => ({ useSessions: (_cursor: number, sort: unknown) => (state.sessionSort = sort, state.sessions) }));
-vi.mock('@/hooks/use-evidence-reports', () => ({
+vi.mock('@ee/hooks/use-evidence-reports', () => ({
   useEvidenceReport: (name: string) => ({ data: name === 'context' ? state.context : name === 'classification' ? state.classification : state.workloads, isPending: state.evidencePending }),
   useEvidenceWindow: () => ({ range: { start: '2026-10-01', end: '2026-10-27' }, tooLong: state.tooLong }),
   EVIDENCE_LIMIT_NOTICE: 'This view covers up to 31 days for now. Choose a shorter range.',

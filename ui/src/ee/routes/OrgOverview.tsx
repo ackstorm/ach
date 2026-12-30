@@ -8,9 +8,9 @@
 import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router';
 import { Bars, Panel, SkelKpis, SkelPanel, Unavailable } from '@/components/analytics/ReportParts';
-import { UsageByModel } from '@/components/analytics/UsageByModel';
+import { UsageByModel } from '@ee/components/analytics/UsageByModel';
 import { Delta, previousRange } from '@/components/observability/KpiDelta';
-import { EvidenceSource, useEvidenceReport, useEvidenceWindow, type GenerationLatency } from '@/hooks/use-evidence-reports';
+import { EvidenceSource, useEvidenceReport, useEvidenceWindow, type GenerationLatency } from '@ee/hooks/use-evidence-reports';
 import { abbreviate, formatCurrency, formatInt, formatPercent, formatSeconds } from '@/lib/format';
 import { CACHE_TARGET } from '@/lib/observability-targets';
 import type { StatsModelRow } from '@/lib/api-types';

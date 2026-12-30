@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-ACKstorm-EE
 import { afterEach, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { UsageByModel } from './UsageByModel';
