@@ -804,9 +804,9 @@ configured.
 
 ACH stops them itself when Dex reports that the IdP refused the user (400, "The
 upstream identity provider rejected the refresh token."): at the user's next
-token refresh, or in the hourly sweep, which asks at most once a day about each
-owner whose `ek_` was used in the last 7 days. Keys that still work after about
-25 hours mean one of these:
+token refresh, or in the hourly sweep, which asks about each owner whose `ek_`
+was used in the last 7 days. Keys that still work after about an hour mean one
+of these:
 
 - Dex lacks dexidp/dex#5132, or #5142 / #5144 for the connectors they fix
   (v2.46.1 has none of them). It answers 500, and platform-api logs `oauth: dex

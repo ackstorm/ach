@@ -223,7 +223,7 @@ itself once the identity provider refuses them, until they sign in again:
 
 - **A tool is open**: at its next token renewal, within `ACH_OAUTH_ACCESS_TTL`.
 - **Only an environment key is in use**: ACH asks the identity provider about
-  its owner once a day, so within about 25 hours.
+  its owner every hour, so within about an hour.
 
 It never does so, and the keys work until you revoke them, when:
 
