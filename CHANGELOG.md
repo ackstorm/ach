@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.5.4] - 2026-12-30
+
 ### Changed
 
 - Enterprise licence (`ee/LICENSE`): the text is final, no longer a draft. It says who owns the code (ACK STORM, S.L.U.), what counts as use and as an agreement, and that the agreement prevails over the licence. You may compile ACH with Enterprise disabled for your own use or to contribute, and run the repository's tests. A mistake in redistributing or building can be cured within 30 days. Spanish law and the courts of Barcelona apply. Enabling Enterprise in any environment, evaluation included, still requires a signed agreement with ACKstorm; the README and the install skill said "production" only.
