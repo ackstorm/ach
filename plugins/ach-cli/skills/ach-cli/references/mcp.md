@@ -36,9 +36,8 @@ servers respond. It exits nonzero if every queried server needs sign-in or a
 query fails for another reason.
 
 If a server requires provider consent, ask the person to run
-`ach-cli mcp login <server>` with their personal login and approve the provider in the browser. Over SSH, the user can run
-`ach-cli mcp auth <server> --device`, open the verification URL in any browser,
-and confirm the short code shown in the terminal. For callback paste, use
+`ach-cli mcp login <server> --device` with their personal login, open the verification URL in any
+browser, confirm the short code and approve the provider. For callback paste, use
 `ach-cli mcp auth <server> --no-browser`. Paste the final loopback URL directly
 into the waiting terminal. Keep it out of chat and shell history. Retry discovery
 with the original credential. A grant is required for both discovery and calls.

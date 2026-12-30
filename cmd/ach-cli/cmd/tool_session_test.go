@@ -130,7 +130,7 @@ func TestToolSessionLegacyGateway(t *testing.T) {
 		t.Errorf("RPC error did not redact secrets: %v", err)
 	}
 	for _, check := range []struct{ status, message string }{
-		{"auth_required", "ach-cli mcp login crm"},
+		{"auth_required", "ach-cli mcp login crm --device"},
 		{"unreachable", "unreachable"},
 		{"transport", "Service Unavailable"},
 	} {

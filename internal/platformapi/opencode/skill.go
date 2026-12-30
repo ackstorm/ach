@@ -35,7 +35,9 @@ const defaultEnvOpen, defaultEnvClose = "{{#default_env}}\n", "{{/default_env}}\
 // apiSkill is ACH's own OpenCode skill: an onboarding walkthrough (ach-cli,
 // Environments, MCP, ek_ keys). Static per deployment; only {{base}},
 // {{provider}}, {{skill}} and {{default_env}} are filled in. defaultEnv is
-// genai.defaultEnvironment ("" cuts its step).
+// genai.defaultEnvironment ("" cuts its step). slash asks the plugin for a
+// command that loads the skill: the plugin writes its prompt, since a command
+// template from the server could run shell on the user's machine.
 func apiSkill(baseURL, provider, defaultEnv string) map[string]any {
 	name, _ := SkillName(provider) // validated at platform-api start
 	before, rest, _ := strings.Cut(skillTemplate, defaultEnvOpen)
@@ -45,5 +47,6 @@ func apiSkill(baseURL, provider, defaultEnv string) map[string]any {
 	}
 	md := strings.NewReplacer("{{base}}", strings.TrimRight(baseURL, "/"), "{{provider}}", provider,
 		"{{skill}}", name, "{{default_env}}", defaultEnv).Replace(before + block + after)
-	return map[string]any{"name": name, "version": sha(md), "files": map[string]string{"SKILL.md": md}}
+	return map[string]any{"name": name, "version": sha(md), "files": map[string]string{"SKILL.md": md},
+		"slash": map[string]string{"name": "ach-setup", "description": "Set up ACH: sign in and install your Environments"}}
 }

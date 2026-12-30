@@ -169,7 +169,7 @@ func (d OAuthDeps) devicePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !ok {
-		d.renderDevicePage(w, r.PostForm.Get("user_code"), "code not found or expired — check your terminal")
+		d.renderDevicePage(w, r.PostForm.Get("user_code"), "code not found or expired — check it where you started signing in")
 		return
 	}
 	binding, err := NewSessionID()
@@ -217,7 +217,7 @@ func (d OAuthDeps) deviceFinish(w http.ResponseWriter, r *http.Request, p oauthP
 		return
 	}
 	if !ok || rec.Status != deviceStatusPending {
-		d.htmlError(w, 400, "this device code has expired — start again from your terminal")
+		d.htmlError(w, 400, "this device code has expired — start signing in again")
 		return
 	}
 	rec.Status, rec.oauthUser, rec.Reason = status, u, reason
@@ -227,7 +227,7 @@ func (d OAuthDeps) deviceFinish(w http.ResponseWriter, r *http.Request, p oauthP
 		return
 	}
 	if !ok {
-		d.htmlError(w, 400, "this device code has expired — start again from your terminal")
+		d.htmlError(w, 400, "this device code has expired — start signing in again")
 		return
 	}
 	d.Auth.Logger.Info("oauth: device authorization "+status, "client_id", rec.ClientID)
@@ -283,11 +283,11 @@ func (d OAuthDeps) deviceToken(w http.ResponseWriter, r *http.Request, clientID 
 // metadata) after its loopback redirect.
 func (d OAuthDeps) signedIn(w http.ResponseWriter, _ *http.Request) {
 	d.renderPage(w, http.StatusOK, page{Label: "SIGNED IN",
-		Title: "Signed in to ACH", Sub: "Return to your terminal — you can close this tab.", Footer: "you can close this tab"})
+		Title: "Signed in to ACH", Sub: "Go back to where you started signing in — you can close this tab.", Footer: "you can close this tab"})
 }
 
 func (d OAuthDeps) renderDevicePage(w http.ResponseWriter, code, problem string) {
 	d.renderPage(w, http.StatusOK, page{Label: "READY", Title: "Sign in to ACH",
-		Sub: "Confirm this is the code shown in your terminal, then continue.", Form: true, Code: code,
+		Sub: "Confirm this is the code you were given, then continue.", Form: true, Code: code,
 		Problem: problem, Footer: fmt.Sprintf("the code expires in %d minutes", int(deviceTTL.Minutes()))})
 }

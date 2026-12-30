@@ -83,7 +83,7 @@ func TestDeviceGrant_EndToEnd(t *testing.T) {
 	// Lower-case, no dash: same code.
 	state, cookie := confirmCode(t, f, strings.ToLower(strings.ReplaceAll(b.UserCode, "-", "")))
 	w = f.do(t, "GET", "/platform/oauth/as-callback?code=dexcode&state="+state, nil, cookie)
-	if w.Code != 200 || !strings.Contains(w.Body.String(), "Return to your terminal") {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "Go back to where you started signing in") {
 		t.Fatalf("callback: %d %s", w.Code, w.Body)
 	}
 	if cs := w.Result().Cookies(); len(cs) != 1 || cs[0].MaxAge >= 0 {
@@ -250,7 +250,7 @@ func TestDeviceMCPBrokerConsent(t *testing.T) {
 				t.Fatal("device grant redirected to a client callback")
 			}
 			if outcome == "approved" {
-				if w.Code != 200 || !strings.Contains(w.Body.String(), "Return to your terminal") {
+				if w.Code != 200 || !strings.Contains(w.Body.String(), "Go back to where you started signing in") {
 					t.Fatalf("completion: %d", w.Code)
 				}
 				if ttl := f.store.RDB.TTL(ctx, key).Val(); ttl <= 0 || ttl > time.Minute {
@@ -339,7 +339,7 @@ func TestSignedInPage(t *testing.T) {
 		t.Fatalf("signed_in_uri = %v", uri)
 	}
 	w := f.do(t, "GET", "/platform/oauth/signed-in", nil, nil)
-	if w.Code != 200 || !strings.Contains(w.Body.String(), "Signed in to ACH") || !strings.Contains(w.Body.String(), "Return to your terminal") {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "Signed in to ACH") || !strings.Contains(w.Body.String(), "Go back to where you started signing in") {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 }

@@ -78,6 +78,7 @@ spec:
 
 Put `ach-cli@ach` in the Environment named by the chart value
 `genai.defaultEnvironment`: OpenCode users get a short bootstrap skill (`<provider>-ach`)
-from `/clients/opencode/config` that installs `ach-cli`, signs in and hydrates that
-Environment, and from there the `ach-cli` plugin takes over. Keep `ach-gitops` and
-`ach-install` in the Environments of the people who run the platform.
+from `/clients/opencode/config`, which the `/ach-setup` command runs. It installs
+`ach-cli`, signs in and hydrates that Environment, and from there the `ach-cli` plugin
+takes over. Keep `ach-gitops` and `ach-install` in the Environments of the people who run
+the platform.

@@ -22,6 +22,10 @@ func TestAPISkill(t *testing.T) {
 		t.Fatalf("version %v size %d", s["version"], len(md))
 	}
 
+	if c := s["slash"].(map[string]string); c["name"] != "ach-setup" || c["description"] == "" || len(c) != 2 {
+		t.Fatalf("slash %v: a name and a description only, never a prompt", c)
+	}
+
 	// No default Environment: its step is cut, the rest is unchanged.
 	bare := apiSkill("https://ach.test/", "ackstorm", "")["files"].(map[string]string)["SKILL.md"]
 	if strings.Contains(bare, "Install the baseline") || strings.Contains(bare, "{{") || !strings.Contains(bare, "ach-cli environment list") ||

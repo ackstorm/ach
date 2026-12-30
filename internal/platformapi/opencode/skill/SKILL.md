@@ -27,7 +27,9 @@ credentials. `ach-cli whoami` shows the URL and the sign-in. If a sign-in is mis
 
 Commands that wait for a browser (`ach-cli login`, `ach-cli mcp login <server>`) hang the
 session in the foreground. Never run them directly: start them in the background, give
-the user the link from the log, and wait for them to say they approved.
+the user the link from the log, and ask them to write "done" in this chat once they approved:
+nothing else tells you. If you show the link as a card or a page, never mention a button that
+continues the setup: there is none.
 
 ## Steps
 

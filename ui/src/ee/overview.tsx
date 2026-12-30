@@ -12,7 +12,7 @@ import { targetStatus, traceOutcome } from '@/lib/status';
 import { cacheStatus, inputStatus, ratioStatus, runtimeLabel, type TargetStatus } from '@/lib/observability-targets';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { usePersistedChoice } from '@/hooks/use-persisted-choice';
-import { Bars, Panel, Segmented, SkelRows, Swatch, TableDonut } from '@/components/analytics/ReportParts';
+import { Bars, Panel, Segmented, SkelPanel, SkelRows, Swatch, TableDonut } from '@/components/analytics/ReportParts';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { useTraces } from './hooks/use-traces';
 import { useSessions } from './hooks/use-sessions';
@@ -77,7 +77,8 @@ export function TracesFeed() {
   return <section className="panel"><div className="panel-title"><h2>Traces</h2><p>Recent sessions</p></div><div className="feed">{!sessions.isError && sessions.data?.sessions.length ? sessions.data.sessions.slice(0, 10).map((session) => { const { label, tone } = traceOutcome(session.status); return <div className="feedrow" key={`${session.project_id}:${session.session_id}`}><time className="time" dateTime={session.last_activity_at} title={session.last_activity_at}>{formatLocalDateTime(session.last_activity_at)}</time><Link className="mono trace-link" title={session.session_id} to={`/analytics/traces?session=${encodeURIComponent(session.session_id)}&project=${encodeURIComponent(session.project_id)}`}>{session.session_id.slice(0, 8)}</Link><span>{formatInt(session.turns)} turns</span><span className="mono" title={session.input_tokens == null || session.output_tokens == null ? undefined : `${formatInt(session.input_tokens)} in · ${formatInt(session.output_tokens)} out`}>{formatTokens(session.input_tokens, session.output_tokens, true)}</span><span className="mono">{formatDuration(session.duration_ms)}</span><StatusPill tone={tone}>{label}</StatusPill></div>; }) : <p className="report-notice">{sessionNotice}</p>}</div></section>;
 }
 
-function Target({ status, ok, over }: { status: TargetStatus; ok: string; over: string }) {
+function Target({ status, ok, over, noUsage }: { status: TargetStatus; ok: string; over: string; noUsage: boolean }) {
+  if (noUsage) return <StatusPill tone="neutral">No usage yet</StatusPill>;
   const { label, tone } = targetStatus(status, ok, over);
   return <StatusPill tone={tone}>{label}</StatusPill>;
 }
@@ -115,29 +116,30 @@ function useEvidence() {
   const { tooLong } = useEvidenceWindow();
   const context = contextQuery.data && !sourceUnavailable(contextQuery.data.provenance) ? contextQuery.data : undefined;
   const workloads = workloadsQuery.data && !sourceUnavailable(workloadsQuery.data.provenance) ? workloadsQuery.data : undefined;
-  return { contextQuery, workloadsQuery, context, workloads, tooLong };
+  return { contextQuery, workloadsQuery, context, workloads, tooLong, loading: !tooLong && contextQuery.isPending, noUsage: context?.generation_count === 0 };
 }
 
 // The fourth KPI card: average generation input.
 export function EvidenceKpi() {
-  const { context } = useEvidence();
+  const { context, loading } = useEvidence();
   const summary = context?.input_summary;
-  return <div className="panel kpi"><div className="khead"><span className="badge">◎</span>Average generation input</div><div className="value">{abbreviate(summary?.mean)}</div><div className="delta">{context ? `${formatInt(context.input_coverage)} generations with input usage` : 'Generation measurements unavailable'}</div></div>;
+  return <div className="panel kpi"><div className="khead"><span className="badge">◎</span>Average generation input</div><div className="value">{abbreviate(summary?.mean)}</div><div className="delta">{context ? `${formatInt(context.input_coverage)} generations with input usage` : loading ? 'Loading generation measurements…' : 'Generation measurements unavailable'}</div></div>;
 }
 
 // Verified signals and the input/output hero, under the KPI row.
 export function EvidenceHero({ range }: { range: { start: string; end: string } }) {
-  const { context, tooLong } = useEvidence();
+  const { context, tooLong, loading, noUsage } = useEvidence();
   const ratio = context?.token_ratio?.uncached_value ?? null;
   const share = context?.cache_read_share?.value ?? null;
   const reasoning = context?.reasoning?.share ?? null;
   const summary = context?.input_summary;
+  if (loading) return <SkelPanel title="Input and output activity" />;
   return <>
     {context && !tooLong && <Signals context={context} />}
     {tooLong ? <section className="panel report-gap"><p className="report-notice">{EVIDENCE_LIMIT_NOTICE}</p></section> : <section className="panel ratio-hero" aria-label="Input and output activity">
-      <div className="ratio-main"><span className="label">Uncached input / output</span><strong className={ratioStatus(ratio) === 'over' ? 'red' : undefined}>{ratio == null ? '—' : `${formatDecimal(ratio, 1)} : 1`}</strong><p>{abbreviate(context?.token_ratio?.uncached_input_tokens)} uncached input / {abbreviate(context?.token_ratio?.output_tokens)} output · {formatInt(context?.token_ratio?.coverage ?? 0)} generations with both measured. With cache reads: {context?.token_ratio?.value == null ? '—' : `${formatDecimal(context.token_ratio.value, 1)} : 1`}.</p><p><Target status={ratioStatus(ratio)} ok="Within target · ≤ 10:1" over="Above target · > 10:1" /></p></div>
-      <div className="ratio-main ratio-score"><span className="label">Prompt cache-read share</span><strong className={cacheStatus(share) === 'over' ? 'red' : undefined}>{formatPercent(share)}</strong><p>{share == null ? 'Cache-read coverage is unavailable for this generation population.' : `${formatInt(context?.cache_read_share.coverage)} generations with matched input and cache telemetry; cached input is counted once.`}</p><p><Target status={cacheStatus(share)} ok="Within target · ≥ 95%" over="Below target · < 95%" /></p></div>
-      <div className="ratio-main"><span className="label">Average generation input</span><strong className={inputStatus(summary?.mean) === 'over' ? 'red' : undefined}>{abbreviate(summary?.mean)}</strong><p>{context ? `Over ${formatInt(context.input_coverage)} generations with input usage.` : 'Generation measurements unavailable.'}</p><p><Target status={inputStatus(summary?.mean)} ok="Within target · ≤ 150K" over="Above target · > 150K" /></p></div>
+      <div className="ratio-main"><span className="label">Uncached input / output</span><strong className={ratioStatus(ratio) === 'over' ? 'red' : undefined}>{ratio == null ? '—' : `${formatDecimal(ratio, 1)} : 1`}</strong><p>{abbreviate(context?.token_ratio?.uncached_input_tokens)} uncached input / {abbreviate(context?.token_ratio?.output_tokens)} output · {formatInt(context?.token_ratio?.coverage ?? 0)} generations with both measured. With cache reads: {context?.token_ratio?.value == null ? '—' : `${formatDecimal(context.token_ratio.value, 1)} : 1`}.</p><p><Target status={ratioStatus(ratio)} ok="Within target · ≤ 10:1" over="Above target · > 10:1" noUsage={noUsage} /></p></div>
+      <div className="ratio-main ratio-score"><span className="label">Prompt cache-read share</span><strong className={cacheStatus(share) === 'over' ? 'red' : undefined}>{formatPercent(share)}</strong><p>{noUsage ? 'No generations in this period.' : share == null ? 'Cache-read coverage is unavailable for this generation population.' : `${formatInt(context?.cache_read_share.coverage)} generations with matched input and cache telemetry; cached input is counted once.`}</p><p><Target status={cacheStatus(share)} ok="Within target · ≥ 95%" over="Below target · < 95%" noUsage={noUsage} /></p></div>
+      <div className="ratio-main"><span className="label">Average generation input</span><strong className={inputStatus(summary?.mean) === 'over' ? 'red' : undefined}>{abbreviate(summary?.mean)}</strong><p>{context ? `Over ${formatInt(context.input_coverage)} generations with input usage.` : 'Generation measurements unavailable.'}</p><p><Target status={inputStatus(summary?.mean)} ok="Within target · ≤ 150K" over="Above target · > 150K" noUsage={noUsage} /></p></div>
       <div className="ratio-meta"><div><span>Median input</span><b>{abbreviate(summary?.median)}</b></div><div><span>Maximum input</span><b>{abbreviate(summary?.max)}</b></div><div><span>Reasoning share of output</span><b>{formatPercent(reasoning)}</b></div><div><span>Reasoning measured on</span><b>{context ? `${formatInt(context.reasoning.coverage)} generations` : '—'}</b></div><div><span>Period</span><b>{range.start} – {range.end}</b></div></div>
       <p className="ratio-note">Targets are dashboard choices, not universal benchmarks.</p>
     </section>}
@@ -147,12 +149,12 @@ export function EvidenceHero({ range }: { range: { start: string; end: string } 
 // Top apps and tool uses in the Runtime panel.
 export function RuntimeInsights() {
   const [appMetric, setAppMetric] = usePersistedChoice('top-apps', APP_METRICS, 'Generations');
-  const { contextQuery, workloadsQuery, context, workloads, tooLong } = useEvidence();
+  const { contextQuery, workloadsQuery, context, workloads, tooLong, noUsage } = useEvidence();
   const [appValue, appFormat, appCaption] = APP_METRIC[appMetric];
   const apps = [...workloads?.runtimes ?? []].sort((a, b) => appValue(b) - appValue(a));
   const tools = context?.invocations ?? [];
   return <>
-        <div className="insight"><span className="symbol">▣</span><span><div className="insight-head"><b>Top apps</b>{apps.length > 0 && <Segmented label="Top apps metric" options={APP_METRICS} value={appMetric} onChange={setAppMetric} />}</div>{apps.length ? <Bars total={apps.reduce((sum, row) => sum + appValue(row), 0)} rows={apps.slice(0, 5).map((row) => ({ name: runtimeLabel(row.name), value: appValue(row), display: appFormat(appValue(row)) }))} /> : <p>{tooLong ? EVIDENCE_LIMIT_NOTICE : workloadsQuery.isPending ? 'Loading client attribution…' : 'Client attribution is unavailable.'}</p>}<p>{appCaption}. Clients come from the User-Agent; missing attribution stays Unknown.</p></span></div>
+        <div className="insight"><span className="symbol">▣</span><span><div className="insight-head"><b>Top apps</b>{apps.length > 0 && <Segmented label="Top apps metric" options={APP_METRICS} value={appMetric} onChange={setAppMetric} />}</div>{apps.length ? <Bars total={apps.reduce((sum, row) => sum + appValue(row), 0)} rows={apps.slice(0, 5).map((row) => ({ name: runtimeLabel(row.name), value: appValue(row), display: appFormat(appValue(row)) }))} /> : <p>{tooLong ? EVIDENCE_LIMIT_NOTICE : workloadsQuery.isPending ? 'Loading client attribution…' : noUsage ? 'No generations in this period.' : 'Client attribution is unavailable.'}</p>}<p>{appCaption}. Clients come from the User-Agent; missing attribution stays Unknown.</p></span></div>
         <div className="insight"><span className="symbol">✦</span><span><b>Tool uses</b>{tools.length ? <><Bars color="purple" total={context?.invocation_count ?? tools.reduce((sum, row) => sum + row.count, 0)} rows={tools.slice(0, 5).map((row) => ({ name: row.name, value: row.count }))} /><p>Tool calls emitted by the model: {formatInt(context?.invocation_count)} across {formatInt(tools.length)}{context?.invocations_truncated ? '+' : ''} distinct tools. A call is not a successful result.</p></> : <p>{tooLong ? EVIDENCE_LIMIT_NOTICE : contextQuery.isPending ? 'Loading tool calls…' : context ? 'No tool calls in this period.' : 'Tool calls are unavailable.'}</p>}</span></div>
   </>;
 }
