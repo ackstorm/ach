@@ -6,14 +6,20 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ### Added
 
+- `/ach-setup` in OpenCode and OpenChamber starts the ACH setup: sign in, then install your Environments. Before, you had to ask the agent in words.
 - `platform.hydrate` audit events carry `hydrate.intent`: `describe` for `ach-cli environment describe` and `hydrate --raw`, `preview` for `hydrate --dry-run`, `install` for a hydrate. Counting `created` events no longer mixes a look at an Environment with an install: filter on `hydrate.intent=install`. Older `ach-cli` versions send no intent, and their events have no field.
 
 ### Changed
 
+- OpenCode and OpenChamber offer "SSO (device code)" first when you sign in to the provider, and "SSO (browser)" second. The device code also works when OpenCode runs on another machine, such as a Coder workspace. The chart's default `genai.opencodePluginSpec` is `v0.5.1`.
 - `POST /platform/hydrate/version` writes no audit event. A refused hydrate was recorded twice, once per route; it is now recorded once. A refused `ach-cli environment status` is no longer audited.
 
 ### Fixed
 
+- The sign-in pages no longer send you back to "your terminal": the sign-in can start in OpenChamber or any other app.
+- The OpenCode setup skill asks you to write "done" once you signed in. The agent could show a card that mentioned a button that did not exist, and wait.
+- When an MCP server needs your permission, `ach-cli` gives the sign-in command with `--device`. The command it gave before returned to `127.0.0.1`, so in a Coder workspace or over SSH the sign-in never finished and an agent running it hung.
+- Enterprise console: Overview says it is loading while the generation measurements arrive, where it said "unavailable". With no usage in the period it says "No usage yet".
 - The console's How-to page names the install's default model (`genai.defaultModel`, `ACH_GENAI_DEFAULT_MODEL` in `ach lite`) when you have access to it, else your first model. It always said `ackstorm.fast`. Its chat card carries the install's brand name.
 
 ## [1.5.2] - 2026-12-23
