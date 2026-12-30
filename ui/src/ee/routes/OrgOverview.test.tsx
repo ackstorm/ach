@@ -13,8 +13,8 @@ const state = vi.hoisted(() => ({ calls: [] as unknown[], sources: [] as Array<[
 vi.mock('@ee/hooks/use-organization', async (orig) => ({ ...(await orig<object>()), useOrgTeams: () => ({ data: [] }),
   useOrgUsage: (range?: unknown) => { state.calls.push(range); return { data: usage(range ? 10 : 20) }; },
   useOrganization: () => ({ data: orgReport() }) }));
-vi.mock('@/hooks/use-evidence-reports', async (orig) => {
-  const { useContext, ...rest } = { ...(await orig<typeof import('@/hooks/use-evidence-reports')>()), useContext: (await import('react')).useContext };
+vi.mock('@ee/hooks/use-evidence-reports', async (orig) => {
+  const { useContext, ...rest } = { ...(await orig<typeof import('@ee/hooks/use-evidence-reports')>()), useContext: (await import('react')).useContext };
   return { ...rest, useEvidenceWindow: () => ({ range: { start: '2026-12-03', end: '2026-12-09' }, tooLong: false }),
     useEvidenceReport: (name: string) => { state.sources.push([name, useContext(rest.EvidenceSource).base]); return { data: undefined, isPending: false }; } };
 });

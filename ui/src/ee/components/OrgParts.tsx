@@ -4,7 +4,7 @@
 import type { ReactNode } from 'react';
 import { RangePicker } from '@/components/analytics/RangePicker';
 import { Unavailable } from '@/components/analytics/ReportParts';
-import { EVIDENCE_LIMIT_NOTICE } from '@/hooks/use-evidence-reports';
+import { EVIDENCE_LIMIT_NOTICE } from '@ee/hooks/use-evidence-reports';
 import { formatLocalDateTime, formatShortDay } from '@/lib/format';
 import { OrganizationError, useOrgTeam, useOrgTeams } from '@ee/hooks/use-organization';
 import './organization.css';

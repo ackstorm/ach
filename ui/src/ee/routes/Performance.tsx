@@ -3,7 +3,7 @@
 // (/platform/observability/latency) plus gateway metrics from Thanos
 // (/platform/observability/performance). Unmeasured generations are excluded
 // from the percentiles and shown as coverage.
-import { EVIDENCE_LIMIT_NOTICE, useEvidenceReport, useEvidenceWindow, type GenerationLatency, type PerformanceReport } from '@/hooks/use-evidence-reports';
+import { EVIDENCE_LIMIT_NOTICE, useEvidenceReport, useEvidenceWindow, type GenerationLatency, type PerformanceReport } from '@ee/hooks/use-evidence-reports';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { Metric, Panel, ReportHead, SkelChart, SkelKpis, SkelRows, Swatch, TableDonut, Unavailable, rankClass } from '@/components/analytics/ReportParts';
 import { formatSeconds, formatDecimal, formatInt, formatPercent } from '@/lib/format';

@@ -10,7 +10,7 @@ import { abbreviate, formatCurrency, formatDecimal, formatInt, formatPercent } f
 import { cacheStatus, ratioStatus } from '@/lib/observability-targets';
 import { isActiveWeek, useOrganization, useOrgPatterns, type OrgAgent, type OrgPerson, type PatternPerson } from '@ee/hooks/use-organization';
 import { OrgHead, OrgTooLong, OrgUnavailable, periodLabel } from '@ee/components/OrgParts';
-import { useEvidenceWindow } from '@/hooks/use-evidence-reports';
+import { useEvidenceWindow } from '@ee/hooks/use-evidence-reports';
 
 const danger = { color: 'var(--danger)' };
 const per = (n: number, d: number) => d > 0 ? n / d : null;

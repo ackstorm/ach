@@ -3,7 +3,7 @@ import { useConsoleStats } from '@/stores/console-range';
 import { ErrorCard } from '@/components/layout/ErrorCard';
 import { formatCurrency, formatInt, formatPercent } from '@/lib/format';
 import { isAgentModelRow, isMcpModelRow, isMcpProtocolRow, mcpToolLabel } from '@/lib/model-classify';
-import { useEvidenceReport, type GenerationLatency } from '@/hooks/use-evidence-reports';
+import { useEvidenceReport, type GenerationLatency } from '@ee/hooks/use-evidence-reports';
 import { Bars, Metric, Panel, ReportHead, SkelPanel, Unavailable } from '@/components/analytics/ReportParts';
 import '@/components/analytics/runtime.css';
 

@@ -3,7 +3,7 @@
 // exports over OTLP (ach-cli environment hydrate -g --telemetry), read from
 // Thanos (/platform/observability/coding). A metric no series carries shows a
 // dash, never 0.
-import { EVIDENCE_LIMIT_NOTICE, useEvidenceReport, useEvidenceWindow, type Breakdown, type CodingReport, type TrendMetric } from '@/hooks/use-evidence-reports';
+import { EVIDENCE_LIMIT_NOTICE, useEvidenceReport, useEvidenceWindow, type Breakdown, type CodingReport, type TrendMetric } from '@ee/hooks/use-evidence-reports';
 import { Bars, Metric, Panel, ReportHead, SkelKpis, SkelPanel, Unavailable } from '@/components/analytics/ReportParts';
 import { formatCurrency, formatDuration, formatInt, formatPercent, abbreviate } from '@/lib/format';
 

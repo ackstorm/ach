@@ -2,11 +2,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { Performance } from './Performance';
-import type { GenerationLatency } from '@/hooks/use-evidence-reports';
+import type { GenerationLatency } from '@ee/hooks/use-evidence-reports';
 
 const state = vi.hoisted(() => ({ data: {} as GenerationLatency, trends: { isError: true } as unknown }));
 const range = vi.hoisted(() => ({ tooLong: false, pending: false }));
-vi.mock('@/hooks/use-evidence-reports', () => ({ useEvidenceReport: (name: string) => name === 'latency' ? { data: range.pending ? undefined : state.data, isPending: range.pending, isError: false } : state.trends, useEvidenceWindow: () => ({ range: { start: '2026-09-01', end: '2026-09-30' }, tooLong: range.tooLong }), EVIDENCE_LIMIT_NOTICE: 'This view covers up to 31 days for now. Choose a shorter range.' }));
+vi.mock('@ee/hooks/use-evidence-reports', () => ({ useEvidenceReport: (name: string) => name === 'latency' ? { data: range.pending ? undefined : state.data, isPending: range.pending, isError: false } : state.trends, useEvidenceWindow: () => ({ range: { start: '2026-09-01', end: '2026-09-30' }, tooLong: range.tooLong }), EVIDENCE_LIMIT_NOTICE: 'This view covers up to 31 days for now. Choose a shorter range.' }));
 vi.mock('@/stores/console-range', () => ({ useConsoleDateRange: () => ({ start: '2026-09-01', end: '2026-09-30' }), useConsoleRange: (sel: (s: unknown) => unknown) => sel({ preset: '30d', custom: null, setPreset: () => {}, setCustom: () => {} }) }));
 
 beforeEach(() => {

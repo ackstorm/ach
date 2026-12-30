@@ -6,7 +6,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { create } from 'zustand';
 import { getJson } from '@/lib/api';
-import { useEvidenceWindow } from '@/hooks/use-evidence-reports';
+import { useEvidenceWindow } from '@ee/hooks/use-evidence-reports';
 import type { DayRange } from '@/stores/console-range';
 
 /** The department every Organization page filters by ('' = everyone); kept for the session. */

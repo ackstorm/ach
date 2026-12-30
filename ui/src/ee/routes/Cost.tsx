@@ -6,14 +6,14 @@
 // the projection is the budget cycle's, shared with Overview. A figure without
 // a source is unavailable, never 0.
 import { useConsoleStats } from '@/stores/console-range';
-import { EVIDENCE_LIMIT_NOTICE, sourceUnavailable, useEvidenceReport, useEvidenceWindow, type CostReport } from '@/hooks/use-evidence-reports';
+import { EVIDENCE_LIMIT_NOTICE, sourceUnavailable, useEvidenceReport, useEvidenceWindow, type CostReport } from '@ee/hooks/use-evidence-reports';
 import { formatCurrency, formatInt, formatCycleEnd, formatUsdSmall, formatPercent } from '@/lib/format';
 import type { StatsKeyRow, StatsModelRow } from '@/lib/api-types';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { ErrorCard } from '@/components/layout/ErrorCard';
 import { NO_PROJECTION, projectionReason } from '@/components/observability/AllowancePanel';
 import { Bars, DailySpend, Metric, Paged, Panel, ReportHead, SkelKpis, SkelPanel, Swatch, TableDonut, Unavailable, rankClass } from '@/components/analytics/ReportParts';
-import { UsageByModel, hiddenNote, sharePct as pct, withSpend } from '@/components/analytics/UsageByModel';
+import { UsageByModel, hiddenNote, sharePct as pct, withSpend } from '@ee/components/analytics/UsageByModel';
 const unit = formatUsdSmall;
 type DetailRow = Pick<StatsModelRow, 'model' | 'requests' | 'spend' | 'spend_pct' | 'prev_spend'> & { total: boolean };
 

@@ -2,10 +2,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { Coding } from './Coding';
-import type { Breakdown, CodingReport, TrendMetric } from '@/hooks/use-evidence-reports';
+import type { Breakdown, CodingReport, TrendMetric } from '@ee/hooks/use-evidence-reports';
 
 const state = vi.hoisted(() => ({ query: {} as { data?: unknown; isPending?: boolean; isError?: boolean }, tooLong: false }));
-vi.mock('@/hooks/use-evidence-reports', () => ({ useEvidenceReport: () => state.query, useEvidenceWindow: () => ({ range: { start: '2026-12-01', end: '2026-12-09' }, tooLong: state.tooLong }), EVIDENCE_LIMIT_NOTICE: 'This view covers up to 31 days for now. Choose a shorter range.' }));
+vi.mock('@ee/hooks/use-evidence-reports', () => ({ useEvidenceReport: () => state.query, useEvidenceWindow: () => ({ range: { start: '2026-12-01', end: '2026-12-09' }, tooLong: state.tooLong }), EVIDENCE_LIMIT_NOTICE: 'This view covers up to 31 days for now. Choose a shorter range.' }));
 vi.mock('@/stores/console-range', () => ({ useConsoleDateRange: () => ({ start: '2026-12-01', end: '2026-12-09' }), useConsoleRange: (sel: (s: unknown) => unknown) => sel({ preset: '7d', custom: null, setPreset: () => {}, setCustom: () => {} }) }));
 
 const metric = (value: number | null, state = 'derived', reason: string | null = null): TrendMetric => ({ value, unit: 'count', window: '86400s', state, reason });

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-ACKstorm-EE
 // Traces.tsx — the caller's own traces: list, detail drawer and full view.
 import { useEffect, useState } from 'react';
-import { EVIDENCE_LIMIT_NOTICE, sourceUnavailable, useEvidenceWindow } from '@/hooks/use-evidence-reports';
+import { EVIDENCE_LIMIT_NOTICE, sourceUnavailable, useEvidenceWindow } from '@ee/hooks/use-evidence-reports';
 import { Link, useSearchParams } from 'react-router';
 import { TraceWaterfall, sessionSpans } from '@ee/components/traces/TraceWaterfall';
-import { DetailDrawer } from '@/components/observability/DetailDrawer';
+import { DetailDrawer } from '@ee/components/observability/DetailDrawer';
 import { DEFAULT_TRACE_SORT, TRACE_PAGE_SIZE, useTrace, useTraces, type TraceSort, type TraceStatusFilter } from '@ee/hooks/use-traces';
 import { DEFAULT_SESSION_SORT, useSession, useSessions, type SessionSort } from '@ee/hooks/use-sessions';
 import { DataTable, Pager, type DataTableColumn } from '@/components/ui/data-table';

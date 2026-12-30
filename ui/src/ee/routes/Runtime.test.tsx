@@ -6,7 +6,7 @@ import type { StatsResponse } from '@/lib/api-types';
 
 vi.mock('@/stores/console-range', () => ({ useConsoleStats: vi.fn(), useConsoleDateRange: () => ({ start: '2026-09-01', end: '2026-09-29' }), useConsoleRange: (sel: (s: unknown) => unknown) => sel({ preset: 'This month', custom: null, setPreset: () => {}, setCustom: () => {} }) }));
 const latency = vi.hoisted(() => ({ value: { isPending: false, data: { available: true, guardrails: [] as unknown[] | null } } as Record<string, unknown> }));
-vi.mock('@/hooks/use-evidence-reports', () => ({ useEvidenceReport: () => latency.value }));
+vi.mock('@ee/hooks/use-evidence-reports', () => ({ useEvidenceReport: () => latency.value }));
 import { useConsoleStats } from '@/stores/console-range';
 import { Runtime } from './Runtime';
 

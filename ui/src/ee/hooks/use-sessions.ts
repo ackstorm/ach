@@ -2,7 +2,7 @@
 // use-sessions.ts — the caller's own sessions, GET /platform/observability/sessions[/{id}].
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { getJson } from '@/lib/api';
-import { useEvidenceWindow } from '@/hooks/use-evidence-reports';
+import { useEvidenceWindow } from '@ee/hooks/use-evidence-reports';
 import { TRACE_PAGE_SIZE } from './use-traces';
 import type { SessionDetail, SessionPage } from '@/lib/api-types';
 

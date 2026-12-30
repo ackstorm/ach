@@ -7,7 +7,7 @@
 // projection to reset_at.
 import { ArrowRight } from 'lucide-react';
 import type { StatsDeltas } from '@/lib/api-types';
-import { useEvidenceWindow } from '@/hooks/use-evidence-reports';
+import { useEvidenceWindow } from '@ee/hooks/use-evidence-reports';
 import { abbreviate, formatCurrency, formatInt, formatPercent } from '@/lib/format';
 import { useConsoleStats } from '@/stores/console-range';
 import { EvidenceHero, EvidenceKpi, RuntimeInsights, TracesFeed, TracesInsight, WorkClassification } from '../overview';
@@ -18,7 +18,7 @@ import { Delta } from '@/components/observability/KpiDelta';
 import { TokensChart } from '@/components/observability/TokensChart';
 import { SkelKpis, SkelPanel } from '@/components/analytics/ReportParts';
 import { RangePicker } from '@/components/analytics/RangePicker';
-import { UsageByModel } from '@/components/analytics/UsageByModel';
+import { UsageByModel } from '@ee/components/analytics/UsageByModel';
 
 export function Spark({ values, color = '' }: { values: number[]; color?: string }) {
   const maximum = Math.max(1, ...values);

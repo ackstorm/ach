@@ -9,7 +9,7 @@ vi.mock('@/stores/console-range', () => ({
   useConsoleRange: (sel: (s: unknown) => unknown) => sel({ preset: '30d', custom: null, setPreset: () => {}, setCustom: () => {} }),
   useConsoleDateRange: () => ({ start: '2026-09-01', end: '2026-09-30' }),
 }));
-vi.mock('@/hooks/use-evidence-reports', () => ({
+vi.mock('@ee/hooks/use-evidence-reports', () => ({
   useEvidenceReport: (name: string) => name === 'latency' ? state.latency : state.performance,
 }));
 

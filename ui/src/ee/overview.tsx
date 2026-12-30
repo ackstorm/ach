@@ -5,7 +5,7 @@
 import type { CSSProperties } from 'react';
 import { Link } from 'react-router';
 import { ArrowRight } from 'lucide-react';
-import { EVIDENCE_LIMIT_NOTICE, sourceUnavailable, useEvidenceReport, useEvidenceWindow, type ClassificationReport, type ContextReport, type WorkloadReport } from '@/hooks/use-evidence-reports';
+import { EVIDENCE_LIMIT_NOTICE, sourceUnavailable, useEvidenceReport, useEvidenceWindow, type ClassificationReport, type ContextReport, type WorkloadReport } from '@ee/hooks/use-evidence-reports';
 import type { ClassificationCategory, WorkloadRuntime } from '@/lib/api-types';
 import { abbreviate, formatCurrency, formatInt, formatLocalDateTime, formatTokens, formatPercent, formatDecimal, formatUsdSmall, formatDuration } from '@/lib/format';
 import { targetStatus, traceOutcome } from '@/lib/status';

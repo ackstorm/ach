@@ -5,7 +5,7 @@
 // caller's traces (/platform/observability/latency). Each source degrades on
 // its own: a missing one reads "unavailable", never zero.
 import { useConsoleStats } from '@/stores/console-range';
-import { useEvidenceReport, type FailureCauses, type FailureOwner, type GenerationLatency, type PerformanceReport } from '@/hooks/use-evidence-reports';
+import { useEvidenceReport, type FailureCauses, type FailureOwner, type GenerationLatency, type PerformanceReport } from '@ee/hooks/use-evidence-reports';
 import { formatInt, formatPercent } from '@/lib/format';
 import { DataTable } from '@/components/ui/data-table';
 import { ErrorCard } from '@/components/layout/ErrorCard';

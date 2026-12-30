@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-ACKstorm-EE
 // use-evidence-reports.ts — TanStack Query hooks for the caller's own
 // observability evidence under /platform/observability/* (pk-scoped, whole
 // selected window). Shapes mirror ee/observability/evidence/*.go; a
