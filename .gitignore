@@ -66,3 +66,6 @@ internal/platformapi/console/dist/*
 
 # Local MCP client config (per developer, may hold credentials).
 /.mcp.json
+
+# Written by scripts/third-party-notices.sh at release time
+THIRD_PARTY_NOTICES

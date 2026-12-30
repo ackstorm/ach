@@ -112,6 +112,11 @@ Per-release flow (after the `chore(release): v0.1.0` PR merges):
      before goreleaser runs** (`Dockerfile.goreleaser` only copies the
      finished binaries). The source archive ships `ui/` sources by explicit
      path (never `ui/node_modules`).
+   - `scripts/third-party-notices.sh > THIRD_PARTY_NOTICES`: the licence and
+     notice files of every Go module and npm package in the binaries. It fails
+     on a dependency without a licence, and runs before the tag so a failure burns no
+     version. Gitignored. The archives ship it with `LICENSE`, `NOTICE` and, for
+     `ach`, `ee/LICENSE`; the images hold the same files in `/licenses`.
    - Asserts a **clean working tree** (`git status --porcelain`) before
      tagging. goreleaser refuses to run dirty, and it runs after the tag is
      already public — so a build step that dirties the tree would burn the

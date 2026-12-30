@@ -29,6 +29,9 @@ COPY ach .
 # Dockerfile used for local/e2e builds.
 COPY db/migrations /db/migrations
 
+COPY LICENSE NOTICE THIRD_PARTY_NOTICES /licenses/
+COPY ee/LICENSE /licenses/ee/LICENSE
+
 USER 65532:65532
 
 ENTRYPOINT ["/ach"]
