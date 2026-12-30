@@ -21,6 +21,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 - When an MCP server needs your permission, `ach-cli` gives the sign-in command with `--device`. The command it gave before returned to `127.0.0.1`, so in a Coder workspace or over SSH the sign-in never finished and an agent running it hung.
 - Enterprise console: Overview says it is loading while the generation measurements arrive, where it said "unavailable". With no usage in the period it says "No usage yet".
 - The console's How-to page names the install's default model (`genai.defaultModel`, `ACH_GENAI_DEFAULT_MODEL` in `ach lite`) when you have access to it, else your first model. It always said `ackstorm.fast`. Its chat card carries the install's brand name.
+- `ach lite` finishes cleaning up a removed resource after a restart. If ACH restarted before the cleanup ended, a removed Environment stayed active, and its people and keys kept their access. An Environment already stuck this way is not cleaned up: add its file back, wait until it is available, then remove it.
 
 ## [1.5.2] - 2026-12-23
 
