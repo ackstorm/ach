@@ -1,7 +1,6 @@
 # Contributing to ach
 
-Thank you for considering contributing!  
-See our [Code of Conduct](CODE_OF_CONDUCT.md).
+Thank you for considering contributing!
 
 ## How to Contribute
 
@@ -10,17 +9,19 @@ See our [Code of Conduct](CODE_OF_CONDUCT.md).
 3. Run tests and linters.
 4. Submit a pull request, referencing any relevant issues.
 
-See our [CONTRIBUTING.md](docs/contributing.md) for more details.
+Contributions to the Enterprise code (`ee/`, `ui/src/ee/`, `cmd/ach/ee.go`) are accepted
+only under a contributor agreement signed with ACKstorm; contact a [maintainer](MAINTAINERS.md)
+first. The rest of the repository takes contributions under Apache-2.0.
 
 ## Issue Reporting
 
-- For bugs, use the bug report template.
-- For features, use the feature request template.
+Open a [GitHub issue](https://github.com/ackstorm/ach/issues) for bugs and feature requests. Report
+vulnerabilities as [SECURITY.md](SECURITY.md) says.
 
 ## Pull Requests
 
-- Please review the [PR process](.github/PULL_REQUEST_TEMPLATE.md).
-- All PRs require at least one review.
+- Fill in the [pull request template](.github/pull_request_template.md).
+- The `ci-ok` check must pass.
 
 ## Development
 
@@ -35,5 +36,5 @@ develop and release big changes. Significant changes include for example:
 * proposing breaking changes
 * changing the behavior of the controller significantly
 
-The document should be created in the [docs/proposals](docs/proposals) directory based on the [template](docs/proposals/template.md), prefixed by <YEAR><MONTH>- and submitted in the form of a GitHub Pull Request.
+Open an issue with the proposal before you write the code.
 
