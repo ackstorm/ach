@@ -1,56 +1,124 @@
 ACKstorm Enterprise License
 
-DRAFT — pending legal review
-
-Copyright (c) 2026 ACKstorm
+Copyright (c) 2026 ACK STORM, S.L.U. ("ACKstorm")
 
 This licence covers the files under ee/ and ui/src/ee/ and the file
-cmd/ach/ee.go (together, "the Software").
+cmd/ach/ee.go, in source and in compiled form (together, "the Software").
 
-1. Agreement required
+1. Definitions
 
-The Software is proprietary to ACKstorm. You may use, run, copy or modify it
-only under a written agreement with ACKstorm that covers that use (the
-"Agreement"), including an evaluation agreement. Without an Agreement you have
-only the rights in sections 2 and 3.
+"Agreement" means a written agreement, signed by you and by ACKstorm by hand
+or electronically, that expressly allows you to Use the Software. An
+evaluation agreement is an Agreement. Documentation, a configuration setting
+or a contract for other products or services is not.
 
-2. Reading the source
+"Enable" means to make any feature of the Software operate, by any means,
+including the Helm value enterprise.enabled, the environment variable
+ACH_ENTERPRISE or a modified build.
 
-You may read the source code of the Software.
+"Use" means to Enable the Software, or to run, copy, modify or distribute it
+in any way that sections 3 to 5 do not allow.
 
-3. Official builds
+2. Agreement required
+
+The Software is proprietary to ACKstorm. Any Use, in any environment,
+including development, testing, staging and evaluation, requires an Agreement
+that covers it. Without an Agreement you have only the rights in sections 3
+to 5.
+
+The rights in an Agreement belong to the party that signed it. Its affiliates,
+and contractors acting on its behalf, may Use the Software only as far as the
+Agreement says so.
+
+If an Agreement and this licence conflict, the Agreement prevails. If this
+licence and any other text in this repository or its documentation conflict,
+this licence prevails.
+
+3. Reading the source
+
+You may read the source code of the Software. On a hosting service whose terms
+let users view and fork public repositories, you may do so within that service.
+A fork gives no right to Use the Software and must keep this licence.
+
+4. Official builds
 
 You may copy and redistribute the Software unmodified as part of the official
 ach binaries and container images published by ACKstorm, including mirrors of
 those images and products that ship them, provided this licence accompanies
-them.
+them. This right is free of charge, worldwide, and lasts as long as the
+copyright in the Software.
 
-The Software is included in those binaries and images but runs only when the
-operator of a deployment enables it (Helm value enterprise.enabled,
-environment variable ACH_ENTERPRISE). Running them with it disabled is not use
-of the Software. Enabling it, in any environment, requires an Agreement.
+The Software is included in those binaries and images. Running them without
+Enabling the Software is not Use, even though parts of the Software load in
+order to keep its features off.
 
-4. Restrictions
+5. Building and contributing
+
+You may copy and compile the Software, without Enabling it, only to build ach
+from this repository for your own use, or to prepare a contribution to it. You
+may not distribute those builds while they contain the Software. Running the
+automated tests of this repository for those purposes is not Use, even though
+some of them Enable the Software.
+
+A contribution to the Software is accepted only under a contributor agreement
+signed with ACKstorm.
+
+6. Restrictions
 
 Unless the Agreement says otherwise, you may not:
-  - offer the Software, or a modified version of it, to third parties as a
-    hosted or managed service;
-  - sell, sublicense or redistribute it, except as section 3 allows;
+  - offer the Software, or a modified version of it, Enabled, to third parties
+    as a hosted or managed service;
+  - sell, sublicense or redistribute it, except as section 4 allows;
   - remove or alter any licence or copyright notice;
   - circumvent the enterprise.enabled switch or any other licence check.
 
-5. Third-party components
+7. Rights that the law protects
+
+Nothing in this licence limits a right that the law does not allow to be
+excluded by contract, including those of a lawful user of a computer program
+under Articles 5 and 6 of Directive 2009/24/EC and Article 100 of the Spanish
+Intellectual Property Act.
+
+8. Third-party components
 
 Third-party components are governed by their own licences. The rest of this
 repository, outside ee/, ui/src/ee/ and cmd/ach/ee.go, is licensed under
-Apache-2.0.
+Apache-2.0. This licence does not restrict any right under Apache-2.0.
 
-6. No warranty, limitation of liability
+9. No warranty, limitation of liability
 
-The Software is provided "as is", without warranty of any kind. To the extent
-the law allows, ACKstorm is not liable for any damages arising from its use.
+Unless the Agreement says otherwise, the Software is provided "as is", without
+warranty of any kind, and, to the extent the law allows, ACKstorm is not liable
+for any damages arising from its use.
 
-7. Termination
+Nothing in this licence excludes or limits liability for wilful misconduct
+(dolo), for death or personal injury, or any other liability that the law does
+not allow to be excluded or limited.
+
+10. Termination
 
 Your rights under this licence end automatically if you breach any of its
-terms.
+terms. If the breach concerns only sections 4 or 5, they are restored when you
+cure it within 30 days of learning of it. Use without an Agreement must stop
+at once, and stopping does not waive ACKstorm's claims for past Use.
+
+When your rights end, you must stop all Use and delete your copies of the
+Software, except official builds in which it is not Enabled. The rights of
+others who received official builds from you, and your rights under Apache-2.0,
+are not affected. The end of an Agreement is governed by that Agreement.
+
+11. Governing law and courts
+
+This licence is governed by the common law of Spain (derecho común español),
+excluding its conflict-of-law rules and the United Nations Convention on
+Contracts for the International Sale of Goods. The courts of the city of
+Barcelona have exclusive jurisdiction, except where mandatory law gives it to
+others. ACKstorm may seek urgent measures before any competent court.
+
+12. General
+
+ACKstorm keeps every right that this licence does not expressly grant. This
+licence grants no right to ACKstorm's names or trademarks. If a term is
+invalid, the others remain in force. ACKstorm may transfer its rights under
+this licence together with the Software. Each release of the Software is
+governed by the licence published with it.

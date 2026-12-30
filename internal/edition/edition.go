@@ -79,7 +79,7 @@ func Require(feature string, getenv func(string) string) error {
 		return err
 	}
 	if !on {
-		return fmt.Errorf("%s is an ACH Enterprise feature: set Helm enterprise.enabled=true (ACH_ENTERPRISE=true)", feature)
+		return fmt.Errorf("%s is an ACH Enterprise feature: with a signed agreement with ACKstorm, set Helm enterprise.enabled=true (ACH_ENTERPRISE=true)", feature)
 	}
 	return nil
 }
@@ -87,7 +87,7 @@ func Require(feature string, getenv func(string) string) error {
 // EnterpriseOnly answers an Enterprise route while the features are disabled.
 func EnterpriseOnly(w http.ResponseWriter, r *http.Request) {
 	render.Error(w, http.StatusForbidden, "enterprise_only",
-		"this feature requires ACH Enterprise (Helm enterprise.enabled=true)", middleware.RequestIDFromCtx(r.Context()))
+		"this feature requires ACH Enterprise: a signed agreement with ACKstorm and Helm enterprise.enabled=true", middleware.RequestIDFromCtx(r.Context()))
 }
 
 // Commands adds the registered Enterprise commands to root.
@@ -106,7 +106,7 @@ func CheckEnv(getenv func(string) string) error {
 	}
 	for _, k := range enterpriseEnv {
 		if getenv(k) != "" {
-			return fmt.Errorf("%s is Enterprise configuration: set Helm enterprise.enabled=true (ACH_ENTERPRISE=true)", k)
+			return fmt.Errorf("%s is Enterprise configuration: with a signed agreement with ACKstorm, set Helm enterprise.enabled=true (ACH_ENTERPRISE=true)", k)
 		}
 	}
 	return nil
