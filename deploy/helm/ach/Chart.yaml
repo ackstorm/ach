@@ -11,3 +11,6 @@ sources:
   - https://github.com/ackstorm/ach
 maintainers:
   - name: ACKstorm
+# The chart. The image it deploys also carries Enterprise code (ee/LICENSE).
+annotations:
+  artifacthub.io/license: Apache-2.0

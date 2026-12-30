@@ -2,11 +2,7 @@
 
 ## Supported Versions
 
-We release patches for security vulnerabilities. Which versions are eligible for receiving such patches depends on the CVSS v3.0 Rating:
-
-| Version | Supported          |
-| ------- | ------------------ |
-| 1.1.x   | :white_check_mark: |
+Security fixes ship in a new release. Only the [latest release](https://github.com/ackstorm/ach/releases/latest) is supported.
 
 ## Reporting a Vulnerability
 

@@ -4,6 +4,15 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Changed
+
+- Enterprise licence (`ee/LICENSE`): the text is final, no longer a draft. It says who owns the code (ACK STORM, S.L.U.), what counts as use and as an agreement, and that the agreement prevails over the licence. You may compile ACH with Enterprise disabled for your own use or to contribute, and run the repository's tests. A mistake in redistributing or building can be cured within 30 days. Spanish law and the courts of Barcelona apply. Enabling Enterprise in any environment, evaluation included, still requires a signed agreement with ACKstorm; the README and the install skill said "production" only.
+- The messages that say a feature needs ACH Enterprise, in the console, the API and the logs, also say that it requires a signed agreement with ACKstorm.
+
+### Fixed
+
+- The container images hold their licences in `/licenses`, and the release archives carry them too: Apache-2.0, the ACKstorm Enterprise License (`ach` only) and the notices of the third-party components. The images had none, and the `ach` archives only Apache-2.0. The images also declare their licences in the `org.opencontainers.image.licenses` label.
+
 ## [1.5.3] - 2026-12-30
 
 ### Added

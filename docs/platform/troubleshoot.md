@@ -49,7 +49,7 @@ ach-cli admin list environments
 | `credential headers: authorization is not configurable`, `…mode must be resolve or passthrough`, `…listed twice` | A wrong entry in `forwarder.headers` or `platformApi.headers` | Correct the list |
 | `platform-api only resolves (passthrough is a forwarder mode)` | `passthrough` in `platformApi.headers` | Remove it there |
 | `ACH_TRUSTED_IDP_AUDIENCES: a non-empty JSON list is required` | `forwarder.trustedIdP.issuer` without `audiences` | Add the audiences, or clear the issuer |
-| `…is Enterprise configuration: set Helm enterprise.enabled=true` | An Enterprise variable in `extraEnv` with Enterprise off | Remove it, or [enable Enterprise](enable-enterprise.md) |
+| `…is Enterprise configuration: with a signed agreement with ACKstorm, set Helm enterprise.enabled=true` | An Enterprise variable in `extraEnv` with Enterprise off | Remove it, or [enable Enterprise](enable-enterprise.md) |
 | The Pod runs, printed the command help and stopped | Custom `args` without the mode | Keep the mode (`operator`, `platform-api`, …) as the first argument |
 
 ## Sign-in failures

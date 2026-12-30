@@ -1,10 +1,10 @@
 # Enterprise features
 
 ACH is open core. The image `ghcr.io/ackstorm/ach` always contains the
-Enterprise code; it runs only when the chart enables it. Running the
-Enterprise features in production requires an ACKstorm Enterprise licence
-agreement: confirm the deployment has one before turning this on, and say so
-to the user if it is unclear.
+Enterprise code; its features work only when the chart enables them. Enabling
+them in any environment, evaluation included, requires a signed agreement with
+ACKstorm: confirm the deployment has one before turning this on, and say so to
+the user if it is unclear.
 
 ## Contents
 

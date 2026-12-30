@@ -186,6 +186,10 @@ jobs:
       - name: Build the console (embedded by go build)
         run: npm --prefix ui ci && npm --prefix ui run build
 
+      # Ships in every archive and image. Gitignored, so the tree stays clean.
+      - name: Write the third-party notices
+        run: scripts/third-party-notices.sh > THIRD_PARTY_NOTICES
+
       # goreleaser refuses to run on a dirty tree, and it runs AFTER the tag is
       # already pushed (see the tag step below) — so a build step that dirties
       # the tree burns the version number and strands a public tag with no

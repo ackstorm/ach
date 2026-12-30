@@ -1,7 +1,7 @@
 # Editions
 
 ACH ships as one image, `ghcr.io/ackstorm/ach`, and one console. The Enterprise code is
-always in the image; it runs only when you enable it.
+always in the image; its features work only when you enable them.
 
 | | Core | Enterprise (`enterprise.enabled: true`) |
 |---|------|------------|
@@ -45,5 +45,7 @@ The core is under the [Apache License 2.0](https://github.com/ackstorm/ach/blob/
 The code under `ee/`, `ui/src/ee/` and `cmd/ach/ee.go` is under the ACKstorm Enterprise
 License ([`ee/LICENSE`](https://github.com/ackstorm/ach/blob/main/ee/LICENSE),
 [`ui/src/ee/LICENSE`](https://github.com/ackstorm/ach/blob/main/ui/src/ee/LICENSE)).
-You may read that code and redistribute it inside the official images; using it requires
-an agreement with ACKstorm.
+You may read that code, redistribute it inside the official images, and compile it with
+Enterprise disabled to build ACH for your own use or to contribute, running the repository's
+tests included. Enabling it for anything else, in any environment, requires a signed
+agreement with ACKstorm. The official images carry these texts in `/licenses`.

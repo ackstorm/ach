@@ -79,7 +79,7 @@ extraEnv:
 | Key | Default | Meaning |
 |-----|---------|---------|
 | `installCRDs` | `true` | Ship the CRDs as managed templates, upgraded with the release and kept on `helm uninstall` (`helm.sh/resource-policy: keep`). Set `false` only when CRDs are applied out of band (`kubectl apply -k "https://github.com/ackstorm/ach/config/crd?ref=v<X.Y.Z>"`). Must be `false` with `scope: namespace`: the render fails otherwise. |
-| `enterprise.enabled` | `false` | Turns on the Enterprise features; see `references/enterprise.md`. |
+| `enterprise.enabled` | `false` | Turns on the Enterprise features; requires a signed agreement with ACKstorm, evaluation included. See `references/enterprise.md`. |
 | `image.repo` | `ghcr.io/ackstorm/ach` | The single image. |
 | `image.tag` | the chart's version | Pin it. |
 | `image.pullPolicy` | `IfNotPresent` | `Always` is fine in production. |

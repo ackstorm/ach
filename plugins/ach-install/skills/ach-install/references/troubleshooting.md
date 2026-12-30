@@ -53,7 +53,7 @@ kubectl -n $NS describe pod <pod>                                     # mount / 
 | `credential headers: authorization is not configurable` / `mode must be resolve or passthrough` / `listed twice` | Bad `forwarder.headers` / `platformApi.headers` | Fix the list. |
 | `platform-api only resolves (passthrough is a forwarder mode)` | `passthrough` in `platformApi.headers` | Remove it there; keep it on the forwarder. |
 | forwarder refuses: trusted IdP audiences required | `trustedIdP.issuer` without `audiences` | Add the audiences or clear the issuer. |
-| `... is Enterprise configuration: set Helm enterprise.enabled=true` | An Enterprise-only env var in `extraEnv` while Enterprise is off | Remove it or enable Enterprise. |
+| `... is Enterprise configuration: with a signed agreement with ACKstorm, set Helm enterprise.enabled=true` | An Enterprise-only env var in `extraEnv` while Enterprise is off | Remove it or enable Enterprise. |
 | `ACH_ORPHAN_CLEANUP_DRY_RUN` parse error | Value is not a boolean | `true` or `false`. |
 | Pod Running but the binary printed help and exited | Custom `args` without the mode | Keep the mode (`operator`, `platform-api`, ...) as the first arg. |
 
