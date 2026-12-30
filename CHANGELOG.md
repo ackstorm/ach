@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.5.3] - 2026-12-30
+
 ### Added
 
 - `/ach-setup` in OpenCode and OpenChamber starts the ACH setup: sign in, then install your Environments. Before, you had to ask the agent in words.
