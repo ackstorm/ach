@@ -1429,7 +1429,9 @@ only when the bare name from `ACH_GENAI_DEFAULT_MODEL` / `ACH_GENAI_DEFAULT_SMAL
 **chat** model in the caller's OWN LiteLLM list. A hidden, misspelt, embedding or `a2a/` name
 is silently omitted and OpenCode takes the first model. Check `curl -H "Authorization: Bearer
 <token>" https://<ach>/clients/opencode/config | jq '.config|{model,small_model}, (.provider[]|.models|keys)'`.
-A model/small_model the user set in their own opencode.json always wins.
+A model/small_model the user set in their own opencode.json always wins. `small_model`
+reaches OpenCode v1 only: a v2 plugin cannot set it. OpenChamber ignores both and reads
+`defaultModel` from its own settings (`~/.config/openchamber/preferences.json`).
 
 ### ❌ OpenCode v2: no `ackstorm` models after `opencode auth login`
 
