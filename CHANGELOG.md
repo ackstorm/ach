@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.5.5] - 2027-01-01
+
 ### Changed
 
 - platform-api asks the identity provider about the owner of an `ek_` key in use every hour instead of once a day. The keys of a person disabled there stop within about an hour, down from about 25.
