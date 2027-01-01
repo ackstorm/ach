@@ -11,6 +11,7 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ### Fixed
 
+- OpenCode v2 starts new sessions on `genai.defaultModel`. Until now only OpenCode v1 did, and v2 followed the last session's model. A `model` in the user's own `opencode.json` still wins. Users get it with the sign-in plugin v0.5.2, the next time OpenCode starts.
 - Each release publishes the SBOM (CycloneDX) of `ach` and `ach-cli`. The release was set up to write them, but no release page carried one.
 
 ## [1.5.4] - 2026-12-30
