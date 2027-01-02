@@ -17,6 +17,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/ackstorm/ach/internal/cli/render"
+	"github.com/ackstorm/ach/internal/cli/state"
 )
 
 // tuiFake is a model over canned data: two global Environments and one in the
@@ -203,7 +204,7 @@ func TestTUI_SaysItIsReadingBeforeTheFirstLoad(t *testing.T) {
 	m := tuiDrain(newTUIModel((&tuiFake{}).deps()), tea.WindowSizeMsg{Width: 120, Height: 40})
 	for _, tab := range []string{"1", "4"} {
 		screen := tuiScreen(tuiPress(m, tab))
-		if !strings.Contains(screen, "reading what is hydrated…") || strings.Contains(screen, "Nothing is hydrated") {
+		if !strings.Contains(screen, "reading what is installed…") || strings.Contains(screen, "Nothing is installed") {
 			t.Errorf("tab %s before the first load:\n%s", tab, screen)
 		}
 	}
@@ -218,19 +219,19 @@ func TestTUI_OpenAndUpdate(t *testing.T) {
 		"mcp          mcp-artifact        ✓       ✓",
 		"plugin       ach-memory          ✓       -",
 		"~4.0k tokens (instructions 3.0k, skill descriptions 1.0k)",
-		"u runs  ach-cli environment hydrate ackstorm -g")
+		"u runs  ach-cli environment install ackstorm -g")
 	m = tuiPress(m, "u")
-	if want := [][]string{{"environment", "hydrate", "ackstorm", "-g"}}; !reflect.DeepEqual(f.ran, want) {
+	if want := [][]string{{"environment", "install", "ackstorm", "-g"}}; !reflect.DeepEqual(f.ran, want) {
 		t.Fatalf("ran %v, want %v", f.ran, want)
 	}
-	tuiWant(t, m, "Output · finished", "$ ach-cli environment hydrate ackstorm -g",
-		"Finished environment hydrate ackstorm -g")
+	tuiWant(t, m, "Output · finished", "$ ach-cli environment install ackstorm -g",
+		"Finished environment install ackstorm -g")
 }
 
 func TestTUI_RunningCommandShowsItIsWorking(t *testing.T) {
-	started, _ := tuiStart(t, &tuiFake{}).runCommands([]string{"environment", "hydrate", "ackstorm", "-g"})
+	started, _ := tuiStart(t, &tuiFake{}).runCommands([]string{"environment", "install", "ackstorm", "-g"})
 	m := started.(tuiModel)
-	tuiWant(t, m, "Output · working", "⠋ Working… 0s", "$ ach-cli environment hydrate ackstorm -g", "no key needed",
+	tuiWant(t, m, "Output · working", "⠋ Working… 0s", "$ ach-cli environment install ackstorm -g", "no key needed",
 		"keys are off until it finishes")
 	for _, k := range []string{"u", "U", "enter", "2"} {
 		next, cmd := m.Update(tea.KeyPressMsg{Code: []rune(k)[0], Text: k})
@@ -260,7 +261,7 @@ func TestTUI_RunningCommandShowsItIsWorking(t *testing.T) {
 func TestTUI_UpdateAllRunsOneHydratePerScope(t *testing.T) {
 	f := &tuiFake{}
 	tuiPress(tuiStart(t, f), "U")
-	if want := [][]string{{"environment", "hydrate", "-g"}, {"environment", "hydrate"}}; !reflect.DeepEqual(f.ran, want) {
+	if want := [][]string{{"environment", "install", "-g"}, {"environment", "install"}}; !reflect.DeepEqual(f.ran, want) {
 		t.Fatalf("ran %v, want %v", f.ran, want)
 	}
 }
@@ -268,18 +269,19 @@ func TestTUI_UpdateAllRunsOneHydratePerScope(t *testing.T) {
 func TestTUI_FindAndHydrate(t *testing.T) {
 	f := &tuiFake{}
 	m := tuiPress(tuiStart(t, f), "2", "/", "a", "w", "s")
-	tuiWant(t, m, "/ aws_", "○ tools-aws-ro", "1 of 3", "tools-aws-ro · not hydrated", "MCP servers   mcp-of-tools-aws-ro")
+	tuiWant(t, m, "/ aws_", "○ tools-aws-ro", "1 of 3", "tools-aws-ro · not installed",
+		"MCP servers   mcp-of-tools-aws-ro")
 	if strings.Contains(tuiScreen(m), "tools-drive-ro") {
 		t.Errorf("the filter kept tools-drive-ro:\n%s", tuiScreen(m))
 	}
 	m = tuiPress(m, "enter", "enter")
-	tuiWant(t, m, "Hydrate tools-aws-ro", "(•) this folder   /work", "[x] codex", "[ ] claude-code",
-		"enter runs  ach-cli environment hydrate tools-aws-ro --target codex")
+	tuiWant(t, m, "Install tools-aws-ro", "(•) this folder   /work", "[x] codex", "[ ] claude-code",
+		"enter runs  ach-cli environment install tools-aws-ro --target codex")
 	// Rows: this folder, global, then the tools in name order.
 	m = tuiPress(m, "down", "space", "down", "down", "space")
 	tuiWant(t, m, "(•) global", "[x] claude-code")
 	tuiPress(m, "enter")
-	want := [][]string{{"environment", "hydrate", "tools-aws-ro", "--target", "claude-code,codex", "-g"}}
+	want := [][]string{{"environment", "install", "tools-aws-ro", "--target", "claude-code,codex", "-g"}}
 	if !reflect.DeepEqual(f.ran, want) {
 		t.Fatalf("ran %v, want %v", f.ran, want)
 	}
@@ -290,12 +292,12 @@ func TestTUI_SpaceChoosesSeveralEnvironments(t *testing.T) {
 	m := tuiPress(tuiStart(t, f), "2", "down", "space", "down", "space", "up", "up")
 	tuiWant(t, m, "◉ tools-aws-ro", "◉ tools-drive-ro", "✓ ackstorm")
 	m = tuiPress(m, "enter")
-	tuiWant(t, m, "Hydrate tools-aws-ro, tools-drive-ro",
-		"enter runs  ach-cli environment hydrate tools-aws-ro --target codex  and 1 more")
+	tuiWant(t, m, "Install tools-aws-ro, tools-drive-ro",
+		"enter runs  ach-cli environment install tools-aws-ro --target codex  and 1 more")
 	m = tuiPress(m, "enter")
 	want := [][]string{
-		{"environment", "hydrate", "tools-aws-ro", "--target", "codex"},
-		{"environment", "hydrate", "tools-drive-ro", "--target", "codex"},
+		{"environment", "install", "tools-aws-ro", "--target", "codex"},
+		{"environment", "install", "tools-drive-ro", "--target", "codex"},
 	}
 	if !reflect.DeepEqual(f.ran, want) {
 		t.Fatalf("ran %v, want %v", f.ran, want)
@@ -310,7 +312,7 @@ func TestTUI_FormNeedsATool(t *testing.T) {
 	m := tuiPress(tuiStart(t, f), "2", "down", "enter")
 	// codex is ticked as the tool found in the folder; untick it.
 	m = tuiPress(m, "down", "down", "down", "down", "space", "enter")
-	tuiWant(t, m, "Hydrate tools-aws-ro", "tick at least one tool")
+	tuiWant(t, m, "Install tools-aws-ro", "tick at least one tool")
 	if len(f.ran) != 0 {
 		t.Fatalf("ran %v with no tool ticked", f.ran)
 	}
@@ -319,7 +321,7 @@ func TestTUI_FormNeedsATool(t *testing.T) {
 func TestTUI_MCPServers(t *testing.T) {
 	m := tuiPress(tuiStart(t, &tuiFake{}), "3")
 	tuiWant(t, m, "IN THIS FOLDER'S SESSIONS", "mcp-artifact         1 tool  ackstorm", "mcp-aws-eks",
-		"NOT HYDRATED HERE", "mcp-artifact · 1 tool", "list_things  Lists things.")
+		"NOT INSTALLED HERE", "mcp-artifact · 1 tool", "list_things  Lists things.")
 	// The list is longer than the hydrated Environments: the cursor walks past them.
 	m = tuiPress(m, "down", "down")
 	tuiWant(t, m, "mcp-gitlab          sign in", "This server needs you to sign in. Press l.",
@@ -377,7 +379,7 @@ func TestTUICommand_DropsTheVariablesThatStandInForItsArguments(t *testing.T) {
 	t.Setenv("ACH_ENVIRONMENT", "tools-aws-ro")
 	t.Setenv("ACH_TARGET", "codex")
 	t.Setenv("ACH_URL", "https://ach.example")
-	env := strings.Join(tuiCommand(t.TempDir(), []string{"environment", "hydrate"}).Env, "\n")
+	env := strings.Join(tuiCommand(t.TempDir(), []string{"environment", "install"}).Env, "\n")
 	if strings.Contains(env, "ACH_ENVIRONMENT=") || strings.Contains(env, "ACH_TARGET=") {
 		t.Errorf("the command inherits ACH_ENVIRONMENT or ACH_TARGET")
 	}
@@ -452,5 +454,36 @@ func TestTUIInstalled_ReadsGlobalAndFolderState(t *testing.T) {
 	}
 	if want := []tuiItemCost{{"instruction", "team", 1000}, {"skill", "review", 100}}; !reflect.DeepEqual(e.costs, want) {
 		t.Errorf("costs = %+v, want %+v", e.costs, want)
+	}
+}
+
+// Updating an Environment that holds picked items names each one, so the
+// folder does not fill up with the rest of it.
+func TestTUIUpdateCmds(t *testing.T) {
+	file := func(target string, only ...string) *state.File {
+		return &state.File{Adapter: state.AdapterSection{ID: target}, Only: only}
+	}
+	for name, tc := range map[string]struct {
+		env  tuiEnv
+		want []string
+	}{
+		"whole": {tuiEnv{statusEnv: &statusEnv{Name: "e", Scope: scopeProject, states: []*state.File{file("codex")}}},
+			[]string{"environment install e"}},
+		"picked": {tuiEnv{statusEnv: &statusEnv{Name: "e", Scope: scopeGlobal, states: []*state.File{
+			file("codex", "mcp/a", "skill/b"), file("pi"),
+		}}},
+			[]string{"environment install e --only mcp/a --target codex -g",
+				"environment install e --only skill/b --target codex -g",
+				"environment install e --target pi -g"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var got []string
+			for _, args := range tuiUpdateCmds(tc.env) {
+				got = append(got, strings.Join(args, " "))
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("commands %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

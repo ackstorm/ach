@@ -16,7 +16,7 @@ import (
 
 // newEnvCloneCmd builds `ach-cli environment clone <env> [dir]`: git-clone semantics
 // over the hydrate engine. It creates <dir> (default ./<env>), refuses a
-// non-empty destination and hydrates into it. A later bare `ach-cli environment hydrate`
+// non-empty destination and hydrates into it. A later bare `ach-cli environment install`
 // inside the folder updates it (the "pull") from what .ach/ records.
 func newEnvCloneCmd() *cobra.Command {
 	var (
@@ -30,12 +30,12 @@ func newEnvCloneCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "clone <env> [dir]",
 		Args:  cobra.RangeArgs(1, 2),
-		Short: "Create a folder for an Environment and hydrate it (like git clone)",
-		Long: `Create <dir> (default: ./<env>) and hydrate the Environment into it. Refuses
+		Short: "Create a folder for an Environment and install it there (like git clone)",
+		Long: `Create <dir> (default: ./<env>) and install the Environment into it. Refuses
 a destination that exists and is not empty. On failure the folder is removed
 if clone created it.
 
-To update later: cd <dir> && ach-cli environment hydrate
+To update later: cd <dir> && ach-cli environment install
 
 An empty folder has nothing to autodetect, so --target (or ACH_TARGET) is
 required.

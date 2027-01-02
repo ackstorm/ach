@@ -9,7 +9,7 @@
 // Why this file exists: the unit tests for these renderers use synthetic
 // view structs, which let a field-shape mismatch slip through (v0.5.5 shipped
 // an em-dash fix that dashed the wrong runtime column because the unit test's
-// fixture didn't match what /platform/hydrate actually emits — mcpServers carry
+// fixture didn't match what /platform/install actually emits — mcpServers carry
 // an `id`+`endpoint` with an EMPTY `name`). These subtests close that gap: they
 // run the real binary against the live cluster so the rendered output is checked
 // against real data, no release required.
@@ -38,7 +38,7 @@ func TestPhase6CLIRenderAndLifecycle(t *testing.T) {
 //   - Context table has NO ID column (it always duplicated NAME) → the header
 //     row is exactly KIND / NAME / DOWNLOADURL.
 //   - Every empty Runtime cell renders as an em dash. The demo Environment's
-//     mcpServers come back from /platform/hydrate with an empty `name`, so the
+//     mcpServers come back from /platform/install with an empty `name`, so the
 //     mcpServer rows MUST show "—" in the NAME column (the cell v0.5.5 missed).
 func testPhase6EnvDescribeRender(t *testing.T) {
 	t.Helper()
@@ -147,7 +147,7 @@ func testPhase6KeysRevokeConfirmation(t *testing.T) {
 	}
 }
 
-// testPhase6HydrateAutodetectError asserts that `ach-cli environment hydrate` against an
+// testPhase6HydrateAutodetectError asserts that `ach-cli environment install` against an
 // EMPTY workspace (no agent adapter present) fails with the friendly
 // "no agent target detected" prompt naming the closed set — rather than a
 // false "multiple agent targets" match or an opaque error. Driving --dir at
@@ -165,13 +165,13 @@ func testPhase6HydrateAutodetectError(t *testing.T) {
 		"env", "hydrate", phase6DemoEnvironment, "--dir", emptyWorkspace)
 	code, runErr := phase6StripExitErr(err)
 	if runErr != nil {
-		t.Fatalf("environment hydrate (autodetect): exec error: %v\nstdout=%s\nstderr=%s", runErr, stdout, stderr)
+		t.Fatalf("environment install (autodetect): exec error: %v\nstdout=%s\nstderr=%s", runErr, stdout, stderr)
 	}
 	if code == 0 {
-		t.Fatalf("environment hydrate (autodetect): exit 0, want non-zero on no-target\nstdout=%s\nstderr=%s", stdout, stderr)
+		t.Fatalf("environment install (autodetect): exit 0, want non-zero on no-target\nstdout=%s\nstderr=%s", stdout, stderr)
 	}
 	combined := string(stdout) + string(stderr)
 	if !strings.Contains(combined, "no agent target detected") {
-		t.Errorf("environment hydrate (autodetect): missing friendly 'no agent target detected' prompt:\nstdout=%s\nstderr=%s", stdout, stderr)
+		t.Errorf("environment install (autodetect): missing friendly 'no agent target detected' prompt:\nstdout=%s\nstderr=%s", stdout, stderr)
 	}
 }

@@ -1,8 +1,8 @@
 # ach-cli as an InitContainer (G4) — headless agent workspace bootstrap.
 #
-# The ghcr.io/ackstorm/ach-cli image runs `environment hydrate` in an initContainer,
+# The ghcr.io/ackstorm/ach-cli image runs `environment install` in an initContainer,
 # writing the projected agent config into a shared emptyDir BEFORE the main
-# agent container starts. The agent container then reads a fully-hydrated
+# agent container starts. The agent container then reads a fully installed
 # /workspace with no SSO / no browser — the credential is an ek- key
 # (Environment-bound) injected via secretKeyRef (ACH_URL + ACH_KEY = synthetic
 # mode: no config file).
@@ -24,12 +24,12 @@ spec:
     seccompProfile:
       type: RuntimeDefault
   initContainers:
-    - name: hydrate
+    - name: install
       image: ghcr.io/ackstorm/ach-cli:latest
-      # environment hydrate <ENV> --target claude-code --dir /workspace
+      # environment install <ENV> --target claude-code --dir /workspace
       args:
-        - env
-        - hydrate
+        - environment
+        - install
         - "$(ACH_ENVIRONMENT)"
         - --target=claude-code
         - --dir=/workspace
@@ -60,7 +60,7 @@ spec:
           type: RuntimeDefault
   containers:
     - name: agent
-      # Replace with your agent runtime image; it reads the hydrated config
+      # Replace with your agent runtime image; it reads the installed config
       # from the shared /workspace mount the initContainer populated.
       image: ghcr.io/example/your-agent:latest
       workingDir: /workspace

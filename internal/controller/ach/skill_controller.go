@@ -124,6 +124,7 @@ func (r *SkillReconciler) writeSkillProjection(
 		LastSuccessfulRefresh: &lastRefresh,
 		MaxStalenessSeconds:   int64(maxStaleness.Seconds()),
 		ResourceVersion:       cr.ResourceVersion,
+		Description:           cr.Spec.Description,
 	}
 	return projectRow(ctx, r.DB, skillsChannel, cr.Namespace, cr.Name, "skill", func(tx pgx.Tx) error {
 		return achdb.UpsertSkillTx(ctx, tx, row)

@@ -11,7 +11,7 @@ func TestRoot_NoHandWrittenLong(t *testing.T) {
 		t.Errorf("root Long should be empty (cobra lists the commands); got:\n%s", rootCmd.Long)
 	}
 	for _, want := range []string{
-		"login", "logout", "whoami", "token", "profile", "environment", "keys", "admin", "local", "launch",
+		"login", "logout", "whoami", "token", "profile", "environment", "keys", "admin", "launch",
 	} {
 		if c, _, err := rootCmd.Find([]string{want}); err != nil || c == rootCmd {
 			t.Errorf("root is missing command %q", want)
@@ -22,12 +22,15 @@ func TestRoot_NoHandWrittenLong(t *testing.T) {
 	}
 }
 
-// env is an alias of environment everywhere: the command and every flag.
+// env is an alias of environment everywhere, the command and every flag, and
+// hydrate one of install.
 func TestEnvAliasesEnvironment(t *testing.T) {
-	for _, name := range []string{"environment", "env"} {
-		c, _, err := rootCmd.Find([]string{name, "hydrate"})
-		if err != nil || c.CommandPath() != "ach-cli environment hydrate" {
-			t.Errorf("%q hydrate resolved to %q, %v", name, c.CommandPath(), err)
+	for _, path := range [][]string{
+		{"environment", "install"}, {"env", "install"}, {"environment", "hydrate"}, {"env", "hydrate"},
+	} {
+		c, _, err := rootCmd.Find(path)
+		if err != nil || c.CommandPath() != "ach-cli environment install" {
+			t.Errorf("%v resolved to %q, %v", path, c.CommandPath(), err)
 		}
 	}
 	for _, path := range [][]string{{"launch"}, {"keys", "list"}, {"admin", "keys", "list"}} {

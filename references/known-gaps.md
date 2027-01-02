@@ -29,5 +29,5 @@ to close it; `ROADMAP.md` says which ones are scheduled.
 - ACH creates LiteLLM users with `auto_create_key: false` and
   `user_id` = the e-mail (`internal/platformapi/auth/sso.go`); without it `/user/new`
   mints an unmanaged default key per user.
-- `ach-cli` hydrate keeps no plugin disk cache, by design: every hydrate
+- `ach-cli environment install` keeps no plugin disk cache, by design: every install
   fetches from content-service. Do not add one.

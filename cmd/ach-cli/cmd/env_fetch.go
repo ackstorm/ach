@@ -42,7 +42,7 @@ func newEnvFetchCmd() *cobra.Command {
 
 kind ∈ {instruction, prompt, plugin, artifact, skill}. No extraction, no adapter
 projection — the response body is written as-is to stdout (or --file).
-For normal workspace setup use 'ach-cli environment hydrate'.
+For normal workspace setup use 'ach-cli environment install'.
 
 The Environment is always sent as x-ach-environment; with an ek- key it
 must be the key's own Environment.

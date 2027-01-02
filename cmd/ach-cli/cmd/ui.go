@@ -12,12 +12,12 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"unicode"
 
 	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/term"
 
 	"github.com/ackstorm/ach/internal/cli/hydrate"
+	"github.com/ackstorm/ach/internal/cli/render"
 )
 
 // ui renders the cargo-framed, git-itemised output every workspace verb shares:
@@ -48,7 +48,7 @@ const (
 )
 
 var verbColor = map[string]string{
-	"Cloning": green, "Hydrating": green, "Removing": green, "Finished": green, "Launching": green,
+	"Cloning": green, "Installing": green, "Removing": green, "Finished": green, "Launching": green,
 	"Checking": green, "Downloading": green, "Verifying": green, "Replacing": green,
 	"error": red, "Warning": yellow, "hint": dim, "Note": dim, "Notice": dim,
 }
@@ -199,22 +199,11 @@ func (p *progress) run() {
 	}
 }
 
-// plain drops escape sequences and control characters, except line breaks and
-// tabs, from text a server wrote: printed raw it could clear the screen or set
-// the clipboard.
-func plain(s string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) && r != '\n' && r != '\t' {
-			return -1
-		}
-		return r
-	}, ansi.Strip(s))
-}
-
 // note shows a message the server sent about a call: in the spinner on a
 // terminal, else as a "[mm:ss] message" line, so an assistant sees the call is alive.
 func (p *progress) note(who, message string) {
-	if message = shortDescription(message); message == "" {
+	message, _, _ = strings.Cut(strings.TrimSpace(render.Plain(message)), "\n")
+	if message = ansi.Truncate(message, 80, "…"); message == "" {
 		return
 	}
 	if p.tty {

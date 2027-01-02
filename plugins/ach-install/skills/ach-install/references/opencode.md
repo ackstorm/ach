@@ -29,12 +29,12 @@ Behind it:
 - `GET /clients/opencode/config` (per user, with their token) returns their own
   chat models under provider `providerName`, the optional default models, and
   ONE skill named `<providerName>-ach`: a short onboarding that installs
-  `ach-cli`, signs in, lists Environments and hydrates
+  `ach-cli`, signs in, lists Environments and installs
   `genai.defaultEnvironment` globally. The `/ach-setup` command runs it. The
   answer also carries `tuiPlugins`
   (`genai.opencodeTuiPlugins`), which the plugin keeps in the user's `cli.json`.
-- MCP servers are not in that config: they reach OpenCode only through a
-  hydrated Environment (`ach-cli environment hydrate <env> --target opencode`).
+- MCP servers are not in that config: they reach OpenCode only through an
+  installed Environment (`ach-cli environment install <env> --target opencode`).
 
 ## The values
 
@@ -56,7 +56,7 @@ genai:
 | `opencodeExtraProviders` | `ACH_OPENCODE_EXTRA_PROVIDERS` | Other provider ids allowed in the model picker next to `providerName` (e.g. `claude-agent`, OpenCode's built-in Claude Agent provider, or the id of a plugin users install themselves). On OpenCode v2 a user's own config cannot widen this list, so any provider users bring must be listed here. Same id rule; a bad id refuses to start. |
 | `opencodeTuiPlugins` | `ACH_OPENCODE_TUI_PLUGINS` | OpenCode TUI plugins every signed-in user gets, each an npm package at one exact version (`name@1.2.3`, e.g. `oc-session-control@0.6.0`); a range, dist-tag or git spec refuses to start. The sign-in plugin (v0.5.0 or later, OpenCode v2) adds them to the user's `cli.json`, re-pins and removes them as this list changes, and never touches the user's own entries. Users install them unreviewed: review a package before listing or bumping it. |
 | `defaultModel` / `defaultSmallModel` | `ACH_GENAI_DEFAULT_MODEL` / `ACH_GENAI_DEFAULT_SMALL_MODEL` | Bare LiteLLM model names (no provider prefix). Emitted as `config.model` / `config.small_model` only for users whose own chat model list contains that name; otherwise omitted and OpenCode picks the first model. A user's own opencode.json wins. |
-| `defaultEnvironment` | `ACH_GENAI_DEFAULT_ENVIRONMENT` | The Environment the onboarding skill hydrates globally (`ach-cli environment hydrate <name> -g`). Empty drops that step. Make it an Environment every user can read (e.g. authorized for team `default`), and include the `ach-cli` plugin in it so users' agents get the full `ach-cli` skill. |
+| `defaultEnvironment` | `ACH_GENAI_DEFAULT_ENVIRONMENT` | The Environment the onboarding skill installs globally (`ach-cli environment install <name> -g`). Empty drops that step. Make it an Environment every user can read (e.g. authorized for team `default`), and include the `ach-cli` plugin in it so users' agents get the full `ach-cli` skill. |
 
 ## Choosing `providerName`
 

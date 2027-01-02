@@ -671,7 +671,7 @@ authorizes one. `litellm.CapsCache` holds it next to the deployments' caps, and
 | Publisher | Who says the caller may see the name |
 |---|---|
 | `GET /clients/opencode/config` | the caller's own `/model_group/info` |
-| `POST /platform/hydrate` (`runtime.models[].limits`) | the Environment's projection |
+| `POST /platform/install` (`runtime.models[].limits`) | the Environment's projection |
 | forwarder `GET /v2/model/info?model=<alias>` | LiteLLM's 200 on that same request |
 
 An Environment may name an alias in `spec.runtime.models`
@@ -687,8 +687,8 @@ concrete names (mirrors alitellm-operator's `LiteLLMAccessGroup`):
 
 | Field | LiteLLM tag | Who expands it |
 |-------|-------------|----------------|
-| `modelGroups` | `model_info.access_groups` | **LiteLLM**, at request time: the tag is unioned into the access group's `access_model_names` as-is, so a newly tagged model is callable at once. **The operator** also expands it every reconcile from the cached `LiteLLMSnapshot` into `runtime_models`, which is what hydrate, `/platform/hydrate/version` and the Environment views list; a tag change shows there within the snapshot refresh plus the next reconcile (up to ~10 min). |
-| `mcpServerGroups` | `mcp_access_groups` | **The operator**, every reconcile, from the cached `LiteLLMSnapshot` (tag → names). `access_mcp_server_ids` takes IDs, and the forwarder precheck + hydrate read concrete names from `runtime_mcp_servers`, so the expanded names join that projection and the IDs join the access group. |
+| `modelGroups` | `model_info.access_groups` | **LiteLLM**, at request time: the tag is unioned into the access group's `access_model_names` as-is, so a newly tagged model is callable at once. **The operator** also expands it every reconcile from the cached `LiteLLMSnapshot` into `runtime_models`, which is what install, `/platform/install/version` and the Environment views list; a tag change shows there within the snapshot refresh plus the next reconcile (up to ~10 min). |
+| `mcpServerGroups` | `mcp_access_groups` | **The operator**, every reconcile, from the cached `LiteLLMSnapshot` (tag → names). `access_mcp_server_ids` takes IDs, and the forwarder precheck + install read concrete names from `runtime_mcp_servers`, so the expanded names join that projection and the IDs join the access group. |
 | `agentGroups` | `agent_access_groups` | The operator, as above. **Stock LiteLLM does not store `agent_access_groups` on an agent** (POST accepts it, GET returns none) — only a proxy with the ackstorm patch does; on stock LiteLLM the field grants nothing. |
 
 - Measured: an `ek_` in an Environment with only `modelGroups: [e2e-grp]` got

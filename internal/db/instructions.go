@@ -34,6 +34,7 @@ type InstructionRow struct {
 	LastSuccessfulRefresh *time.Time // nil on first reconcile / OP-11 reset
 	MaxStalenessSeconds   int64      // spec.refresh.maxStaleness in seconds
 	ResourceVersion       string     // K8s metadata.resourceVersion at write
+	Description           string     // spec.description; ListDescriptions reads it
 	UpdatedAt             time.Time  // server-set on UPSERT
 	UpstreamRev           string     // external_refs.upstream_rev: the served revision
 	LatestUpstreamRev     string     // external_refs.latest_upstream_rev: head of the git ref
@@ -50,9 +51,10 @@ const upsertInstructionSQL = `
 	INSERT INTO instructions
 	    (namespace, name, storage_location,
 	     last_successful_refresh, max_staleness_seconds,
-	     resource_version, updated_at, origin, locked)
-	VALUES ($1, $2, $3, $4, $5, $6, now(), 'cr', TRUE)
+	     resource_version, updated_at, origin, locked, description)
+	VALUES ($1, $2, $3, $4, $5, $6, now(), 'cr', TRUE, $7)
 	ON CONFLICT (namespace, name) DO UPDATE SET
+	    description             = EXCLUDED.description,
 	    storage_location        = EXCLUDED.storage_location,
 	    last_successful_refresh = EXCLUDED.last_successful_refresh,
 	    max_staleness_seconds   = EXCLUDED.max_staleness_seconds,
@@ -68,7 +70,7 @@ func UpsertInstructionTx(ctx context.Context, tx pgx.Tx, row InstructionRow) err
 	return upsertReturning(ctx, tx, upsertInstructionSQL, "UpsertInstruction("+row.Namespace+"/"+row.Name+")",
 		row.Namespace, row.Name, row.StorageLocation,
 		row.LastSuccessfulRefresh, row.MaxStalenessSeconds,
-		row.ResourceVersion,
+		row.ResourceVersion, row.Description,
 	)
 }
 

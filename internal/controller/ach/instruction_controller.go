@@ -115,6 +115,7 @@ func (r *InstructionReconciler) writeInstructionProjection(
 		LastSuccessfulRefresh: &lastRefresh,
 		MaxStalenessSeconds:   int64(maxStaleness.Seconds()),
 		ResourceVersion:       cr.ResourceVersion,
+		Description:           cr.Spec.Description,
 	}
 	return projectRow(ctx, r.DB, instructionsChannel, cr.Namespace, cr.Name, "instruction", func(tx pgx.Tx) error {
 		return achdb.UpsertInstructionTx(ctx, tx, row)

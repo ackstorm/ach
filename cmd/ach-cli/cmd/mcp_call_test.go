@@ -37,7 +37,7 @@ func TestMCPCallOutput(t *testing.T) {
 	add("plain", &mcp.CallToolResult{Content: text("007 <ok>")})
 	add("image", &mcp.CallToolResult{Content: []mcp.Content{&mcp.ImageContent{Data: []byte("x"), MIMEType: "image/png"}}})
 	mux := http.NewServeMux()
-	mux.HandleFunc("/platform/hydrate/version", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/platform/install/version", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"environment":"support","items":[{"kind":"mcp","name":"desk"}]}`))
 	})
 	mux.HandleFunc("/v1/mcp/server", func(w http.ResponseWriter, _ *http.Request) {

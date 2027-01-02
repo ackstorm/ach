@@ -469,6 +469,7 @@ func buildSkillMarketplaceRow(cr *achv1alpha1.SkillMarketplace, syncedStatus, sy
 		SyncedReason:      syncedReason,
 		SkillsCount:       cr.Status.SkillsCount,
 		ResourceVersion:   cr.ResourceVersion,
+		Description:       cr.Spec.Description,
 		UpstreamRev:       cr.Status.UpstreamRev,
 		LatestUpstreamRev: cr.Status.LatestUpstreamRev,
 	}

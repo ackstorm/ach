@@ -21,7 +21,7 @@ func TestMCPDescribeGolden(t *testing.T) {
 	credTestEnv(t)
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	mux := http.NewServeMux()
-	mux.HandleFunc("/platform/hydrate/version", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/platform/install/version", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"environment":"sales","items":[{"kind":"mcp","name":"shop"}]}`))
 	})
 	mux.HandleFunc("/v1/mcp/server", func(w http.ResponseWriter, _ *http.Request) {
@@ -70,19 +70,21 @@ func TestMCPDescribeGolden(t *testing.T) {
 Find an order with orders_search.
 
 TOOL                REQUIRED          DESCRIPTION
-shop.orders_search  status, customer  Find orders.
+shop.orders_search  status, customer  Find orders. Dates are ISO 8601.
 shop.ping
 `, false},
-		{[]string{"describe", "shop", "-o", "json"}, `{"name":"shop",` +
+		{[]string{"describe", "shop", "-o", "json"}, `{"name":"shop","environments":["sales"],` +
 			`"instructions":"Shop \u001b[2J\u001b]52;c;eA==\u0007orders.\nFind an order with orders_search.",` +
-			`"tools":[{"name":"shop.orders_search","description":"Find orders.","required":["status","customer"]},` +
+			`"tools":[{"name":"shop.orders_search","description":"Find orders. Dates are ISO 8601.",` +
+			`"required":["status","customer"]},` +
 			`{"name":"shop.ping"}]}
 `, false},
-		{[]string{"list"}, "SERVER\nshop\n", false},
-		{[]string{"list", "-o", "json"}, `{"servers":[{"name":"shop"}]}
+		{[]string{"list"}, "SERVER  ENVIRONMENT\nshop    sales\n", false},
+		{[]string{"list", "-o", "json"}, `{"servers":[{"name":"shop","environments":["sales"]}]}
 `, false},
-		{[]string{"list", "--tools", "-o", "json"}, `{"servers":[{"name":"shop"}],` +
-			`"tools":[{"name":"shop.orders_search","description":"Find orders.","required":["status","customer"]},` +
+		{[]string{"list", "--tools", "-o", "json"}, `{"servers":[{"name":"shop","environments":["sales"]}],` +
+			`"tools":[{"name":"shop.orders_search","description":"Find orders. Dates are ISO 8601.",` +
+			`"required":["status","customer"]},` +
 			`{"name":"shop.ping"}]}
 `, false},
 		{[]string{"describe", "shop", "orders_search"}, `Find orders.

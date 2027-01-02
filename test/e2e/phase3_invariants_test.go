@@ -111,7 +111,7 @@ func testPhase3SC1SSO(t *testing.T) {
 
 // ─── SC#2: Hydrate contract ──────────────────────────────────────────
 //
-// POST /platform/hydrate accepts both `pk_` and `ek_` per §15.1.
+// POST /platform/install accepts both `pk_` and `ek_` per §15.1.
 // `pk_` requires body `environment` (else `400 missing_environment`).
 // `ek_` makes it optional (mismatch → `403 wrong_environment`).
 // Response: `schemaVersion: "v1alpha1"`, runtime + context always
@@ -141,7 +141,7 @@ func testPhase3SC2Hydrate(t *testing.T) {
 	defer stopForward()
 
 	client := phase3HTTPClient()
-	resp, err := client.Post(phase3URL("/platform/hydrate"),
+	resp, err := client.Post(phase3URL("/platform/install"),
 		"application/json", strings.NewReader(`{"environment":"e2e-env-prod"}`))
 	if err != nil {
 		t.Fatalf("SC#2 unauthenticated hydrate: %v", err)

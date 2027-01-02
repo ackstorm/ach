@@ -287,7 +287,7 @@ forwarder:
   # `authorization` cannot be listed: it is resolved only for ACH's own OAuth
   # token or a pk-/ek- key; anything else there passes untouched.
   headers:
-    - name: x-ach-key       # ach-cli, hydrate, ach-agent
+    - name: x-ach-key       # ach-cli, install, ach-agent
       mode: resolve
     - name: x-api-key       # Anthropic SDKs / Claude Code apiKeyHelper
       mode: resolve
@@ -315,7 +315,7 @@ forwarder:
   # anywhere real providers are called.
   testTagsHeader: false
   # otel.metricsURL: the OTLP/HTTP metrics endpoint the forwarder relays
-  # coding-tool metrics to (Claude Code, Codex: `ach-cli environment hydrate
+  # coding-tool metrics to (Claude Code, Codex: `ach-cli environment install
   # -g --telemetry`). The forwarder stamps user.email, user.groups and
   # ach.environment from the caller's ACH credential and POSTs the export as
   # protobuf; it stores nothing. Prometheus with --web.enable-otlp-receiver
@@ -446,11 +446,11 @@ genai:
   defaultModel: ""
   defaultSmallModel: ""
   # The Environment the onboarding skill (<providerName>-ach, shipped by
-  # /clients/opencode/config) tells users to hydrate globally:
-  # `ach-cli environment hydrate <defaultEnvironment> -g`. Empty = no such step.
+  # /clients/opencode/config) tells users to install globally:
+  # `ach-cli environment install <defaultEnvironment> -g`. Empty = no such step.
   # List ach-cli@<marketplace> in it (docs/using/install-agent-plugins.md): the
   # skill hands every later step over to that plugin. MCP servers reach
-  # OpenCode only from a hydrated Environment; a leftover
+  # OpenCode only from an installed Environment; a leftover
   # mcpEnabledEnvironments value is ignored.
   defaultEnvironment: ""
   # defaultEnvironment: ackstorm

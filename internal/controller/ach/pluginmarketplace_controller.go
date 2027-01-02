@@ -559,6 +559,7 @@ func buildMarketplaceRow(cr *achv1alpha1.PluginMarketplace, syncedStatus, synced
 		SyncedReason:      syncedReason,
 		PluginsCount:      cr.Status.PluginsCount,
 		ResourceVersion:   cr.ResourceVersion,
+		Description:       cr.Spec.Description,
 		UpstreamRev:       cr.Status.UpstreamRev,
 		LatestUpstreamRev: cr.Status.LatestUpstreamRev,
 	}

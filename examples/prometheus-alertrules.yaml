@@ -71,4 +71,4 @@ spec:
             severity: critical
           annotations:
             summary: "ACH Environment {{ $labels.name }} is not available"
-            description: "ach_environment_available == 0 for 5m — hydrate will fail. Check: kubectl describe environment {{ $labels.name }}."
+            description: "ach_environment_available == 0 for 5m — install will fail. Check: kubectl describe environment {{ $labels.name }}."

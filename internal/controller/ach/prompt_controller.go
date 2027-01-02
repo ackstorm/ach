@@ -120,6 +120,7 @@ func (r *PromptReconciler) writePromptProjection(
 		LastSuccessfulRefresh: &lastRefresh,
 		MaxStalenessSeconds:   int64(maxStaleness.Seconds()),
 		ResourceVersion:       cr.ResourceVersion,
+		Description:           cr.Spec.Description,
 	}
 	return projectRow(ctx, r.DB, promptsChannel, cr.Namespace, cr.Name, "prompt", func(tx pgx.Tx) error {
 		return achdb.UpsertPromptTx(ctx, tx, row)

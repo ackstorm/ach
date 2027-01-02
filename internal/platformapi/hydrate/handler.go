@@ -51,7 +51,7 @@ type Deps struct {
 	Metrics *achmetrics.PlatformAPICollectors
 }
 
-// HydrateRequest is the strict JSON shape POST /platform/hydrate accepts.
+// HydrateRequest is the strict JSON shape POST /platform/install accepts.
 // json.Decoder.DisallowUnknownFields() rejects any extra fields with 400
 // invalid_argument (D-16).
 type HydrateRequest struct {
@@ -175,7 +175,7 @@ func emptyContext() ContextBlock {
 	}
 }
 
-// HydrateHandler returns POST /platform/hydrate.
+// HydrateHandler returns POST /platform/install.
 //
 // Error matrix (Hub §15.1):
 //
@@ -327,13 +327,13 @@ func resolveEnvironment(w http.ResponseWriter, r *http.Request, deps Deps, req H
 				})
 			}
 			render.Error(w, http.StatusForbidden, audit.OutcomeWrongEnvironment,
-				"ek_ caller may only hydrate its bound Environment", reqID)
+				"ek_ caller may only install its bound Environment", reqID)
 			return nil, "", false
 		}
 		envName = keyCtx.Environment
 	default:
 		render.Error(w, http.StatusUnauthorized, audit.OutcomeInvalidKeyType,
-			"hydrate requires pk_ or ek_", reqID)
+			"install requires pk_ or ek_", reqID)
 		return nil, "", false
 	}
 

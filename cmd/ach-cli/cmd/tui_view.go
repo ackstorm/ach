@@ -90,12 +90,9 @@ func (m tuiModel) footer() (keys, ran string) {
 	case m.form != nil:
 		ran = "tick at least one tool"
 		if cmds := m.form.cmds(); cmds != nil {
-			ran = "enter runs  ach-cli " + strings.Join(cmds[0], " ")
-			if len(cmds) > 1 {
-				ran += fmt.Sprintf("  and %d more", len(cmds)-1)
-			}
+			ran = "enter runs  ach-cli " + tuiCommandLine(cmds)
 		}
-		return tuiKeys("↑↓", "move", "space", "choose", "enter", "hydrate", "esc", "cancel"), ran
+		return tuiKeys("↑↓", "move", "space", "choose", "enter", "install", "esc", "cancel"), ran
 	case m.filtering:
 		return tuiKeys("type", "to filter", "↑↓", "move", "enter", "keep the filter", "esc", "clear it"),
 			"ran  ach-cli environment list"
@@ -105,7 +102,7 @@ func (m tuiModel) footer() (keys, ran string) {
 			other = "items"
 		}
 		return tuiKeys("u", "update", "f", other, "↑↓", "scroll", "esc", "back", "q", "quit"),
-			"u runs  ach-cli " + strings.Join(tuiUpdateArgs(e), " ")
+			"u runs  ach-cli " + tuiCommandLine(tuiUpdateCmds(e))
 	}
 	var pairs []string
 	switch m.tab {
@@ -120,7 +117,7 @@ func (m tuiModel) footer() (keys, ran string) {
 		if rows := m.filtered(); len(rows) > 0 {
 			ran += "  ·  ach-cli environment describe " + rows[m.cur[tabAdd]].Name
 		}
-		pairs = []string{"/", "filter", "↑↓", "move", "space", "choose", "enter", "hydrate"}
+		pairs = []string{"/", "filter", "↑↓", "move", "space", "choose", "enter", "install"}
 	case tabMCP:
 		ran = "ran  ach-cli mcp list"
 		if rows := m.serverRows(); len(rows) > 0 {
@@ -171,7 +168,7 @@ func (m tuiModel) body(w, h int) []string {
 	case m.tab == tabInstalled:
 		top = tuiBox("Installed", m.installedLines(w-4, h-2), w, h, true)
 	case m.tab == tabAdd && m.form != nil:
-		top = tuiBox("Hydrate "+strings.Join(m.form.envs, ", "), m.formLines(), w, h, true)
+		top = tuiBox("Install "+strings.Join(m.form.envs, ", "), m.formLines(), w, h, true)
 	case m.tab == tabAdd:
 		lw := max(28, w*2/5)
 		title, lines := m.descLines(w - lw - 4)
@@ -186,7 +183,7 @@ func (m tuiModel) body(w, h int) []string {
 			tuiBox(title, lines, w-lw, h, false))
 	default:
 		th := min(len(m.envs)+7, max(8, h/2))
-		title, lines := "Nothing hydrated", []string(nil)
+		title, lines := "Nothing installed", []string(nil)
 		if hasEnv {
 			title, lines = e.Name+" · what costs it", tuiCostLines(e, w-4)
 		}
@@ -304,7 +301,7 @@ func (m tuiModel) envState(e tuiEnv) (mark, color, text string) {
 	case e.Server.State == serverError:
 		return "!", red, e.Server.Error
 	case e.Server.State == serverUnknown:
-		return "?", yellow, "version unknown: hydrate once to record its version"
+		return "?", yellow, "version unknown: install once to record its version"
 	case e.Server.State == serverChanged:
 		return "↓", yellow, countNoun(len(e.Server.Changes), "change", "changes") + " on the server"
 	case len(e.Edited) > 0:
@@ -331,12 +328,12 @@ func tuiEnvTitle(e tuiEnv) string {
 func (m tuiModel) installedLines(w, h int) []string {
 	switch {
 	case !m.loaded:
-		return []string{tuiPaint(dim, "reading what is hydrated…")}
+		return []string{tuiPaint(dim, "reading what is installed…")}
 	case m.loadErr != nil:
 		return []string{tuiPaint(red, m.loadErr.Error())}
 	case len(m.envs) == 0:
 		return []string{
-			"Nothing is hydrated here or globally.", "",
+			"Nothing is installed here or globally.", "",
 			"Press " + tuiPaint(green, "2") + " to add an Environment.",
 		}
 	}
@@ -408,8 +405,12 @@ func (m tuiModel) openLines(e tuiEnv, w int) []string {
 		lines = append(lines, "  "+tuiPaint(red, "!")+" "+tuiPaint(dim, tuiPad("edited", 12))+p)
 	}
 	if len(e.Edited) > 0 {
+		force := []string{"environment", "install", "--force"}
+		if e.global() {
+			force = append(force, "-g")
+		}
 		lines = append(lines, tuiPaint(dim,
-			"    an update keeps them; ach-cli environment hydrate "+e.Name+" --force discards them"))
+			"    an update keeps them; ach-cli "+strings.Join(force, " ")+" discards them"))
 	}
 	lines = append(lines, "")
 	if m.files {
@@ -469,7 +470,7 @@ func tuiDescription(text string, w int) []string {
 }
 
 func tuiWrap(text string, w int) []string {
-	lines := strings.Split(ansi.Wordwrap(strings.Join(strings.Fields(text), " "), max(10, w), ""), "\n")
+	lines := strings.Split(ansi.Wordwrap(strings.Join(strings.Fields(render.Plain(text)), " "), max(10, w), ""), "\n")
 	for i, l := range lines {
 		lines[i] = tuiPaint(dim, l)
 	}
@@ -522,7 +523,7 @@ func (m tuiModel) availLines(w, h int) []string {
 		list = append(list, row)
 	}
 	count := tuiPaint(dim, fmt.Sprintf("%d of %d · ", len(rows), len(m.avail))) +
-		tuiPaint(green, "✓") + tuiPaint(dim, " hydrated · ") + tuiPaint(green, "◉") + tuiPaint(dim, " chosen")
+		tuiPaint(green, "✓") + tuiPaint(dim, " installed · ") + tuiPaint(green, "◉") + tuiPaint(dim, " chosen")
 	return append(append([]string{prompt, ""}, tuiWindow(list, m.cur[tabAdd], h-4)...), "", count)
 }
 
@@ -533,9 +534,9 @@ func (m tuiModel) descLines(w int) (title string, lines []string) {
 		return "No Environment", nil
 	}
 	e := rows[m.cur[tabAdd]]
-	title = e.Name + " · not hydrated"
+	title = e.Name + " · not installed"
 	if where := m.installedWhere(e.Name); where != "" {
-		title = e.Name + " · hydrated: " + where
+		title = e.Name + " · installed: " + where
 	}
 	lines = tuiDescription(e.Description, w)
 	d, asked := m.desc[e.Name]
@@ -578,7 +579,7 @@ func (m tuiModel) descLines(w int) (title string, lines []string) {
 	section("Artifacts", context(d.view.Context.Artifacts))
 	section("Prompts", context(d.view.Context.Prompts))
 	if len(lines) == before {
-		lines = append(lines, tuiPaint(dim, "It brings nothing to hydrate."))
+		lines = append(lines, tuiPaint(dim, "It brings nothing to install."))
 	}
 	return title, lines
 }
@@ -618,7 +619,7 @@ func (m tuiModel) serverLines(w, h int) []string {
 		case !m.serversOK:
 			return []string{tuiPaint(dim, "asking the server…")}
 		}
-		return []string{"No MCP server is hydrated here, and you may use none."}
+		return []string{"No MCP server is installed here, and you may use none."}
 	}
 	names := make([]string, 0, len(rows))
 	for _, s := range rows {
@@ -631,7 +632,7 @@ func (m tuiModel) serverLines(w, h int) []string {
 		if i == 0 || (len(s.from) == 0) != (len(rows[i-1].from) == 0) {
 			section := "IN THIS FOLDER'S SESSIONS"
 			if len(s.from) == 0 {
-				section = "NOT HYDRATED HERE"
+				section = "NOT INSTALLED HERE"
 			}
 			list = tuiSection(list, section)
 		}
@@ -688,9 +689,9 @@ func (m tuiModel) toolLines(w int) (title string, lines []string) {
 func (m tuiModel) contextLines(w, h int) []string {
 	switch {
 	case !m.loaded:
-		return []string{tuiPaint(dim, "reading what is hydrated…")}
+		return []string{tuiPaint(dim, "reading what is installed…")}
 	case len(m.envs) == 0:
-		return []string{"Nothing is hydrated here or globally."}
+		return []string{"Nothing is installed here or globally."}
 	}
 	names := make([]string, 0, len(m.envs))
 	most := 0

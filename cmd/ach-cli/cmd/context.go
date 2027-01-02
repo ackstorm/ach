@@ -3,6 +3,7 @@
 package cmd
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -161,23 +162,58 @@ func environmentCosts(files []*state.File, root string) map[string]contextCost {
 }
 
 // statusContext is what a session started in a folder loads, in estimated
-// tokens, for the tool that loads the most: the folder's Environments plus the
-// global ones, each file once.
+// tokens, for the folder's tool that loads the most: the folder's Environments
+// plus the global ones, each file once.
 type statusContext struct {
 	Target  string         `json:"target"`
 	Tokens  int            `json:"tokens"`
 	Project int            `json:"project"`
 	Global  map[string]int `json:"global"`
+	// MCPServers counts the servers those Environments install; their tools are
+	// not part of Tokens.
+	MCPServers statusServers `json:"mcp_servers"`
 	// skills reports that a skill description is part of the figure.
 	skills bool
 }
 
+// statusServers counts MCP servers, a global one only when the folder does not
+// install it too.
+type statusServers struct {
+	Project int `json:"project"`
+	Global  int `json:"global"`
+}
+
+func (s statusServers) total() int { return s.Project + s.Global }
+
+// countServers counts the MCP servers, A2A agents included, that files install
+// for target, skipping and recording the names in seen.
+func countServers(files []*state.File, target string, seen map[string]bool) int {
+	n := 0
+	for _, f := range files {
+		if f.Adapter.ID != target {
+			continue
+		}
+		for _, it := range hydrate.ItemsOf(f) {
+			if (it.Kind == kindMCP || it.Kind == a2aKind) && !seen[it.Name] {
+				seen[it.Name] = true
+				n++
+			}
+		}
+	}
+	return n
+}
+
 // contextTotal returns the statusContext of the states recorded under root
-// (project) and under home (global).
+// (project) and under home (global), for the folder's own tools, or the global
+// ones when the folder has none. Of several, the one that loads the most.
 func contextTotal(project, global []*state.File, root, home string) *statusContext {
 	best := &statusContext{Global: map[string]int{}}
 	var targets []string
-	for _, f := range slices.Concat(project, global) {
+	files := project
+	if len(files) == 0 {
+		files = global
+	}
+	for _, f := range files {
 		if !slices.Contains(targets, f.Adapter.ID) {
 			targets = append(targets, f.Adapter.ID)
 		}
@@ -196,7 +232,10 @@ func contextTotal(project, global []*state.File, root, home string) *statusConte
 			t.Tokens += c.total()
 			t.skills = t.skills || c.skills > 0
 		}
-		if t.Tokens > best.Tokens {
+		servers := map[string]bool{}
+		t.MCPServers.Project = countServers(project, target, servers)
+		t.MCPServers.Global = countServers(global, target, servers)
+		if cmp.Or(cmp.Compare(t.Tokens, best.Tokens), cmp.Compare(t.MCPServers.total(), best.MCPServers.total())) > 0 {
 			best = t
 		}
 	}
@@ -219,10 +258,17 @@ func targetCosts(files []*state.File, root, target string, seen map[string]bool)
 
 // renderContextTotal prints t; nothing when it is nil or empty.
 func renderContextTotal(u *ui, t *statusContext) {
-	if t == nil || t.Tokens == 0 {
+	if t == nil {
 		return
 	}
-	u.verb("Context", "~%s tokens in every session started here", tokens(t.Tokens))
+	servers := t.MCPServers
+	if t.Tokens > 0 {
+		uncounted := ""
+		if servers.total() > 0 {
+			uncounted = ", MCP servers not counted"
+		}
+		u.verb("Context", "~%s tokens in every session started here%s", tokens(t.Tokens), uncounted)
+	}
 	var names []string
 	for name, n := range t.Global {
 		if n > 0 {
@@ -236,6 +282,9 @@ func renderContextTotal(u *ui, t *statusContext) {
 			line = tokens(t.Project) + " this folder + " + line
 		}
 		u.verb("", "%s", line)
+	}
+	if n := servers.total(); n > 0 {
+		u.verb("MCP", "%s: %d this folder + %d global", countNoun(n, "server", "servers"), servers.Project, servers.Global)
 	}
 	if t.skills {
 		_, _ = fmt.Fprintln(u.w, "* Note: a skill counts by its name and description; its body loads only when used")

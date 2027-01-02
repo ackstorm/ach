@@ -1,13 +1,15 @@
 ---
 name: ach-cli
-description: "Work with this organization's AI platform (ACH) through the ach-cli command line. Use whenever the user mentions ACH, ach-cli, an Environment, an environment key (ek-), or wants to sign in, list, search, describe, hydrate, clone, launch a tool on, update or uninstall Environments (globally or into a folder), lay out a workspace per Environment, share a setup with a teammate, look up a contact or use an organization tool when its MCP server is missing locally, find and call MCP tools or A2A agents from the shell, sign in to or troubleshoot an MCP server that came from ACH, create, list, suspend, cap or revoke a key for an agent, CI job or script, set up Antigravity, Claude Code, Codex, OpenCode or pi against the platform, or install a plugin or skill straight from a git repo with ach-cli local. Also use for ach-cli errors and exit codes, even if the user does not name the tool."
+description: "Work with this organization's AI platform (ACH) through the ach-cli command line. Use whenever the user mentions ACH, ach-cli, an Environment, an environment key (ek-), or wants to sign in, list, search, describe, install (also called hydrate), clone, launch a tool on, update or uninstall Environments (globally or into a folder), lay out a workspace per Environment, share a setup with a teammate, look up a contact or use an organization tool when its MCP server is missing locally, find and call MCP tools or A2A agents from the shell, sign in to or troubleshoot an MCP server that came from ACH, create, list, suspend, cap or revoke a key for an agent, CI job or script, or set up Antigravity, Claude Code, Codex, OpenCode or pi against the platform. Also use for ach-cli errors and exit codes, even if the user does not name the tool."
 ---
 
 # ACH from the command line
 
 ACH is the organization's gateway for models, MCP servers, A2A agents, skills and
 plugins. `ach-cli` is its user CLI: it signs the user in, shows the Environments they
-may use, and installs ("hydrates") an Environment into an agent tool.
+may use, and installs an Environment into an agent tool. Older guides say "hydrate" for
+install: `environment hydrate` is the same command, and the only name in an `ach-cli` before
+1.6.0 (`ach-cli upgrade`).
 
 Never ask for, print, paste or commit a key or token. A key is shown once, on the
 user's own terminal, and stays there.
@@ -36,14 +38,14 @@ Run `ach-cli mcp describe <server>` to read the server's instructions and each t
 it. Pass only those parameters to `ach-cli mcp call <server.tool>` inline or from a file with
 `- < args.json`. It prints what the tool returned; with `-o json`, read `.output`. A failure
 prints the error on stderr and exits 1. These commands use the active ACH credential from any directory.
-They work without installing a local server, hydrating an Environment, or editing the repo.
+They work without a local server, an installed Environment or an edit to the repo.
 When you use them because the session lacks the server, say so in one line. An agent or script you
 deliver that relies on `ach-cli` needs each user's own sign-in: say that too.
 See [MCP tools and A2A agents](references/mcp.md).
 
 An A2A agent is called, not installed: find it with `ach-cli a2a list` (or `ach-cli search
 <words...>`, kind `a2a`) and call it with `ach-cli a2a call <agent> '<message>'`. Never
-hydrate an Environment just to call an agent.
+install an Environment just to call an agent.
 A call can take several minutes: run it in the background with a time limit (`timeout 900`)
 and tell the user. Its stderr shows the agent's progress (`[02:05] Still working...`); the
 reply comes on stdout when it ends. An agent that is not in the list: tell the
@@ -69,7 +71,7 @@ needs it.
 
 Then ask once whether the user is setting up THIS machine (where you run) or another
 one (their laptop, a server, CI). On this machine, run each step yourself and ask for a
-go-ahead before every command that changes something (install, login, hydrate,
+go-ahead before every command that changes something (install, login,
 uninstall, keys). On another machine, show each command for the user to run there and
 ask them to paste back the output. Skip what is already done. Never end a reply by
 announcing a next step: run it in the same reply, or end with a question.
@@ -81,11 +83,10 @@ announcing a next step: run it in the same reply, or end with a question.
 | Install or update ach-cli itself | [install](references/install.md) |
 | Sign in, switch profiles, sign out, a machine/CI profile, `ach-cli token` | [login](references/login.md) |
 | See, search or describe Environments | [environments](references/environments.md) |
-| Install an Environment globally or into a folder, start a tool on it (`launch`), keep it updated, remove it | [hydrate](references/hydrate.md) |
+| Install an Environment globally or into a folder, start a tool on it (`launch`), keep it updated, remove it | [install-environment](references/install-environment.md) |
 | Find or call an MCP tool or A2A agent, or sign in to an MCP server | [mcp](references/mcp.md) |
 | A key for an agent, CI job or script (`ek-`) | [keys](references/keys.md) |
 | Run models on the user's own ChatGPT subscription, `chatgpt_login_required` | [subscription](references/subscription.md) |
-| Install a plugin or skill straight from a git repo, without an Environment | [local](references/local.md) |
 | An error, an exit code, admin commands | [troubleshooting](references/troubleshooting.md) |
 
 ## The model in one paragraph
@@ -93,9 +94,9 @@ announcing a next step: run it in the same reply, or end with a question.
 An **Environment** is a named bundle the platform team publishes: models, MCP servers,
 A2A agents (runtime) plus plugins, skills, prompts, instructions and artifacts (context). Access is
 by team: `ach-cli environment list` shows only the Environments the user's teams may use.
-**Hydrating** writes an Environment into an agent tool's own config, either globally
+**Installing** writes an Environment into an agent tool's own config, either globally
 (`-g`, every project) or into a folder (that folder and everything under it). A
-**target** is the tool: `antigravity`, `claude-code`, `codex`, `opencode`, `pi`. Hydrate
+**target** is the tool: `antigravity`, `claude-code`, `codex`, `opencode`, `pi`. The install
 records what it wrote under `.ach/<env>/` (or `~/.ach/<env>/` with `-g`), so it can update
 or remove exactly that later without touching the user's own settings.
 
@@ -104,10 +105,10 @@ or remove exactly that later without touching the user's own settings.
 Decide this with the user before every install, and say in one sentence where it will be
 available:
 
-- **Global** (`ach-cli environment hydrate <env> -g --target <tool>`): always available, in every
+- **Global** (`ach-cli environment install <env> -g --target <tool>`): always available, in every
   folder and every chat. For what the user wants at hand everywhere: the organization's baseline,
   their team's Environment, tools they use every day (search, mail).
-- **A folder** (`cd <folder>`, then `ach-cli environment hydrate <env> --target <tool>`): available
+- **A folder** (`cd <folder>`, then `ach-cli environment install <env> --target <tool>`): available
   only from that folder down. For what only some work needs: one customer, system or task.
 
 If the user already said which ("everywhere", "here"), do that; otherwise recommend one with the
@@ -123,7 +124,7 @@ this chat, a folder (they open a session in it, which OpenChamber calls a projec
 ## After an install: no sign-in, no restart
 
 OpenCode loads new MCP servers, skills and plugins by itself, and the servers use the `ach-cli`
-sign-in. Only a server hydrate names with `needs your permission` wants something from the user:
+sign-in. Only a server the install names with `needs your permission` wants something from the user:
 offer to do it, as [mcp](references/mcp.md) says. Never run `opencode service restart` or
 `opencode reload` from inside a session: it can run the turn twice.
 
@@ -133,21 +134,21 @@ you will use it: from this session, or with `ach-cli mcp call`. A list or a conf
 ## Defaults worth knowing
 
 - `--target` is needed the first time an Environment goes somewhere (`environment clone`, a
-  first `environment hydrate`, with or without `-g`). After that leave it out: a hydrate updates
-  the tools the Environment is already hydrated for, and adding a tool takes `--target` once.
-  Without a name, `environment hydrate` updates every Environment of the folder and
-  `environment hydrate -g` every global one. In a folder with one tool's config and no
+  first `environment install`, with or without `-g`). After that leave it out: an install updates
+  the tools the Environment is already installed for, and adding a tool takes `--target` once.
+  Without a name, `environment install` updates every Environment of the folder and
+  `environment install -g` every global one. In a folder with one tool's config and no
   Environment yet the tool is autodetected (none or several is an error). `ACH_TARGET` is the same.
-- One item, not the whole Environment: `environment hydrate <env> --only mcp/<name>` (or
-  `a2a/`, `plugin/`, `skill/`) puts just that item in the folder, and later hydrates keep
-  the folder to the picked items ([hydrate](references/hydrate.md)). When the user names a
+- One item, not the whole Environment: `environment install <env> --only mcp/<name>` (or
+  `a2a/`, `plugin/`, `skill/`) puts just that item in the folder, and an `environment install` with no name keeps
+  the folder to the picked items ([install-environment](references/install-environment.md)). When the user names a
   server, plugin or skill, run `ach-cli search <name>` to get its Environment and install only
   that item. Never write the entry by hand or with the tool's own `mcp add`, and never guess an
-  Environment's name from the server's. Hydrate a whole Environment only when the user names it.
+  Environment's name from the server's. Install a whole Environment only when the user names it.
 - Models: by default a tool keeps its own model login. `--models` also sends that tool's
   model traffic through ACH (Claude Code and Codex; needs `ach-cli` on the `PATH`). For Codex
   it needs `-g`: Codex reads its model provider only from the user config. It never sets
-  which model the tool uses: hydrate prints the Environment's models, and the tool is started
+  which model the tool uses: the install prints the Environment's models, and the tool is started
   on one (`claude --model <model>`, `codex -m <model>`). Without that, Codex takes the first
   entry of the platform's list, which may be an agent, so pick a model with the user.
   OpenCode signed in with ACH already gets its models from ACH and never needs it.

@@ -12,7 +12,7 @@ without your shell, so an alias is not enough.
 ## Claude Code on your Claude subscription
 
 ```bash
-ach-cli launch claude                       # add --environment <env> to hydrate first
+ach-cli launch claude                       # add --environment <env> to install first
 alias claude='ach-cli launch claude --'     # every claude goes through ACH
 ```
 
@@ -34,7 +34,7 @@ unavailable: Claude Code turns it off behind any gateway.
 ## Codex on your ChatGPT subscription
 
 ```bash
-ach-cli launch codex                        # add --environment <env> to hydrate first
+ach-cli launch codex                        # add --environment <env> to install first
 alias codex='ach-cli launch codex --'       # every codex goes through ACH
 ```
 
@@ -56,11 +56,11 @@ the login you stored with
 
 ## Claude Code and Codex
 
-Add `--models` when you hydrate:
+Add `--models` when you install:
 
 ```bash
-ach-cli environment hydrate <environment> --target claude-code --models
-ach-cli environment hydrate <environment> --target codex --models --global
+ach-cli environment install <environment> --target claude-code --models
+ach-cli environment install <environment> --target codex --models --global
 ```
 
 Codex reads its model provider only from your user config, never from a
@@ -71,7 +71,7 @@ refused without it.
 which routes claude through ACH on its own (see above). Without `--models`,
 `launch codex` also routes codex through ACH on its own.
 
-Pass `--models` every time you hydrate or `launch` in that folder. A run
+Pass `--models` every time you install or `launch` in that folder. A run
 without it removes what `--models` wrote, which is also how you go back to
 the tool's own login.
 
@@ -110,7 +110,7 @@ refresh_interval_ms = 300000
 ### Choose the model
 
 `--models` sets where the tool sends its requests, never which model it asks
-for: that choice stays yours. Hydrate ends with the Environment's models and
+for: that choice stays yours. The install ends with the Environment's models and
 the flag to start each tool on one:
 
 ```
@@ -151,10 +151,10 @@ way, with `https://ach.example.com/v1` as an OpenAI-compatible base URL.
 ## Send usage metrics from Claude Code and Codex
 
 If your administrator turned on the metrics relay, add `--telemetry` to a
-global hydrate:
+global install:
 
 ```bash
-ach-cli environment hydrate <environment> --target claude-code,codex --telemetry --global
+ach-cli environment install <environment> --target claude-code,codex --telemetry --global
 ```
 
 Claude Code and Codex then send their OpenTelemetry metrics (lines of code,
@@ -166,7 +166,7 @@ settings only from your user config, never from a project's, so `--telemetry`
 needs `--global` and is refused without it. OpenCode, pi and Antigravity export
 no such metrics: what they spend still shows from the model traffic.
 
-As with `--models`, pass `--telemetry` every time you hydrate globally: a run
+As with `--models`, pass `--telemetry` every time you install globally: a run
 without it removes what it wrote. Claude Code writes, in `~/.claude/settings.json`:
 
 ```json

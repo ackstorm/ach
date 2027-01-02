@@ -96,7 +96,7 @@ func TestServer_S1_UnauthenticatedRoutesNotRejectedByAuthn(t *testing.T) {
 }
 
 // TestServer_S2_AuthenticatedRoutesRejected401WithoutKey asserts that
-// /platform/hydrate, /platform/keys, /platform/environments, and
+// /platform/install, /platform/keys, /platform/environments, and
 // /platform/admin/* are gated by Authn and return 401 when invoked
 // without an x-ach-key header.
 func TestServer_S2_AuthenticatedRoutesRejected401WithoutKey(t *testing.T) {
@@ -106,7 +106,10 @@ func TestServer_S2_AuthenticatedRoutesRejected401WithoutKey(t *testing.T) {
 	cases := []struct {
 		method, path string
 	}{
+		{http.MethodPost, "/platform/install"},
+		{http.MethodPost, "/platform/install/version"},
 		{http.MethodPost, "/platform/hydrate"},
+		{http.MethodPost, "/platform/hydrate/version"},
 		{http.MethodPost, "/platform/keys"},
 		{http.MethodGet, "/platform/keys"},
 		{http.MethodGet, "/platform/environments"},
@@ -135,7 +138,7 @@ func TestServer_ForeignAuthorizationIs401(t *testing.T) {
 	h := New(newTestDeps(t, &fakeResolver{}))
 	for _, tc := range []struct{ method, path string }{
 		{http.MethodGet, "/platform/console/bootstrap"},
-		{http.MethodPost, "/platform/hydrate"},
+		{http.MethodPost, "/platform/install"},
 		{http.MethodGet, "/platform/keys"},
 		{http.MethodGet, "/platform/environments"},
 		{http.MethodPost, "/platform/admin/keys/revoke"},

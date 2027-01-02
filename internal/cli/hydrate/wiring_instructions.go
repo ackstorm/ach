@@ -189,8 +189,8 @@ func ensureLoader(platformID, toolRoot string, global bool, l adapter.Instructio
 	return written && err == nil, err
 }
 
-// TidyInstructionLoader removes the target's loader when its instruction
-// folder holds no *.md. It runs after pruning, on hydrate and uninstall; a
+// TidyInstructionLoader removes the target's loader, and the folders that
+// leaves empty, when its instruction folder holds no *.md. It runs after pruning, on hydrate and uninstall; a
 // sibling Environment's file keeps the loader in place.
 func TidyInstructionLoader(platformID, toolRoot string, global bool) error {
 	ad, ok := adapter.Lookup(platformID)
@@ -216,6 +216,7 @@ func TidyInstructionLoader(platformID, toolRoot string, global bool) error {
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
+		pruneEmptyDirs(map[string]struct{}{filepath.Dir(path): {}}, toolRoot)
 		return nil
 	}
 	_, remove, marker, err := loaderEdit(*l, dir)
@@ -244,7 +245,9 @@ func TidyInstructionLoader(platformID, toolRoot string, global bool) error {
 		return out, true, err
 	})
 	if err == nil && empty {
-		err = os.Remove(path)
+		if err = os.Remove(path); err == nil {
+			pruneEmptyDirs(map[string]struct{}{filepath.Dir(path): {}}, toolRoot)
+		}
 	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)

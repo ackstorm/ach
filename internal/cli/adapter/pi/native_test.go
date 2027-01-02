@@ -15,9 +15,10 @@ import (
 
 func TestNative_RegistersTheFolderAsAPackage(t *testing.T) {
 	a := &pi.Adapter{}
+	t.Setenv("HOME", t.TempDir())
 	ws := t.TempDir()
-	p := adapter.NativePlugin{Env: "dev", Name: "memory", ToolRoot: ws,
-		Root: filepath.Join(ws, ".ach", "dev", "native", "pi")}
+	p := adapter.NativePlugin{Name: "memory", ToolRoot: ws,
+		Root: adapter.NativeRoot(filepath.Join(ws, ".ach"), "pi")}
 	if err := os.MkdirAll(p.Dir(), 0o750); err != nil {
 		t.Fatal(err)
 	}
@@ -35,19 +36,26 @@ func TestNative_RegistersTheFolderAsAPackage(t *testing.T) {
 		t.Fatalf("NativeRegister: %v", err)
 	}
 	settings := filepath.Join(ws, ".pi", "settings.json")
-	raw, err := os.ReadFile(settings)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var doc struct{ Packages []string }
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		t.Fatal(err)
-	}
-	if len(doc.Packages) != 1 || doc.Packages[0] != p.Dir() {
-		t.Fatalf("packages = %v; want [%s]", doc.Packages, p.Dir())
-	}
-	if _, err := a.NativeRegister(context.Background(), p); err != nil {
-		t.Fatal(err)
+	g, _ := p.GlobalCopy()
+	for range 2 { // a second register adds nothing
+		raw, err := os.ReadFile(settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var doc struct{ Packages []any }
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			t.Fatal(err)
+		}
+		if len(doc.Packages) != 2 || doc.Packages[0] != p.Dir() {
+			t.Fatalf("packages = %v; want %s and the global copy filtered out", doc.Packages, p.Dir())
+		}
+		off, _ := doc.Packages[1].(map[string]any)
+		if ext, ok := off["extensions"].([]any); off["source"] != g.Dir() || !ok || len(ext) != 0 {
+			t.Fatalf("second entry = %v; want %s with no resources", off, g.Dir())
+		}
+		if _, err := a.NativeRegister(context.Background(), p); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := a.NativeUnregister(context.Background(), p); err != nil {
 		t.Fatalf("NativeUnregister: %v", err)

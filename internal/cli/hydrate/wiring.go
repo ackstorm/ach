@@ -61,6 +61,7 @@ import (
 	"github.com/ackstorm/ach/internal/cli/conflict"
 	"github.com/ackstorm/ach/internal/cli/exit"
 	"github.com/ackstorm/ach/internal/cli/extract"
+	"github.com/ackstorm/ach/internal/cli/gitignore"
 	"github.com/ackstorm/ach/internal/cli/hash"
 	"github.com/ackstorm/ach/internal/cli/httpclient"
 	"github.com/ackstorm/ach/internal/cli/manifest"
@@ -861,7 +862,7 @@ func (d *adapterDispatcherImpl) projectPlugins(ctx context.Context, ad adapter.A
 	// prefixed paths for identical manifests.
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
 
-	entries, err = d.installNativePlugins(ctx, ad, s, entries, pluginRoot, envDir, toolRoot, result)
+	entries, err = d.installNativePlugins(ctx, ad, entries, pluginRoot, envDir, toolRoot, result)
 	if err != nil {
 		return err
 	}
@@ -1355,6 +1356,11 @@ func (d *adapterDispatcherImpl) publishRuntimeFile(fw adapter.FileWrite, s *stat
 	if s != nil {
 		prior = findEntry(s.Adapter.Files, fw.Path)
 	}
+	// Ignored before it is written: a run that fails later must not leave a key
+	// in a file git would add. step12bGitignore reports a failure to write it.
+	if !d.global && !d.dryRun && !filepath.IsAbs(fw.Path) && plaintextKey.Match(fw.Content) {
+		_ = gitignore.Add(toolRoot, filepath.ToSlash(fw.Path))
+	}
 	return d.publishFile(fw, prior, toolRoot)
 }
 
@@ -1549,7 +1555,7 @@ func (d *adapterDispatcherImpl) refusal(
 		Code: exit.CollisionRefuse,
 		Msg: fmt.Sprintf("%s already exists with other content and this Environment did not install it\n"+
 			"hint: move it away, or re-run with --force to replace it "+
-			"(if another Environment in this folder installed it, hydrate that one first)", relToWd(finalAbs)),
+			"(if another Environment in this folder installed it, install that one again first)", relToWd(finalAbs)),
 	}
 }
 
@@ -1968,9 +1974,8 @@ func pruneEmptyDirs(parents map[string]struct{}, roots ...string) {
 		//
 		// That is acceptable because the worst case is a leftover empty
 		// directory: this is cleanup, the caller has already committed the
-		// hydrate, and pruneEmptyDirs has no error return by design — both
-		// callers (wiring.go step 6, localpkg/manager/commit.go) treat pruning
-		// as advisory. If a failed prune ever needs to be actionable, the
+		// hydrate, and pruneEmptyDirs has no error return by design —
+		// its callers treat pruning as advisory. If a failed prune ever needs to be actionable, the
 		// signature has to change first; narrowing the check alone would only
 		// move the silence.
 		_ = os.Remove(d)

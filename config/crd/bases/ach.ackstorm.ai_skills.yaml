@@ -151,6 +151,12 @@ spec:
                 - repo
                 - workspace
                 type: object
+              description:
+                description: |-
+                  Description says what this object is for. ach-cli search, environment
+                  describe and the console show it. Plain text, not interpreted.
+                maxLength: 2048
+                type: string
               gcs:
                 description: GCS source. Required when spec.type == "gcs".
                 properties:

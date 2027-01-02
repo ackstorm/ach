@@ -24,6 +24,13 @@ type PromptSpec struct {
 	// +kubebuilder:validation:Required
 	Refresh RefreshBlock `json:"refresh"`
 
+	// Description says what this object is for. ach-cli search, environment
+	// describe and the console show it. Plain text, not interpreted.
+	//
+	// +optional
+	// +kubebuilder:validation:MaxLength=2048
+	Description string `json:"description,omitempty"`
+
 	// ContentType is the media type of the prompt file. It is recorded, not
 	// sent on the wire: the Content Service serves every Prompt as a one-entry
 	// tar.gz (application/gzip). Optional.

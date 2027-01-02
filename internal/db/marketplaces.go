@@ -34,6 +34,7 @@ type MarketplaceRow struct {
 	SyncedReason    string // condition Reason when not Synced
 	PluginsCount    int
 	ResourceVersion string
+	Description     string // spec.description; ListDescriptions reads it
 	UpdatedAt       time.Time
 	// UpstreamRev / LatestUpstreamRev mirror status: the catalog's served
 	// commit and the head of the watched ref.
@@ -44,9 +45,10 @@ type MarketplaceRow struct {
 const upsertMarketplaceSQL = `
 	INSERT INTO marketplaces
 	    (namespace, name, synced_status, synced_reason, plugins_count,
-	     resource_version, updated_at, upstream_rev, latest_upstream_rev)
-	VALUES ($1, $2, $3, $4, $5, $6, now(), $7, $8)
+	     resource_version, updated_at, upstream_rev, latest_upstream_rev, description)
+	VALUES ($1, $2, $3, $4, $5, $6, now(), $7, $8, $9)
 	ON CONFLICT (namespace, name) DO UPDATE SET
+	    description             = EXCLUDED.description,
 	    synced_status      = EXCLUDED.synced_status,
 	    synced_reason      = EXCLUDED.synced_reason,
 	    plugins_count      = EXCLUDED.plugins_count,
@@ -61,7 +63,7 @@ const upsertMarketplaceSQL = `
 func UpsertMarketplaceTx(ctx context.Context, tx pgx.Tx, row MarketplaceRow) error {
 	if _, err := tx.Exec(ctx, upsertMarketplaceSQL,
 		row.Namespace, row.Name, row.SyncedStatus, row.SyncedReason,
-		row.PluginsCount, row.ResourceVersion, row.UpstreamRev, row.LatestUpstreamRev,
+		row.PluginsCount, row.ResourceVersion, row.UpstreamRev, row.LatestUpstreamRev, row.Description,
 	); err != nil {
 		if isTransientPgErr(err) {
 			return err

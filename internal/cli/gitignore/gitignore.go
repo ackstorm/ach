@@ -1,23 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package gitignore maintains a marker-bounded block in a project's .gitignore
-// listing the agent-config paths ach-cli writes (the adapter dirs it hydrates
-// plus a project-root .mcp.json when it generates one, and ACH's own .ach/
-// cache). Those files embed the forwarder bearer / LiteLLM key in plaintext —
-// mode 0600 guards other local users, but only a .gitignore entry guards
-// against an accidental `git add`/commit.
+// with the paths ach-cli keeps out of git: its own .ach/ and every tool config
+// file that holds an ACH key in plaintext. Mode 0600 guards such a file against
+// other local users; only a .gitignore entry guards against a `git add`.
 //
-// The block coexists with any pre-existing .gitignore: every line outside the
-// markers is preserved verbatim, and the block carries the sorted, deduped
-// union of its prior entries and the new ones, so successive hydrate/install
-// runs accumulate (a later `--target codex` adds /.codex/ without dropping an
-// earlier /.claude/). Every entry is anchored at the folder that holds the
-// .gitignore: a bare ".mcp.json" would also ignore that name in every
-// subfolder. Ensure is idempotent — it never rewrites a byte-identical file.
+// Every line outside the markers is preserved verbatim. Each entry is anchored
+// at the folder that holds the .gitignore: a bare ".mcp.json" would also ignore
+// that name in every subfolder.
 package gitignore
 
 import (
-	"maps"
+	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -33,96 +28,77 @@ const (
 	endMarker   = "# END ach-cli"
 )
 
-// TopLevelEntry maps a project-root-relative path ach-cli wrote to the single
-// top-level name that covers it: the first path segment with a trailing
-// slash for anything nested inside a directory (".claude/agents/x.md" ->
-// ".claude/"), or the bare name for a root-level file (".mcp.json"). Returns ""
-// for an empty or absolute path (nothing project-relative to ignore). Ensure
-// anchors the name when it writes it.
-func TopLevelEntry(rel string) string {
-	if rel == "" || filepath.IsAbs(rel) {
-		return ""
-	}
-	rel = strings.TrimPrefix(filepath.ToSlash(rel), "./")
-	if rel == "" {
-		return ""
-	}
-	parts := strings.SplitN(rel, "/", 2)
-	if strings.HasSuffix(rel, "/") || (len(parts) == 2 && strings.TrimSpace(parts[1]) != "") {
-		return parts[0] + "/"
-	}
-	return parts[0]
-}
-
-// Ensure merges entries into the ach-cli managed block of <dir>/.gitignore,
-// creating the file when absent and preserving all content outside the markers.
-// It reports whether it wrote (false on a no-op idempotent call). Entries are
-// trimmed and anchored; empties are ignored. When the union of entries is
-// empty, it is a no-op.
-func Ensure(dir string, entries []string) (bool, error) {
-	want := map[string]struct{}{}
-	for _, e := range entries {
-		add(want, e)
-	}
-
+// Set makes the ach-cli block of <dir>/.gitignore hold exactly entries. With
+// none it removes the block, and the file when nothing else is in it. It
+// reports whether the file changed.
+func Set(dir string, entries []string) (bool, error) {
 	path := filepath.Join(dir, ".gitignore")
-	wrote := false
+	changed, empty := false, false
 	err := state.RewriteFile(path, 0o644, func(orig []byte) ([]byte, bool, error) {
-		next, ok := render(orig, maps.Clone(want))
-		wrote = ok
-		return next, ok, nil
+		next := render(string(orig), entries)
+		changed = next != string(orig)
+		empty = changed && next == ""
+		return []byte(next), changed && !empty, nil
 	})
-	return wrote, err
+	if err != nil || !empty {
+		return changed, err
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
+	return true, nil
 }
 
-// add puts e in set, trimmed and anchored at the .gitignore's folder.
-func add(set map[string]struct{}, e string) {
-	if e = strings.TrimSpace(e); e != "" {
-		set["/"+strings.TrimPrefix(e, "/")] = struct{}{}
-	}
-}
-
-// render returns orig with want merged into the managed block, and false
-// when nothing changes.
-func render(orig []byte, want map[string]struct{}) ([]byte, bool) {
-	lines := splitLines(string(orig))
-	before, inside, after, hadBlock := extractBlock(lines)
-
-	// Fold any pre-existing block entries into the union so we accumulate.
-	for _, e := range inside {
-		add(want, e)
-	}
-	if len(want) == 0 {
-		return nil, false
-	}
-	merged := slices.Sorted(maps.Keys(want))
-
-	var out []string
-	if hadBlock {
-		out = append(out, before...)
-		out = append(out, beginMarker)
-		out = append(out, merged...)
-		out = append(out, endMarker)
-		out = append(out, after...)
-	} else {
-		out = append(out, lines...)
-		// Trim trailing blank lines so we control the single-blank separator.
-		for len(out) > 0 && strings.TrimSpace(out[len(out)-1]) == "" {
-			out = out[:len(out)-1]
+// Add puts entry in the ach-cli block of <dir>/.gitignore, keeping the others.
+func Add(dir, entry string) error {
+	return state.RewriteFile(filepath.Join(dir, ".gitignore"), 0o644, func(orig []byte) ([]byte, bool, error) {
+		lines := splitLines(string(orig))
+		entries := []string{entry}
+		if before, after, ok := cutBlock(lines); ok {
+			entries = append(entries, lines[len(before)+1:len(lines)-len(after)-1]...)
 		}
-		if len(out) > 0 {
+		next := render(string(orig), entries)
+		return []byte(next), next != string(orig), nil
+	})
+}
+
+// render returns orig with the managed block holding exactly entries.
+func render(orig string, entries []string) string {
+	before, after, hadBlock := cutBlock(splitLines(orig))
+	if len(entries) == 0 {
+		if !hadBlock {
+			return orig
+		}
+		before = trimBlank(before)
+		if len(before)+len(after) == 0 {
+			return ""
+		}
+		return strings.Join(append(before, after...), "\n") + "\n"
+	}
+	anchored := make([]string, len(entries))
+	for i, e := range entries {
+		anchored[i] = "/" + strings.TrimPrefix(e, "/")
+	}
+	slices.Sort(anchored)
+
+	out := before
+	if !hadBlock {
+		if out = trimBlank(out); len(out) > 0 {
 			out = append(out, "")
 		}
-		out = append(out, beginMarker)
-		out = append(out, merged...)
-		out = append(out, endMarker)
 	}
+	out = append(out, beginMarker)
+	out = append(out, slices.Compact(anchored)...)
+	out = append(out, endMarker)
+	return strings.Join(append(out, after...), "\n") + "\n"
+}
 
-	next := strings.Join(out, "\n") + "\n"
-	if next == string(orig) {
-		return nil, false
+// trimBlank drops trailing blank lines.
+func trimBlank(lines []string) []string {
+	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
+		lines = lines[:len(lines)-1]
 	}
-	return []byte(next), true
+	return lines
 }
 
 // splitLines splits s into lines, dropping exactly one trailing newline so a
@@ -135,26 +111,22 @@ func splitLines(s string) []string {
 	return strings.Split(strings.TrimSuffix(s, "\n"), "\n")
 }
 
-// extractBlock splits lines around the FIRST complete ach-managed marker block,
-// returning the lines before the begin marker, the interior lines, the lines
-// after the end marker, and whether a complete block was found. A begin marker
-// with no matching end marker is treated as no block (defensive — the rebuild
-// then appends a fresh block rather than eating the rest of the file).
-func extractBlock(lines []string) (before, inside, after []string, ok bool) {
-	begin := -1
-	for i, l := range lines {
-		if strings.TrimSpace(l) == beginMarker {
-			begin = i
-			break
-		}
+// cutBlock splits lines around the FIRST complete ach-managed marker block,
+// returning the lines before the begin marker, the lines after the end marker,
+// and whether a complete block was found. A begin marker with no matching end
+// marker is no block: the rebuild then appends a fresh one rather than eating
+// the rest of the file.
+func cutBlock(lines []string) (before, after []string, ok bool) {
+	is := func(marker string) func(string) bool {
+		return func(l string) bool { return strings.TrimSpace(l) == marker }
 	}
-	if begin == -1 {
-		return lines, nil, nil, false
+	begin := slices.IndexFunc(lines, is(beginMarker))
+	if begin < 0 {
+		return lines, nil, false
 	}
-	for i := begin + 1; i < len(lines); i++ {
-		if strings.TrimSpace(lines[i]) == endMarker {
-			return lines[:begin], lines[begin+1 : i], lines[i+1:], true
-		}
+	n := slices.IndexFunc(lines[begin:], is(endMarker))
+	if n < 0 {
+		return lines, nil, false
 	}
-	return lines, nil, nil, false
+	return slices.Clone(lines[:begin]), lines[begin+n+1:], true
 }

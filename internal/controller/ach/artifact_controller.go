@@ -148,6 +148,7 @@ func (r *ArtifactReconciler) writeArtifactProjection(
 		LastSuccessfulRefresh: &lastRefresh,
 		MaxStalenessSeconds:   int64(maxStaleness.Seconds()),
 		ResourceVersion:       cr.ResourceVersion,
+		Description:           cr.Spec.Description,
 	}
 	// Issue #34: project + NOTIFY atomically on ach_artifacts_changed.
 	// ErrOriginConflict surfaces raw so the caller flips to

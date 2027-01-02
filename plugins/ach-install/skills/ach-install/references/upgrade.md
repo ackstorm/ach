@@ -21,7 +21,7 @@
    against `ACH_DB_URL`. It reads only the top-level `extraEnv`. If it fails
    (3 retries), the upgrade fails and no Deployment changes.
 3. Rolls the Deployments onto the new image. The operator uses the Recreate
-   strategy (brief reconcile and, with the sidecar topology, hydrate pause).
+   strategy (brief reconcile and, with the sidecar topology, `environment install` pause).
 
 There is no separate CRD step: do not `kubectl apply` the CRDs by hand before
 upgrading, unless you
@@ -111,7 +111,7 @@ the release notes ask for it; migrations are cumulative and run in order.
   that migrates separately), run the same image with `args: [migrate]` and
   `ACH_DB_URL` set. `ACH_MIGRATIONS_PATH` defaults to the bundled
   `/db/migrations`.
-- An `ach-cli` older than the release that added `Instruction` cannot hydrate an
+- An `ach-cli` older than the release that added `Instruction` cannot install an
   Environment that lists instructions: `ach-cli upgrade`.
 
 ## Values that must never change
@@ -121,7 +121,7 @@ the release notes ask for it; migrations are cumulative and run in order.
 | `security.keyEncryptionKey` Secret content | Every sealed LiteLLM key becomes unreadable: users and `ek-` keys get 401 until re-minted. |
 | `security.credentialHashPepper` Secret content | Every stored `pk-`/`ek-` credential hash stops matching: all keys invalid. |
 | `security.mcpKeyShare` Secret content | Every grant stored by an MCP server that uses the `key_share` claim becomes unreadable: each user consents again on each server. |
-| `ACH_BASE_URL` | OAuth issuer and every issued token, the Dex redirect URI, hydrated download URLs, MCP entries users' tools saved, and which LiteLLM keys the orphan reaper considers this release's. |
+| `ACH_BASE_URL` | OAuth issuer and every issued token, the Dex redirect URI, content download URLs, MCP entries users' tools saved, and which LiteLLM keys the orphan reaper considers this release's. |
 | `genai.providerName` | Signs every OpenCode user out. |
 | `ach-jwt-signing-keys` | Deleting it invalidates every access token in use (tools renew them; refresh tokens live in Valkey) and a forwarder that restarts refuses to start until the operator re-mints on its next start. Rotate it with the overlap procedure in `references/auth.md`. |
 | `ACH_DB_URL` target | ACH's whole state; move the data, not just the URL. |

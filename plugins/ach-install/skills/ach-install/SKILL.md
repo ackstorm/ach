@@ -157,7 +157,7 @@ the schema back. Full procedure: `references/upgrade.md`.
   LiteLLM key; rotating the pepper invalidates every stored credential hash.
   Create them once, back them up, keep them out of any auto-rotation.
 - **`ACH_BASE_URL` is the identity of the deployment.** It is the OAuth issuer,
-  the base of the Dex redirect URI, the hydrate download URLs and the stamp on
+  the base of the Dex redirect URI, the content download URLs and the stamp on
   the LiteLLM keys this release owns (the orphan reaper only touches keys
   stamped with it). Set it to the exact public origin, `https://`, no trailing
   path, and do not change it casually.

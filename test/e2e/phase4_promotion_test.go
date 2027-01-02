@@ -337,7 +337,7 @@ func testSC11dOperatorRestart(t *testing.T) {
 	forceRefreshAndAssert(t, "plugin", "caveman", 30*time.Second)
 }
 
-// SC11e (testSC11eHydrateGolden) was removed in #58. The full /platform/hydrate
+// SC11e (testSC11eHydrateGolden) was removed in #58. The full /platform/install
 // wire path + golden-diff is now asserted by TestPhase6CLI (CLI-driven, via
 // ach-cli hydrate); its old driver examples/hydrate-demo.sh was deleted, so
 // there is no coverage loss. The compareJSONShape/walkJSON helpers it used were

@@ -59,6 +59,14 @@ type PluginMarketplaceSpec struct {
 	// +kubebuilder:validation:Required
 	Refresh RefreshBlock `json:"refresh"`
 
+	// Description says what this marketplace offers. ach-cli search,
+	// environment describe and the console show it on each item an Environment
+	// takes from it. Plain text, not interpreted.
+	//
+	// +optional
+	// +kubebuilder:validation:MaxLength=2048
+	Description string `json:"description,omitempty"`
+
 	// Filters narrows the upstream catalog (Hub §12). Optional.
 	//
 	// +optional

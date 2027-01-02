@@ -70,18 +70,18 @@ func newEnvStatusCmd() *cobra.Command {
 		Use:   "status [env]",
 		Short: "Show what is installed here and whether it is up to date",
 		Long: `Show the installed/projected resources recorded in state.json, and whether
-each Environment changed since it was hydrated.
+each Environment changed since it was installed.
 
 By default it prints, per Environment, its targets and scope, the installed
 items grouped by kind, its context cost, and every projected file you edited
-since the last hydrate. The context cost is an estimate of the tokens a tool
+since the last install. The context cost is an estimate of the tokens a tool
 loads in every session: the instructions in full, and the name and description
-of each skill (a skill's body loads only when used). An Environment hydrated
+of each skill (a skill's body loads only when used). An Environment installed
 for several tools counts as the one that loads the most. The folder view ends
 with the total of a session started there, global Environments included: the
 figure of the tool that loads the most, each file once.
 
-It then asks the server whether each Environment changed since that hydrate:
+It then asks the server whether each Environment changed since that install:
 "up to date", or + added to the Environment, - removed from it, ~ new content.
 It downloads nothing. --offline skips the server.
 
@@ -90,7 +90,7 @@ prints the same report as one object: "environments" (name, scope, targets,
 items, edited, context, server, and files with --files) and "context", the
 folder total. "server" is null with --offline, "context" is null with -g.
 
-Without [env] (project scope) it lists every hydrated environment; -g
+Without [env] (project scope) it lists every installed environment; -g
 (global scope) requires [env].
 
 An empty or missing state.json prints "No resources installed" (or an
@@ -264,7 +264,7 @@ func renderServer(u *ui, envs []*statusEnv) {
 		case serverError:
 			u.verb(e.Name, "%s %s", u.paint(red, "error"), e.Server.Error)
 		case serverUnknown:
-			u.verb(e.Name, "version unknown: hydrate once to record its version")
+			u.verb(e.Name, "version unknown: install once to record its version")
 		case serverUpToDate:
 			u.verb(e.Name, "up to date")
 		default:
@@ -513,7 +513,7 @@ func renderStatus(u *ui, report *statusReport, cwd string, global bool) {
 			where = "the global scope ($HOME/.ach)"
 		}
 		_, _ = fmt.Fprintf(u.w,
-			"No resources installed in %s; run `ach-cli environment hydrate <env>` (see `ach-cli environment list`)\n", where)
+			"No resources installed in %s; run `ach-cli environment install <env>` (see `ach-cli environment list`)\n", where)
 	}
 	anyEdited := false
 	var states []*state.File
@@ -554,7 +554,7 @@ func renderStatus(u *ui, report *statusReport, cwd string, global bool) {
 		}
 	}
 	if anyEdited {
-		u.verb("hint", "ach-cli environment hydrate --force  — discards local edits")
+		u.verb("hint", "ach-cli environment install --force  — discards local edits")
 	}
 	if len(files) > 0 {
 		_, _ = fmt.Fprint(u.w, render.FormatStateList(files, true))

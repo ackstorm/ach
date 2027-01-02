@@ -2,7 +2,7 @@
 
 // SPDX-License-Identifier: Apache-2.0
 
-// Instruction delivery e2e — `environment hydrate` writes each Instruction of
+// Instruction delivery e2e — `environment install` writes each Instruction of
 // the demo Environment as an always-loaded rules file for every tool that has
 // one, and `environment uninstall` removes the files and the loaders again.
 // The demo Environment lists instruction-valid (octocat/Hello-World README,

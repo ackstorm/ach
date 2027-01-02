@@ -70,10 +70,10 @@ CloudWatch, Datadog or another vendor.
 
 ## What users run
 
-Each person turns it on once, in a global hydrate:
+Each person turns it on once, in a global install:
 
 ```bash
-ach-cli environment hydrate <environment> --target claude-code,codex --telemetry --global
+ach-cli environment install <environment> --target claude-code,codex --telemetry --global
 ```
 
 See [Use ACH models from Claude Code, Codex and OpenCode](../using/sign-in-from-tools.md#send-usage-metrics-from-claude-code-and-codex)

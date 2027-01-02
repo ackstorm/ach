@@ -43,7 +43,7 @@ func TestMCPInventorySkippedServers(t *testing.T) {
 			if err != nil {
 				message = err.Error()
 			}
-			if !strings.Contains(message, "sign-in needed: calendar") ||
+			if !strings.Contains(message, "calendar needs your permission") ||
 				!strings.Contains(out.String(), "auth_required") || strings.Count(strings.TrimSpace(message), "\n") != 0 {
 				t.Fatalf("diagnostic %q, output %s", message, out.String())
 			}

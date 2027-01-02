@@ -10,7 +10,7 @@
 //               Environment's name + description and every item name.
 //   - describe  Two-call: GET /platform/environments/{name} (admins
 //               read any Environment, others need a shared team),
-//               then POST /platform/hydrate {environment:<name>} for
+//               then POST /platform/install {environment:<name>} for
 //               the runtime + context manifest. --metadata-only
 //               skips the second call. A 403 unauthorized_team on
 //               the hydrate call exits 0 with `(unavailable)` markers
@@ -59,7 +59,7 @@ func newEnvCmd() *cobra.Command {
 		Use:     "environment",
 		Aliases: []string{"env"},
 		// The workspace verbs live under environment; people type them at the top.
-		SuggestFor: []string{"hydrate", "clone", "status", "uninstall", "fetch"},
+		SuggestFor: []string{"install", "hydrate", "clone", "status", "uninstall", "fetch"},
 		Short:      "Inspect environments visible to the active credential",
 		Long: `Inspect environments visible to the active credential.
 
@@ -175,7 +175,7 @@ is unavailable or skipped with --metadata-only.`,
 		},
 	}
 	c.Flags().BoolVar(&flagMetadataOnly, "metadata-only", false,
-		"Skip the /platform/hydrate call (faster, env metadata only)")
+		"Skip the /platform/install call (faster, env metadata only)")
 	registerCredFlags(c, &f)
 	registerOutputFlag(c, &out, "table", outputJSON)
 	return c
@@ -195,6 +195,8 @@ type envObjectView struct {
 	Status      string                 `json:"status"`
 	Description string                 `json:"description"`
 	Conditions  []render.ConditionView `json:"conditions"`
+	// Descriptions are the context items' own texts: kind → name → text.
+	Descriptions map[string]map[string]string `json:"descriptions"`
 }
 
 type runtimeView struct {
@@ -224,7 +226,11 @@ func newEnvDescribeView(env render.EnvView, h *render.HydrateView) envDescribeVi
 	v := envDescribeView{Environment: envObjectView{
 		Name: env.Name, Namespace: env.Namespace, Status: env.Status,
 		Description: env.Description, Conditions: orEmpty(env.Conditions),
+		Descriptions: env.Descriptions,
 	}}
+	if env.Descriptions == nil {
+		v.Environment.Descriptions = map[string]map[string]string{}
+	}
 	if h != nil {
 		v.Runtime = &runtimeView{
 			Models: orEmpty(h.Runtime.Models), MCPServers: orEmpty(h.Runtime.MCPServers),
@@ -282,14 +288,14 @@ func findEnvironmentByName(ctx context.Context, hc *httpclient.Client, name stri
 	return view, err
 }
 
-// callHydrate POSTs /platform/hydrate {environment:<name>} and
+// callHydrate POSTs /platform/install {environment:<name>} and
 // decodes into render.HydrateView. The HydrateView field tags match
 // the wire JSON keys verbatim so the decode is a trivial round-trip.
 func callHydrate(ctx context.Context, hc *httpclient.Client, name string) (*render.HydrateView, error) {
 	body := struct {
 		Environment string `json:"environment"`
 	}{Environment: name}
-	resp, err := hc.DoRaw(ctx, http.MethodPost, "/platform/hydrate?intent=describe", body)
+	resp, err := hc.Install(ctx, "?intent=describe", body)
 	if err != nil {
 		return nil, err
 	}

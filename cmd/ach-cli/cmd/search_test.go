@@ -141,9 +141,9 @@ func TestSearchOutput(t *testing.T) {
 		{"contacts", "KIND      NAME                  ENVIRONMENT  DESCRIPTION\n" +
 			"mcp-tool  zoho.search_contacts  sales        Search by company\n", "", ""},
 		{"zoho --kind mcp", "KIND  NAME  ENVIRONMENT  DESCRIPTION\nmcp   zoho  sales        Sales records\n",
-			"Install one: ach-cli environment hydrate <environment> --only <kind>/<name>\n", ""},
+			"Install one: ach-cli environment install <environment> --only <kind>/<name>\n", ""},
 		{"report", "KIND   NAME          ENVIRONMENT  DESCRIPTION\nskill  price-report  cloud, +1\n",
-			"Install one: ach-cli environment hydrate <environment> --only <kind>/<name>\n", ""},
+			"Install one: ach-cli environment install <environment> --only <kind>/<name>\n", ""},
 		{"nope", "", "No matches.\n", ""},
 		{"nope -o json", "[]\n", "", ""},
 		{"x --kind tool", "", "", `unknown kind "tool"; use environment, plugin, skill, `},

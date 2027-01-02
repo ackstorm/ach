@@ -3,7 +3,7 @@
 `Plugin`, `Skill`, `Prompt`, `Instruction`, `Artifact`, `PluginMarketplace` and `SkillMarketplace` all
 point at an upstream with the same block: a `type`, the one matching sub-object, and a
 `refresh` block. The operator polls the upstream, validates the result, and caches it
-for hydrate.
+for `ach-cli environment install`.
 
 ## Shape
 
@@ -48,7 +48,7 @@ clone), so there is no REST rate limit to worry about.
 `ref`:
 
 - A **branch** (`main`) follows upstream: every refresh can bring new content to every
-  user at their next hydrate. Fine for your own repos.
+  user at their next install. Fine for your own repos.
 - A **tag** (`v1.4.0`) is reproducible as long as nobody moves the tag.
 
 `status.upstreamRev` shows the commit (or ETag/generation) the last successful fetch got.
@@ -134,7 +134,7 @@ A rotated Secret is picked up on the next reconcile.
 
 | Field | Meaning |
 |-------|---------|
-| `maxStaleness` (required) | Oldest cached snapshot that may still be served. If fetches keep failing past this age, hydrate gets 503 `stale_cache_expired` for that content |
+| `maxStaleness` (required) | Oldest cached snapshot that may still be served. If fetches keep failing past this age, an install gets 503 `stale_cache_expired` for that content |
 | `interval` | How often the operator polls. Unset means `maxStaleness / 2`. Must be `<= maxStaleness` (admission rejects otherwise) |
 
 Both are Kubernetes durations (`30m`, `6h`, `72h`). Typical values: `1h`/`24h` for your

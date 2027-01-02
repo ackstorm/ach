@@ -46,12 +46,17 @@ This depends on the Dex version and connector, and does not happen with SAML:
 | Instruction | One Markdown text the tool always loads. |
 | Artifact | Any other file or directory delivered to the workspace. |
 
+Each object, a marketplace included, can carry a `description`: one or two
+sentences saying what it is for. `ach-cli search`, `ach-cli environment
+describe` and the console show it. An item from a marketplace shows its
+marketplace's.
+
 Content comes from GitHub, GitLab, Bitbucket, S3, Google Cloud Storage or
 HTTP, and is refreshed on an interval.
 
 ## Delivery
 
-`ach-cli environment hydrate <environment>` writes an Environment's content and
+`ach-cli environment install <environment>` writes an Environment's content and
 MCP configuration into Antigravity, Claude Code, Codex, OpenCode or Pi. It
 records what it wrote, keeps your local edits, and `environment uninstall`
 removes exactly what it installed.
@@ -65,6 +70,28 @@ removes exactly what it installed.
 | BackendQuota | Caps the calls an MCP server or A2A agent accepts from people with an ACH key, per person, per team and in total, each per day, week or month. Past a limit, the forwarder answers 429. |
 | Shell team | A LiteLLM team that allows nothing by itself. Each key lives in one, so it reaches only what its Environments grant. |
 | LiteLLMConnection | How ACH reaches LiteLLM and where its master key is. |
+
+## Which controls apply
+
+It depends on how the request gets in:
+
+| Control | Signed in as yourself | Environment key (`ek_`) | Tool with its own model login |
+|---------|-----------------------|-------------------------|-------------------------------|
+| What can be called | Everything in every Environment your teams may use | Only what its Environment holds | MCP servers and agents as when signed in; its models are not ACH's |
+| Person, team and organization budgets | Yes | Yes | MCP and agent calls only |
+| The Environment's `budget` | No | Yes | No |
+| The key's own budget and expiry | No | Yes | No |
+| The Environment's `guardrails` | No | Yes | No |
+| Guardrails LiteLLM runs on every request | Yes | Yes | MCP and agent calls only |
+| `BackendQuota` call limits | Yes | Yes | Yes |
+| Usage and cost recorded | Yes | Yes | MCP and agent calls only |
+
+The last column is what a tool does by default: ACH gives it MCP servers and
+agents through your sign-in, and its model requests go straight to the
+provider. `--models` sends them through ACH
+([Sign in from your tools](../using/sign-in-from-tools.md)). To hold people to
+an Environment's budget or guardrails, have them use a key of that
+Environment.
 
 ## Budgets
 

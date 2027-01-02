@@ -155,7 +155,7 @@ func TestLaunch_NoEnvironmentStartsTool(t *testing.T) {
 	if envs, _ := hydratedEnvs(cwd); len(envs) != 1 || strings.Join(envs[0].targets, ",") != "codex" {
 		t.Fatalf("hydrated %+v; want aws-rw for codex only, untouched", envs)
 	}
-	if strings.Contains(stderr, "Hydrating") || strings.Contains(stderr, "models via") {
+	if strings.Contains(stderr, "Installing") || strings.Contains(stderr, "models via") {
 		t.Fatalf("stderr:\n%s", stderr)
 	}
 }
@@ -260,5 +260,44 @@ func TestLaunch_CodexGoesThroughProxy(t *testing.T) {
 	args = strings.Split(strings.TrimSpace(string(b)), "\n")[1]
 	if args != "exec hi" || strings.Contains(stderr, "login kept") {
 		t.Fatalf("codex --models args = %q\n%s", args, stderr)
+	}
+}
+
+// A launch that installs nothing names what changed on the server, for the
+// launched tool only, and starts the tool either way.
+func TestLaunch_WarnsOutdated(t *testing.T) {
+	cwd := setupClone(t, false)
+	t.Setenv("ACH_ENVIRONMENT", "")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	state := func(root, env, target, rev string) {
+		writeUnder(t, root, ".ach/"+env+"/state-"+target+".json", `{"schemaVersion":"3","environment":"`+env+
+			`","adapter":{"id":"`+target+`"},"envVersion":{"version":"v","items":{"plugin/p":"`+rev+`"}}}`)
+	}
+	state(cwd, "old", "pi", "1")
+	state(cwd, "current", "pi", "2")
+	state(cwd, "other-tool", "codex", "1")
+	state(home, "base", "pi", "1")
+	items := []map[string]string{{"kind": "plugin", "name": "p", "rev": "2"}}
+	var calls int
+	versionServer(t, map[string][]map[string]string{
+		"old": items, "current": items, "other-tool": items, "base": items,
+	}, &calls)
+
+	out := fakeNamedTool(t, "pi")
+	_, stderr, code, _ := executeCommand(t, newLaunchCmd(), "pi")
+	if _, err := os.Stat(out); err != nil || code != exit.Code(3) {
+		t.Fatalf("tool did not run: code %d, %v", code, err)
+	}
+	for _, want := range []string{
+		"base changed on the server since the last install; to update: ach-cli environment install -g\n",
+		"old changed on the server since the last install; to update: ach-cli launch pi --update-environments\n",
+	} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("missing %q in:\n%s", want, stderr)
+		}
+	}
+	if strings.Contains(stderr, "current") || strings.Contains(stderr, "other-tool") {
+		t.Errorf("stderr:\n%s", stderr)
 	}
 }

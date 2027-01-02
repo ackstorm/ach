@@ -4,6 +4,7 @@ metadata:
   name: hello
   namespace: ach
 spec:
+  description: Sample text from a public repository, loaded in every session.
   type: github
   github:
     repo: octocat/Hello-World

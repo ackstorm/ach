@@ -30,9 +30,9 @@ check it before using the output. Fix the arguments with `describe <server.tool>
 Use `ach-cli mcp list` to see the servers, `ach-cli mcp describe <server>` for one
 server's instructions and tools, or `ach-cli mcp list --tools` for the full inventory.
 Search and `list --tools` check current server grants and reuse each server's tools for five minutes.
-Use `--refresh` after a tool change. Servers needing sign-in appear in one `warning:` line on
-stderr. Discovery succeeds if the other
-servers respond. It exits nonzero if every queried server needs sign-in or a
+Use `--refresh` after a tool change. Servers that need the user's permission appear in one
+`note: searched N of M MCP servers; …` line on stderr. Discovery succeeds if the other
+servers respond. It exits nonzero if every queried server needs it or a
 query fails for another reason.
 
 If a server requires provider consent, ask the person to run
@@ -67,7 +67,7 @@ user's current directory. Local MCP configuration is optional.
 
 ## Use a server inside a configured tool
 
-Hydrating an Environment writes its MCP servers into the tool's config, enabled, each at
+Installing an Environment writes its MCP servers into the tool's config, enabled, each at
 `<platform URL>/mcp/<server>`. With the user's sign-in, Claude Code, Codex and OpenCode (2.6.0 or
 later; `opencode --version`, and update an older one) ask `ach-cli` for the credential: there is
 nothing to sign in to, and the servers work while `ach-cli whoami` does. Never run `opencode mcp
@@ -82,7 +82,7 @@ List what the tool already has before adding anything: `claude mcp list`, `codex
 ## A server that needs the user's permission
 
 Some servers act on the user's account at a provider (Google, GitLab, Zoho, Slack, AWS…) and the
-user approves that once. Hydrate prints `<server> needs your permission`; in the tool, the server
+user approves that once. The install prints `<server> needs your permission`; in the tool, the server
 shows as connected and has no tools. The approval serves every tool and `ach-cli mcp call`.
 
 It is missing when the server has no tools, or when every call, `authenticate` included, fails with
@@ -166,13 +166,13 @@ A web application such as ChatGPT or claude.ai takes the same address in its own
 If it answers `redirect_uris must be loopback http or https on an allowed host`, a platform
 administrator has to allow that application first.
 
-A folder hydrated by someone else names `ach-cli` in its entries. Without it Claude Code and Codex
+A folder installed by someone else names `ach-cli` in its entries. Without it Claude Code and Codex
 sign in to each server on their own; OpenCode fails with "Could not get a token for ACH" and needs
 `ach-cli` installed and signed in.
 
 ## A server the tool does not show
 
-Hydrate again (`ach-cli environment hydrate`), then list again. If it is still missing:
+Install again (`ach-cli environment install`), then list again. If it is still missing:
 
 ```bash
 ach-cli environment describe <environment>    # the MCP servers each Environment provides
@@ -182,7 +182,7 @@ ach-cli search <server> --kind mcp            # which of your Environments has i
 If none of the user's Environments provides it, it is not available to them: say so and
 stop. Never invent an MCP URL. A platform administrator can add it to an Environment.
 
-Do not hand-edit an MCP entry hydrate wrote or add a header or a key to it: the next hydrate
+Do not hand-edit an MCP entry the install wrote or add a header or a key to it: the next install
 owns it.
 
 ## Errors
@@ -190,4 +190,4 @@ owns it.
 - **401**: `ach-cli whoami`; if it is not signed in, the user signs in and you reconnect the server.
 - **403**: the account lacks access to that server. Signing in again will not help; a
   platform administrator grants it through an Environment.
-- **A server missing after the Environment changed**: hydrate again.
+- **A server missing after the Environment changed**: install again.

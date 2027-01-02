@@ -4,6 +4,7 @@ metadata:
   name: code-reviewer
   namespace: ach
 spec:
+  description: System prompt for an agent that reviews pull requests.
   type: github
   contentType: text/markdown
   github:

@@ -39,8 +39,14 @@ func (a *Adapter) nativeSettings(p adapter.NativePlugin) string {
 }
 
 func (a *Adapter) NativeRegister(_ context.Context, p adapter.NativePlugin) (string, error) {
-	err := adapter.EditJSON(a.nativeSettings(p), func(doc map[string]any) (bool, error) {
-		return merge.EnsureArrayEntry(doc, nativeArrayKey, p.Dir())
+	err := adapter.EditDoc(a.nativeSettings(p), func(doc map[string]any) (bool, error) {
+		changed, err := merge.EnsureArrayEntry(doc, nativeArrayKey, p.Dir())
+		if g, ok := p.GlobalCopy(); ok && err == nil {
+			var off bool
+			off, err = merge.EnsureArrayEntry(doc, nativeArrayKey, loadsNothing(g.Dir()))
+			changed = changed || off
+		}
+		return changed, err
 	})
 	if err != nil || p.Global {
 		return "", err
@@ -49,7 +55,19 @@ func (a *Adapter) NativeRegister(_ context.Context, p adapter.NativePlugin) (str
 }
 
 func (a *Adapter) NativeUnregister(_ context.Context, p adapter.NativePlugin) error {
-	return adapter.EditJSON(a.nativeSettings(p), func(doc map[string]any) (bool, error) {
-		return merge.RemoveArrayEntry(doc, nativeArrayKey, p.Dir())
+	return adapter.EditDoc(a.nativeSettings(p), func(doc map[string]any) (bool, error) {
+		changed, err := merge.RemoveArrayEntry(doc, nativeArrayKey, p.Dir())
+		if g, ok := p.GlobalCopy(); ok && err == nil {
+			var off bool
+			off, err = merge.RemoveArrayEntry(doc, nativeArrayKey, loadsNothing(g.Dir()))
+			changed = changed || off
+		}
+		return changed, err
 	})
+}
+
+// loadsNothing is a package entry with every resource filtered out. pi takes a
+// project's entry over the user's for the same path, so it turns that one off.
+func loadsNothing(dir string) map[string]any {
+	return map[string]any{"source": dir, "extensions": []any{}, "skills": []any{}, "prompts": []any{}, "themes": []any{}}
 }

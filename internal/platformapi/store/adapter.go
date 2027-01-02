@@ -85,6 +85,9 @@ type EnvironmentView struct {
 	Origin          string                   `json:"origin,omitempty"`
 	Locked          bool                     `json:"locked"`
 	Description     string                   `json:"description,omitempty"`
+	// Descriptions holds the spec.description of the context items that have
+	// one: kind (plugin, skill, prompt, instruction, artifact) → name → text.
+	Descriptions map[string]map[string]string `json:"descriptions,omitempty"`
 }
 
 // RowToView maps a flat db.EnvironmentRow into the nested EnvironmentView.

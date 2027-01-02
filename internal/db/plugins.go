@@ -51,6 +51,7 @@ type PluginRow struct {
 	LastSuccessfulRefresh *time.Time // nil on first reconcile / OP-11 reset
 	MaxStalenessSeconds   int64      // spec.refresh.maxStaleness in seconds
 	ResourceVersion       string     // K8s metadata.resourceVersion at write
+	Description           string     // spec.description; ListDescriptions reads it
 	Delivery              string     // spec.delivery: "ach" or "native"
 	UpdatedAt             time.Time  // server-set on UPSERT
 	UpstreamRev           string     // external_refs.upstream_rev: the served revision
@@ -91,9 +92,10 @@ const upsertPluginSQL = `
 	INSERT INTO plugins
 	    (namespace, name, storage_location,
 	     last_successful_refresh, max_staleness_seconds,
-	     resource_version, delivery, updated_at, origin, locked)
-	VALUES ($1, $2, $3, $4, $5, $6, COALESCE(NULLIF($7, ''), 'ach'), now(), 'cr', TRUE)
+	     resource_version, delivery, updated_at, origin, locked, description)
+	VALUES ($1, $2, $3, $4, $5, $6, COALESCE(NULLIF($7, ''), 'ach'), now(), 'cr', TRUE, $8)
 	ON CONFLICT (namespace, name) DO UPDATE SET
+	    description             = EXCLUDED.description,
 	    storage_location        = EXCLUDED.storage_location,
 	    last_successful_refresh = EXCLUDED.last_successful_refresh,
 	    max_staleness_seconds   = EXCLUDED.max_staleness_seconds,
@@ -110,7 +112,7 @@ func UpsertPluginTx(ctx context.Context, tx pgx.Tx, row PluginRow) error {
 	return upsertReturning(ctx, tx, upsertPluginSQL, "UpsertPlugin("+row.Namespace+"/"+row.Name+")",
 		row.Namespace, row.Name, row.StorageLocation,
 		row.LastSuccessfulRefresh, row.MaxStalenessSeconds,
-		row.ResourceVersion, row.Delivery,
+		row.ResourceVersion, row.Delivery, row.Description,
 	)
 }
 

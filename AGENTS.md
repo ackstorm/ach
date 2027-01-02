@@ -22,7 +22,7 @@ that revealed it.
 **Every change — whatever it touches — check whether it affects the agent
 guidance users run on**: the OpenCode bootstrap skill
 `internal/platformapi/opencode/skill/SKILL.md` (`<provider>-ach`: install
-`ach-cli`, login, `environment list`, hydrate a named or the default Environment — the ONLY
+`ach-cli`, login, `environment list`, install a named or the default Environment — the ONLY
 guidance that names the ACH URL) and the repo-root plugin marketplace
 (`.claude-plugin/marketplace.json`, Codex `.agents/plugins/marketplace.json`):
 `plugins/ach-cli` (everyday CLI), `plugins/ach-gitops` (writing CRs),
@@ -60,8 +60,7 @@ declarative agent configuration management: operator + platform API + forwarder
 + content service + CLI. The long-running services ship as a **single Go binary**
 (`ach`) with cobra subcommands selected at process start; the user-facing CLI
 ships as a **separate `ach-cli` binary** (login/logout/whoami/token/profile/environment/
-keys/admin; hydrate/status/uninstall/fetch live under `environment`; plus the serverless
-local package manager `local repo`/`local plugin`/`local skill`) that drops the
+keys/admin; hydrate/status/uninstall/fetch live under `environment`) that drops the
 k8s.io/* + controller-runtime deps. Both
 share `internal/cli/*`. Go (controller-runtime, k8s.io/* per `go.mod`).
 
@@ -134,7 +133,7 @@ scope and the base Reader the Enterprise readers wrap, and
                           ┌────────────────────┐  ┌───────────────────┐      │
                           │ ach platform-api   │  │ ach forwarder     │      │
                           │ (REST + OAuth AS + │◀▶│ (JWT trust path,  │      │
-                          │  /platform/hydrate)│  │  BIP+Env caches)  │      │
+                          │  /platform/install)│  │  BIP+Env caches)  │      │
                           └─────────┬──────────┘  └─────────┬─────────┘      │
                                     │                       │                │
                                     └──── READ ROWS + LISTEN ach_*_changed ──┘
@@ -175,7 +174,7 @@ CRDs (`ach.ackstorm.ai/v1alpha1`): `Environment`, `Plugin`, `PluginMarketplace`,
 NO `EnvKey`/`Team`/`ContentRef`/`AgentDefinition`/`AgentSession` kinds exist;
 `ek_`/`pk_` keys and teams are platform-api/DB objects). Agents run under the separate
 `ach-agent` project (github.com/ackstorm/ach-agent), which uses ACH's public API only:
-`POST /platform/hydrate` and `GET /v2/model/info` with an `ek_` (or an exchanged ACH JWT, `POST /platform/keys/exchange`) in `x-ach-key`, plus the
+`POST /platform/hydrate` (an alias of `/platform/install`) and `GET /v2/model/info` with an `ek_` (or an exchanged ACH JWT, `POST /platform/keys/exchange`) in `x-ach-key`, plus the
 model and MCP routes.
 
 The architecture is **5 logic modes** (operator, platform-api, forwarder,
@@ -185,9 +184,9 @@ convenience**, not a co-equal mode.
 | Service mode | Subcommand | Owns |
 |--------------|------------|------|
 | operator        | `ach operator`        | Reconciles the ACH CRDs; sole writer of LiteLLM access groups, shell-team attachments (`assigned_team_ids`) and tag budgets; hourly orphan-key reaper. Contract → `references/services/operator.md` |
-| platform-api    | `ach platform-api`    | REST API: keys (`pk_`/`ek_` lifecycle, budgets, limits), the OAuth 2.1 AS over Dex (the only login), hydrate, admin, UI objects, the console and its session, the OpenCode endpoints, Enterprise observability routes. Contract → `references/services/platform-api.md`; key exchange → `references/services/key-exchange.md` |
+| platform-api    | `ach platform-api`    | REST API: keys (`pk_`/`ek_` lifecycle, budgets, limits), the OAuth 2.1 AS over Dex (the only login), install, admin, UI objects, the console and its session, the OpenCode endpoints, Enterprise observability routes. Contract → `references/services/platform-api.md`; key exchange → `references/services/key-exchange.md` |
 | forwarder       | `ach forwarder`       | Data path for `/v1`, `/gemini`, `/mcp/<n>`, `/a2a/<n>`, `/.well-known`, plus the optional `/otel/v1/metrics` relay (stamps the caller's identity on coding-tool OTLP metrics): resolves ACH credentials, forwards the caller's own LiteLLM key, stamps budget tags, strips client tags, refuses per-request LiteLLM controls, mints per-target BIP JWTs, enforces BackendQuota daily call limits (Valkey, fail closed), sets the caller's own ChatGPT login on `chatgpt` models; no catch-all. Contract → `references/services/forwarder.md` |
-| content-service | `ach content-service` | Artifact streaming via `sendfile(2)`; `x-ach-key` takes `pk_`/`ek_` OR an OAuth JWT (hydrate from an OAuth profile) — verified against the same `ach-jwt-signing-keys` seed, mounted as files (`ACH_JWT_SECRET_DIR`, required, sidecar AND standalone; re-read every 30 s like platform-api's signer, so a key rotation needs no restart) |
+| content-service | `ach content-service` | Artifact streaming via `sendfile(2)`; `x-ach-key` takes `pk_`/`ek_` OR an OAuth JWT (install from an OAuth profile) — verified against the same `ach-jwt-signing-keys` seed, mounted as files (`ACH_JWT_SECRET_DIR`, required, sidecar AND standalone; re-read every 30 s like platform-api's signer, so a key rotation needs no restart) |
 | gateway         | `ach gateway`         | **Optional** edge reverse proxy — single-origin front for the HTTP surfaces (no auth, no /metrics, no /dex) plus `/` → platform-api (the console SPA, at `/console/`); no LiteLLM path outside the ACH families is reachable through ACH — LiteLLM's `/ui`, `/key/*`, `/health` need LiteLLM's own host; disable via `gateway.enabled=false`, use per-service Ingress instead. It needs no database. |
 | migrate         | `ach migrate`         | Postgres schema migrations |
 | lite            | `ach lite --source-dir <dir>` | **ACH without Kubernetes** (not in the chart; an ADDED mode — Kubernetes stays the primary install): mints the JWT key files into `ACH_JWT_SECRET_DIR` (default `$ACH_STATE_DIR/jwt`; `ACH_STATE_DIR` default `/var/lib/ach` also holds the resources' state file so a restart resumes), runs `migrate`, then operator, content-service, platform-api, forwarder and gateway as child processes sharing one environment (one namespace: `POD_NAMESPACE`, default `ach`); a child that exits stops the set. The operator then reads the CRs from the folder (`ACH_SOURCE_DIR`, `internal/operator/sourcedir`) into an in-memory client, admitted against the embedded CRDs (`config/crd`, `internal/operator/crdschema`: prune, defaults, OpenAPI + CEL); KeyGrants skipped. Default bind ports do not collide (gateway `:8080`, content-service `:8082`, platform-api `:8083`, forwarder `:8084` + health `:8085`). Guide → `docs/platform/run-without-kubernetes.md`, contract → `references/services/operator.md` |
@@ -197,16 +196,15 @@ Per-user key ceiling and login team enrolment → `references/services/platform-
 key exchange and `KeyGrant` → `references/services/key-exchange.md`.
 
 User CLI = separate `ach-cli` binary (NOT in the service image), sharing `internal/cli/*`:
-login/profiles, `environment` (list, search, describe, clone, hydrate, status, uninstall,
+login/profiles, `environment` (list, search, describe, clone, install, status, uninstall,
 fetch), `mcp` (list, search, describe, call, login), `a2a` (list, search, call),
-`launch`, `keys`, `admin`, `upgrade`, and the serverless local package manager
-`local repo|plugin|skill`. Command surface, conventions and the server contracts it
+`launch`, `keys`, `admin`, `upgrade`. Command surface, conventions and the server contracts it
 depends on → `internal/cli/AGENTS.md`.
 
 Critical paths:
 - CRD apply → reconciler → state mutation (k8s + Postgres) → status condition
 - `ach-cli login` → platform-api OAuth AS (loopback code+PKCE, or RFC 8628 device grant from any browser) → Dex → `provisionUser` (LiteLLM; default/user/SSO-group teams) → `/token`: 1h JWT + refresh, one `purpose='oauth'` `pk_` row per user
-- `ach-cli environment hydrate` → platform-api `/platform/hydrate` → content-service sidecar → workspace
+- `ach-cli environment install` → platform-api `/platform/install` → content-service sidecar → workspace
 - Environment reconcile → resolve refs against LiteLLM → `POST /v1/access_group`; `Available=True` = `ExecutionResourcesResolved` + `AccessGroupSynced`
 - Environment reconcile → deny-all shell team `ach-env-<name>` (sentinels: `models=["no-default-models"]` — LiteLLM's own value, which it filters out of `/v1/models`; an invented sentinel leaked into every member's catalog as a phantom model (§5), `agents=["00000000-0000-0000-0000-000000000000"]`) → joined into the access group's `assigned_team_ids` alongside `spec.authorizedTeams`; `ach-cli keys create` mints the `ek_` into that team, which is the only reliable ceiling on a key. A `pk_` is capped symmetrically by a per-user deny-all shell `ach-user-<email>`: platform-api provisions the shell at the first sign-in + sets it as the key's `team_id` (+ matching key `duration`) at the first OAuth token issue; the **operator is the sole writer of `assigned_team_ids`** and, on every Environment reconcile, attaches the shell of each entitled member (live `GET /team/info` membership, `user_id == email`) — so one `pk_` reaches the union of the user's entitlements, fail-closed for a brand-new shell until that reconcile, which a first sign-in asks for (`NOTIFY ach_refresh`) and waits for before it issues a credential (`/platform/oauth/setup`, `references/services/platform-api.md`)
 - BackendIdentityPolicy → operator RBAC → forwarder cache → per-target JWT mint → upstream
@@ -237,7 +235,7 @@ independent collections.)
 | Debugging a service/domain failure     | `references/troubleshooting.md`          |
 | LiteLLM teams / access groups / key scoping | `references/litellm-permission-model.md` (measured semantics — do NOT re-derive) |
 | New/changed SYNCED CR fixtures         | `test/e2e/cluster/{04-objects,05-environment}/` + `references/repo-layout.md` |
-| Curated examples / `ach-cli login` + `environment hydrate` demo | `examples/README.md` |
+| Curated examples / `ach-cli login` + `environment install` demo | `examples/README.md` |
 | E2E tests (kind cluster + Helm)        | `test/e2e/README.md`                     |
 | CI workflows (ci, docs, release, ...)  | `.github/workflows/*.yml` (authoritative); CI matrix below |
 | Helm chart values + defaults           | `deploy/helm/ach/values.yaml` (per-mode toggles) |

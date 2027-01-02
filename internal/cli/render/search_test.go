@@ -14,10 +14,11 @@ func TestCatalogItems(t *testing.T) {
 	var env CatalogView
 	err := json.Unmarshal([]byte(`{"name":"finops","description":"Cloud cost reports",
 	   "context":{"plugins":["costs"],"skills":["budgets"],"instructions":["review"],"prompts":["persona"],"artifacts":["kit"]},
+	   "descriptions":{"skill":{"budgets":"Sets a budget"}},
 	   "runtime":{"mcpServers":["billing"],"models":["smart"],"a2aAgents":["auditor"]}}`), &env)
 	want := []CatalogItem{
 		{"environment", "finops", "finops", "Cloud cost reports"},
-		{"plugin", "costs", "finops", ""}, {"skill", "budgets", "finops", ""},
+		{"plugin", "costs", "finops", ""}, {"skill", "budgets", "finops", "Sets a budget"},
 		{"instruction", "review", "finops", ""}, {"prompt", "persona", "finops", ""},
 		{"artifact", "kit", "finops", ""}, {"mcp", "billing", "finops", ""},
 		{"model", "smart", "finops", ""}, {"a2a", "auditor", "finops", ""},

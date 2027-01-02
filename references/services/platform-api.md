@@ -35,7 +35,7 @@ the **OpenCode install manifest** for that AS (`GET /.well-known/opencode`, anon
 
 ## Per-user OpenCode config
 
-**per-user OpenCode config** `GET /clients/opencode/config` (outside Authn; schema `ackstorm.opencode-config/1`, shared with alitellm-auth; 200 for ANY Bearer — an ACH OAuth token that does not verify, or whose oauth `pk_` is revoked, gets the empty baseline `auth:"invalid"`; 401 only without a Bearer; never 5xx — a LiteLLM/DB failure serves the user's last good body from Valkey (`opencode_config`, 30 d, `stale:true`; an answer with no model is served as it is and never stored there); `no-store`. Optional `config.model`/`config.small_model` = `<provider>/<name>` from `genai.defaultModel`/`defaultSmallModel` (`ACH_GENAI_DEFAULT_MODEL`/`_SMALL_MODEL`, bare names, empty = off), emitted ONLY when the name is a key in the user's own model map (else omitted, OpenCode picks the first); never in the static `/.well-known/opencode`; the user's own opencode.json wins (the plugin merges `config` under it); part of `version` via `config`. Models = the user's own chat and responses `/model_group/info` rows, plus those with no mode (absent or `""`; the deployment's mode from `/v2/model/info` decides when LiteLLM knows it — same rule as the forwarder's `/v1/models`) (minus `a2a/<agent>`: LiteLLM lists a granted agent there but refuses it as a model) under provider `genai.providerName`; every field the caller's row carries comes from it (LiteLLM resolves a re-pointed alias there at once), and only the fields it lacks (cache read cost, pdf/audio/video input, a missing limit or price) are filled — never widened — by master-key `/v2/model/info` + `router_settings.model_group_alias`, cached per replica 5 min stale-while-revalidate; NO `mcp` key (the plugin treats a missing `mcp` as none): MCP servers reach OpenCode only through a hydrated Environment (`ach-cli environment hydrate --target opencode`); `skills` = ONE embedded skill named `<provider>-ach` (`internal/platformapi/opencode/skill/SKILL.md`, a single self-contained file — the plugin writes only `files["SKILL.md"]`, ≤256 KB; platform-api refuses to start when `<provider>-ach` breaks the plugin's kebab-case ≤64 rule; the plugin deletes a skill the server stops listing); its `slash` = `{name: "ach-setup", description}`: the plugin registers `/ach-setup`, which loads the skill, and writes the prompt itself, because `config` never carries `command` (a template can run shell on the user's machine); a plugin older than v0.6.0 ignores `slash`; `tuiPlugins` = `genai.opencodeTuiPlugins` → `ACH_OPENCODE_TUI_PLUGINS` (comma-separated npm specs at one exact version, `name@1.2.3`; platform-api refuses to start on a range, dist-tag or git spec; `[]` in the invalid baseline; part of `version`): the plugin (v2 only) keeps them in the user's `cli.json` `plugins`, because OpenCode v2 loads a TUI-only package from there and fails it from the server config ("Plugin entrypoint not found"): a minimal bootstrap — install `ach-cli` from the GitHub release, login, `environment list`, hydrate an Environment the user named into the folder, and `genai.defaultEnvironment` → `ACH_GENAI_DEFAULT_ENVIRONMENT` globally (`{{default_env}}`; step cut when empty); everything after that comes from the `ach-cli` plugin that Environment carries (`plugins/ach-cli`), so the default Environment should list `ach-cli@<marketplace>` — update the bootstrap when those commands change)
+**per-user OpenCode config** `GET /clients/opencode/config` (outside Authn; schema `ackstorm.opencode-config/1`, shared with alitellm-auth; 200 for ANY Bearer — an ACH OAuth token that does not verify, or whose oauth `pk_` is revoked, gets the empty baseline `auth:"invalid"`; 401 only without a Bearer; never 5xx — a LiteLLM/DB failure serves the user's last good body from Valkey (`opencode_config`, 30 d, `stale:true`; an answer with no model is served as it is and never stored there); `no-store`. Optional `config.model`/`config.small_model` = `<provider>/<name>` from `genai.defaultModel`/`defaultSmallModel` (`ACH_GENAI_DEFAULT_MODEL`/`_SMALL_MODEL`, bare names, empty = off), emitted ONLY when the name is a key in the user's own model map (else omitted, OpenCode picks the first); never in the static `/.well-known/opencode`; the user's own opencode.json wins (the plugin merges `config` under it); part of `version` via `config`. Models = the user's own chat and responses `/model_group/info` rows, plus those with no mode (absent or `""`; the deployment's mode from `/v2/model/info` decides when LiteLLM knows it — same rule as the forwarder's `/v1/models`) (minus `a2a/<agent>`: LiteLLM lists a granted agent there but refuses it as a model) under provider `genai.providerName`; every field the caller's row carries comes from it (LiteLLM resolves a re-pointed alias there at once), and only the fields it lacks (cache read cost, pdf/audio/video input, a missing limit or price) are filled — never widened — by master-key `/v2/model/info` + `router_settings.model_group_alias`, cached per replica 5 min stale-while-revalidate; NO `mcp` key (the plugin treats a missing `mcp` as none): MCP servers reach OpenCode only through an installed Environment (`ach-cli environment install --target opencode`); `skills` = ONE embedded skill named `<provider>-ach` (`internal/platformapi/opencode/skill/SKILL.md`, a single self-contained file — the plugin writes only `files["SKILL.md"]`, ≤256 KB; platform-api refuses to start when `<provider>-ach` breaks the plugin's kebab-case ≤64 rule; the plugin deletes a skill the server stops listing); its `slash` = `{name: "ach-setup", description}`: the plugin registers `/ach-setup`, which loads the skill, and writes the prompt itself, because `config` never carries `command` (a template can run shell on the user's machine); a plugin older than v0.6.0 ignores `slash`; `tuiPlugins` = `genai.opencodeTuiPlugins` → `ACH_OPENCODE_TUI_PLUGINS` (comma-separated npm specs at one exact version, `name@1.2.3`; platform-api refuses to start on a range, dist-tag or git spec; `[]` in the invalid baseline; part of `version`): the plugin (v2 only) keeps them in the user's `cli.json` `plugins`, because OpenCode v2 loads a TUI-only package from there and fails it from the server config ("Plugin entrypoint not found"): a minimal bootstrap — install `ach-cli` from the GitHub release, login, `environment list`, install an Environment the user named into the folder, and `genai.defaultEnvironment` → `ACH_GENAI_DEFAULT_ENVIRONMENT` globally (`{{default_env}}`; step cut when empty); everything after that comes from the `ach-cli` plugin that Environment carries (`plugins/ach-cli`), so the default Environment should list `ach-cli@<marketplace>` — update the bootstrap when those commands change)
 
 ## Console session
 
@@ -177,38 +177,51 @@ connector re-reads the Directory API on refresh); 204. The `/token` refresh and
 console revalidation never enrol, by design: the per-team LiteLLM lookups stay
 off the hourly path.
 
-## Hydrate intent
+## Install intent
 
-`POST /platform/hydrate` takes an optional `?intent=describe|preview|install`:
+`/platform/hydrate` and `/platform/hydrate/version` are the same two handlers under
+the name `ach-agent` and an `ach-cli` before 1.6.0 call; the audit event's `route` says
+which one a request used.
+
+`POST /platform/install` takes an optional `?intent=describe|preview|install`:
 what the client does with the manifest (`environment describe` and
-`hydrate --raw`, `hydrate --dry-run`, a hydrate). Every `platform.hydrate`
+`environment install --raw`, `environment install --dry-run`, an install). Every `platform.hydrate`
 audit event, refusals included, carries it as `hydrate.intent`; a request
 without it (an older `ach-cli`, ach-agent) gets events without the field, and
 any other value answers 400 `invalid_argument`. It is a query parameter
 because the body is decoded with `DisallowUnknownFields`: a new body field
-would make every older server refuse the hydrate.
+would make every older server refuse the install.
+
+## Descriptions
+
+`GET /platform/environments[/{name}]` carries `descriptions`: kind (`plugin`, `skill`,
+`prompt`, `instruction`, `artifact`) → name as the Environment writes it → `spec.description`.
+An item without one is absent, and `name@marketplace` takes its marketplace's. They are not in
+`POST /platform/install`: `ach-cli` decodes that manifest strictly, so a new field there breaks
+every older `ach-cli`.
 
 ## Environment version
 
-`POST /platform/hydrate/version` takes the hydrate body (`{"environment": …}`)
+`POST /platform/install/version` takes the install body (`{"environment": …}`)
 and the same caller rules (a `pk_` names the Environment, an `ek_` is bound to
 one, a non-admin needs a shared team), and writes no audit event: a full
-hydrate calls it before `POST /platform/hydrate`, which records the request and
+install calls it before `POST /platform/install`, which records the request and
 any refusal. It answers
-`{environment, version, items[{kind, name, rev}]}`: every item the environment lists
+`{environment, version, items[{kind, name, rev, description}]}` (`description` is
+the item's `spec.description`, no part of `version`): every item the environment lists
 (`prompt|instruction|plugin|artifact|skill|model|mcp|a2a`, sorted by kind then name), `rev`
 the revision it serves (the content row's `upstream_rev`; a `name@marketplace`
 item takes its marketplace's; empty for model/mcp/a2a), and `version` the
-sha256 of the sorted items. A full `ach-cli environment hydrate` records it and
+sha256 of the sorted items. A full `ach-cli environment install` records it and
 `environment status` compares it. A marketplace item reads as updated whenever
 its marketplace moves, even if its own files did not change. A plugin whose
 Plugin CR has `spec.delivery: native` reports `<upstream_rev>+native`, so a
-change of delivery reads as a change. In the hydrate manifest such a plugin's
+change of delivery reads as a change. In the install manifest such a plugin's
 `context.plugins[]` entry carries `"delivery": "native"`; every other entry,
 `name@marketplace` ones included, omits the field, because ach-cli before 1.3.1
 decodes the manifest strictly and rejects it. A failed lookup of the native set
 answers 500.
 The manifest's `context.prompts` (`[{name, id, downloadUrl}]`) is always present,
-`[]` when empty; `ach-cli environment hydrate` decodes it and writes nothing for it,
+`[]` when empty; `ach-cli environment install` decodes it and writes nothing for it,
 because a Prompt is loaded only by whoever names it (an ach-agent Agent's
 `prompt.system`). `context.instructions` is omitted when empty.

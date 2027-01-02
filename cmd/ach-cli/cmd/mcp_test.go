@@ -24,7 +24,7 @@ func TestMCPFromEmptyDirectory(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	var calls atomic.Int32
 	mux := http.NewServeMux()
-	mux.HandleFunc("/platform/hydrate/version", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/platform/install/version", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"environment":"sales","items":[{"kind":"mcp","name":"zoho"},{"kind":"mcp","name":"down"}]}`))
 	})
 	mux.HandleFunc("/v1/mcp/server", func(w http.ResponseWriter, r *http.Request) {

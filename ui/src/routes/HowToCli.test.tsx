@@ -20,13 +20,13 @@ describe('HowToCli', () => {
     renderPage();
     const toc = screen.getByRole('navigation', { name: 'On this page' });
     const entries = [...toc.querySelectorAll('button')].map((b) => b.textContent);
-    expect(entries).toEqual(['Install & update', 'Sign in & profiles', 'Environments', 'Environment keys', 'Local packages']);
+    expect(entries).toEqual(['Install & update', 'Sign in & profiles', 'Environments', 'Environment keys']);
     for (const title of entries) expect(screen.getByRole('heading', { name: title! })).toBeInTheDocument();
   });
 
   it('writes the environment command and flag, never the env alias', () => {
     const { container } = renderPage();
-    expect(container.textContent).toMatch(/ach-cli environment hydrate/);
+    expect(container.textContent).toMatch(/ach-cli environment install/);
     expect(container.textContent).not.toMatch(/ach-cli env(?!ironment)/);
     expect(container.textContent).not.toMatch(/--env(?!ironment)/);
   });

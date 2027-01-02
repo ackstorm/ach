@@ -10,6 +10,7 @@ import (
 
 	"github.com/ackstorm/ach/internal/cli/adapter"
 	"github.com/ackstorm/ach/internal/cli/merge"
+	"github.com/ackstorm/ach/internal/cli/state"
 )
 
 // OpenCode 2 loads a plugin folder listed in the `plugins` array of its config,
@@ -45,14 +46,38 @@ func (a *Adapter) nativeConfig(p adapter.NativePlugin) string {
 	return adapter.ResolveDest(p.ToolRoot, rel)
 }
 
+// nativeCopy is the folder's own plugin directory, which OpenCode scans. Of two
+// plugins with one id OpenCode keeps the first: a scanned one comes before the
+// user's `plugins` array, and that array before the folder's.
+func nativeCopy(p adapter.NativePlugin) (string, error) {
+	dest := adapter.ResolveDest(p.ToolRoot, ".opencode/plugins/"+p.Name)
+	return dest, state.CheckContained(p.ToolRoot, dest)
+}
+
 func (a *Adapter) NativeRegister(_ context.Context, p adapter.NativePlugin) (string, error) {
-	return "", adapter.EditJSON(a.nativeConfig(p), func(doc map[string]any) (bool, error) {
+	if !p.Global {
+		dest, err := nativeCopy(p)
+		if err != nil {
+			return "", err
+		}
+		return "", p.PlaceCopy(dest)
+	}
+	return "", adapter.EditDoc(a.nativeConfig(p), func(doc map[string]any) (bool, error) {
 		return merge.EnsureArrayEntry(doc, nativeArrayKey, p.Dir())
 	})
 }
 
 func (a *Adapter) NativeUnregister(_ context.Context, p adapter.NativePlugin) error {
-	return adapter.EditJSON(a.nativeConfig(p), func(doc map[string]any) (bool, error) {
+	if !p.Global {
+		dest, err := nativeCopy(p)
+		if err != nil {
+			return err
+		}
+		if err := p.RemoveCopy(dest); err != nil {
+			return err
+		}
+	}
+	return adapter.EditDoc(a.nativeConfig(p), func(doc map[string]any) (bool, error) {
 		return merge.RemoveArrayEntry(doc, nativeArrayKey, p.Dir())
 	})
 }

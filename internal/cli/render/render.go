@@ -7,6 +7,9 @@ import (
 	"sort"
 	"strings"
 	"text/tabwriter"
+	"unicode"
+
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ackstorm/ach/internal/cli/config"
 )
@@ -36,6 +39,8 @@ type EnvView struct {
 	Status      string          `json:"status,omitempty"`
 	Description string          `json:"description,omitempty"`
 	Conditions  []ConditionView `json:"conditions,omitempty"`
+	// Descriptions are the context items' own texts: kind → name → text.
+	Descriptions map[string]map[string]string `json:"descriptions,omitempty"`
 }
 
 // KeyRowView + the key tables live in ek.go.
@@ -171,7 +176,7 @@ func FormatEnvList(envs []EnvView) string {
 	// so it only took the width the description needs (`environment describe` shows it).
 	_, _ = fmt.Fprintln(tw, "NAME\tSTATUS\tDESCRIPTION")
 	for _, e := range envs {
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\n", e.Name, e.Status, truncateField(e.Description, 80))
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\n", e.Name, e.Status, ShortText(e.Description))
 	}
 	_ = tw.Flush()
 	return sb.String()
@@ -221,7 +226,7 @@ func FormatEnvDescribe(env EnvView, h *HydrateView, hydrateAvailable bool) strin
 		_ = tw.Flush()
 	}
 	if env.Description != "" {
-		_, _ = fmt.Fprintf(&sb, "Description:\n  %s\n", strings.ReplaceAll(env.Description, "\n", "\n  "))
+		_, _ = fmt.Fprintf(&sb, "Description:\n  %s\n", strings.ReplaceAll(Plain(env.Description), "\n", "\n  "))
 	}
 
 	if !hydrateAvailable || h == nil {
@@ -263,21 +268,25 @@ func FormatEnvDescribe(env EnvView, h *HydrateView, hydrateAvailable bool) strin
 		_, _ = fmt.Fprintln(&sb, "  (none)")
 	} else {
 		tw := tabwriter.NewWriter(&sb, 2, 0, 2, ' ', 0)
-		_, _ = fmt.Fprintln(tw, "  KIND\tNAME\tDOWNLOADURL")
-		for _, p := range cx.Instructions {
-			_, _ = fmt.Fprintf(tw, "  instruction\t%s\t%s\n", p.Name, orEM(p.DownloadURL))
+		header := "  KIND\tNAME\tDOWNLOADURL"
+		if len(env.Descriptions) > 0 {
+			header += "\tDESCRIPTION"
 		}
-		for _, p := range cx.Prompts {
-			_, _ = fmt.Fprintf(tw, "  prompt\t%s\t%s\n", p.Name, orEM(p.DownloadURL))
-		}
-		for _, pl := range cx.Plugins {
-			_, _ = fmt.Fprintf(tw, "  plugin\t%s\t%s\n", pl.Name, orEM(pl.DownloadURL))
-		}
-		for _, ar := range cx.Artifacts {
-			_, _ = fmt.Fprintf(tw, "  artifact\t%s\t%s\n", ar.Name, orEM(ar.DownloadURL))
-		}
-		for _, sk := range cx.Skills {
-			_, _ = fmt.Fprintf(tw, "  skill\t%s\t%s\n", sk.Name, orEM(sk.DownloadURL))
+		_, _ = fmt.Fprintln(tw, header)
+		for _, group := range []struct {
+			kind  string
+			items []ContextItem
+		}{
+			{"instruction", cx.Instructions}, {"prompt", cx.Prompts}, {"plugin", cx.Plugins},
+			{"artifact", cx.Artifacts}, {"skill", cx.Skills},
+		} {
+			for _, it := range group.items {
+				row := "  " + group.kind + "\t" + it.Name + "\t" + orEM(it.DownloadURL)
+				if len(env.Descriptions) > 0 {
+					row += "\t" + ShortText(env.Descriptions[group.kind][it.Name])
+				}
+				_, _ = fmt.Fprintln(tw, row)
+			}
 		}
 		_ = tw.Flush()
 	}
@@ -285,19 +294,32 @@ func FormatEnvDescribe(env EnvView, h *HydrateView, hydrateAvailable bool) strin
 	return sb.String()
 }
 
-// truncateField collapses a field to its first non-empty line and caps it at
-// max runes (appending "…" when truncated) so it fits one table cell.
-func truncateField(s string, max int) string {
-	if s == "" {
-		return ""
-	}
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		s = s[:i]
-	}
-	s = strings.TrimSpace(s)
+// Plain drops escape sequences and control characters, except line breaks and
+// tabs, from text a server wrote: printed raw it could clear the screen or set
+// the clipboard.
+func Plain(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && r != '\n' && r != '\t' {
+			return -1
+		}
+		return r
+	}, ansi.Strip(s))
+}
+
+// maxShortText is the width of a description in a table, in runes.
+const maxShortText = 120
+
+// ShortText joins the lines of a description and cuts it on a word to fit a
+// table, with "…" where text is missing.
+func ShortText(s string) string {
+	s = strings.Join(strings.Fields(Plain(s)), " ")
 	r := []rune(s)
-	if len(r) > max {
-		return string(r[:max-1]) + "…"
+	if len(r) <= maxShortText {
+		return s
 	}
-	return s
+	cut := string(r[:maxShortText-1])
+	if i := strings.LastIndexByte(cut, ' '); i > 0 && r[maxShortText-1] != ' ' {
+		cut = cut[:i]
+	}
+	return strings.TrimRight(cut, " ,;:.") + "…"
 }

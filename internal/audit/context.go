@@ -21,7 +21,7 @@ import (
 type RequestMeta struct {
 	SourceIP    string // client RemoteAddr, preferring the first X-Forwarded-For hop
 	UserAgent   string // User-Agent header
-	Route       string // chi route pattern (e.g. "/platform/hydrate")
+	Route       string // chi route pattern (e.g. "/platform/install")
 	Environment string // the key-bound Environment resolved at Authn time
 }
 

@@ -24,7 +24,7 @@ Git (YAML) --GitOps--> CRs --ACH operator--> Postgres projection --> platform-ap
                                      +--> LiteLLM: access group, shell team, budget tag
                                      +--> fetches upstream content (git/S3/GCS/HTTP) into a cache
 
-user/agent: ach-cli environment hydrate <env>  -> manifest + plugins/skills/prompts/instructions/artifacts
+user/agent: ach-cli environment install <env>  -> manifest + plugins/skills/prompts/instructions/artifacts
             ek-/pk- key or OAuth token  -> forwarder -> LiteLLM (models, /mcp, /a2a)
 ```
 
@@ -33,15 +33,15 @@ The kinds fall into five groups:
 | Family | Kinds | What the operator does |
 |--------|-------|------------------------|
 | Grant | `Environment` | Resolves names against LiteLLM and writes one LiteLLM access group per Environment, bound to the `authorizedTeams` |
-| Content | `Plugin`, `Skill`, `Prompt`, `Instruction`, `Artifact`, `PluginMarketplace`, `SkillMarketplace` | Polls an upstream source on `spec.refresh`, validates it, caches it; hydrate serves it |
+| Content | `Plugin`, `Skill`, `Prompt`, `Instruction`, `Artifact`, `PluginMarketplace`, `SkillMarketplace` | Polls an upstream source on `spec.refresh`, validates it, caches it; `ach-cli` installs it |
 | Identity | `BackendIdentityPolicy` | Tells the forwarder to sign a JWT for one `/mcp/<name>` or `/a2a/<name>` route |
 | Exchange | `KeyGrant` | Projects the grant to Postgres; platform-api lets a named pod ServiceAccount exchange its token for a JWT of one identity's key in one Environment; the operator revokes keys no grant allows any more |
 | Connection | `LiteLLMConnection` | The single `default` link to LiteLLM, normally created by the operator from Helm values |
 
-An Environment is the unit people see (`ach-cli environment list`), hydrate, and mint `ek-`
+An Environment is the unit people see (`ach-cli environment list`), install, and mint `ek-`
 keys for. The runtime half (models, MCP servers, agents, guardrails) is enforced by
 LiteLLM; the context half (plugins, skills, prompts, instructions, artifacts) is installed into the
-user's agent tool by `ach-cli environment hydrate`.
+user's agent tool by `ach-cli environment install`.
 
 ## Read the reference for the kind you are touching
 

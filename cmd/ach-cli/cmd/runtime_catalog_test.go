@@ -26,7 +26,7 @@ func TestRuntimeCatalogIntersectsCallerGrants(t *testing.T) {
 					} else {
 						fmt.Fprint(w, `{"items":[{"runtime":{"mcpServers":["contacts"]}}]}`)
 					}
-				case "/platform/hydrate/version":
+				case "/platform/install/version":
 					if bearer != testEK || r.Method != http.MethodPost {
 						t.Error("unexpected bound Environment request")
 					}

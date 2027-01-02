@@ -93,7 +93,7 @@ Four cases where a rollback needs more:
 To run the database update yourself, set `migrate.enabled: false` and run the
 ACH image with `args: [migrate]` and `ACH_DB_URL` set.
 
-An `ach-cli` older than the release that added `Instruction` cannot hydrate an
+An `ach-cli` older than the release that added `Instruction` cannot install an
 Environment that lists instructions: run `ach-cli upgrade`.
 
 ## Values that must not change

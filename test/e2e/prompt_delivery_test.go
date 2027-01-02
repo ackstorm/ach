@@ -31,7 +31,7 @@ func TestPromptDelivery(t *testing.T) {
 
 	t.Run("hydrate lists the prompt", func(t *testing.T) {
 		body := strings.NewReader(`{"environment":"` + phase7DemoEnvironment + `"}`)
-		req, err := http.NewRequest(http.MethodPost, base+"/platform/hydrate", body)
+		req, err := http.NewRequest(http.MethodPost, base+"/platform/install", body)
 		if err != nil {
 			t.Fatal(err)
 		}

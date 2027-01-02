@@ -13,10 +13,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/ackstorm/ach/internal/cli/exit"
 	"github.com/ackstorm/ach/internal/cli/render"
+	"github.com/ackstorm/ach/internal/cli/state"
 )
 
 // writeListState writes a state file under the per-environment
@@ -145,6 +147,7 @@ type statusJSON struct {
 		Target          string
 		Tokens, Project int
 		Global          map[string]int
+		MCPServers      statusServers `json:"mcp_servers"`
 	} `json:"context"`
 }
 
@@ -304,7 +307,7 @@ func TestStatus_DefaultView(t *testing.T) {
 		" Environment prod (claude-code · project)\n",
 		"             ✓ plugin  superpowers\n",
 		"             ! edited  a.md\n",
-		"        hint ach-cli environment hydrate --force",
+		"        hint ach-cli environment install --force",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in:\n%s", want, out)
@@ -327,7 +330,8 @@ func writeUnder(t *testing.T, root, rel, body string) {
 // description, counts an Environment hydrated for two targets once, and adds
 // the global Environments to the folder total.
 func TestStatus_ContextCost(t *testing.T) {
-	dir := writeListState(t, `{"schemaVersion":"3","environment":"prod","adapter":{"id":"claude-code"},
+	dir := writeListState(t, `{"schemaVersion":"3","environment":"prod",
+  "adapter":{"id":"claude-code","files":[{"target":".mcp.json","hash":"h","merge":"deep","keys":["mcpServers.crm"]}]},
   "instructions":[{"target":".claude/rules/ach-team.md","hash":"h","source":"team"}],
   "skills":[{"target":".claude/skills/triage/SKILL.md","hash":"h","source":"triage"}]}`)
 	write := func(root, rel, body string) { writeUnder(t, root, rel, body) }
@@ -341,7 +345,8 @@ func TestStatus_ContextCost(t *testing.T) {
 
 	home := filepath.Join(dir, testHome)
 	write(home, ".ach/company/state-claude-code.json", `{"schemaVersion":"3","environment":"company",
-  "adapter":{"id":"claude-code"},
+  "adapter":{"id":"claude-code","files":[{"target":".claude.json","hash":"h","merge":"deep",
+    "keys":["mcpServers.crm","mcpServers.a2a-bot"]}]},
   "instructions":[{"target":".claude/rules/ach-company.md","hash":"h","source":"company"}]}`)
 	write(home, ".claude/rules/ach-company.md", strings.Repeat("i", 2700))
 
@@ -351,7 +356,8 @@ func TestStatus_ContextCost(t *testing.T) {
 	}
 	for _, want := range []string{
 		"             ◦ context ~2.1k tokens (instructions 2.0k, skill descriptions 100)\n",
-		"     Context ~3.1k tokens in every session started here\n",
+		"     Context ~3.1k tokens in every session started here, MCP servers not counted\n",
+		"         MCP 2 servers: 1 this folder + 1 global\n",
 		"             2.1k this folder + 1.0k global (company 1.0k)\n",
 		"* Note: a skill counts by its name and description; its body loads only when used\n",
 	} {
@@ -370,7 +376,8 @@ func TestStatus_ContextCost(t *testing.T) {
 		t.Errorf("environment context = %+v", c)
 	}
 	c := got.Context
-	if c.Target != "claude-code" || c.Tokens != 3100 || c.Project != 2100 || c.Global["company"] != 1000 {
+	if c.Target != "claude-code" || c.Tokens != 3100 || c.Project != 2100 || c.Global["company"] != 1000 ||
+		c.MCPServers != (statusServers{Project: 1, Global: 1}) {
 		t.Errorf("context = %+v", c)
 	}
 }
@@ -420,7 +427,8 @@ func TestStatus_ContextHomeFolderCountsOnce(t *testing.T) {
 	dir := t.TempDir()
 	home := filepath.Join(dir, testHome)
 	writeUnder(t, home, ".ach/company/state-claude-code.json", `{"schemaVersion":"3","environment":"company",
-  "adapter":{"id":"claude-code"},
+  "adapter":{"id":"claude-code","files":[{"target":".claude.json","hash":"h","merge":"deep",
+    "keys":["mcpServers.crm","mcpServers.a2a-bot"]}]},
   "instructions":[{"target":".claude/rules/ach-company.md","hash":"h","source":"company"}]}`)
 	writeUnder(t, home, ".claude/rules/ach-company.md", strings.Repeat("i", 2700))
 
@@ -433,12 +441,33 @@ func TestStatus_ContextHomeFolderCountsOnce(t *testing.T) {
 	}
 }
 
-// versionServer serves POST /platform/hydrate/version with the given items per
+// The line is about the folder's own tool, also when another tool loads more
+// from the global Environments.
+func TestContextTotal_FolderTool(t *testing.T) {
+	file := func(target, server string) *state.File {
+		return &state.File{Environment: "e", Adapter: state.AdapterSection{ID: target, Files: []state.FileEntry{
+			{Target: ".mcp.json", Keys: []string{"mcpServers." + server}},
+		}}}
+	}
+	global := []*state.File{file("codex", "a"), file("codex", "b"), file("pi", "a")}
+	got := contextTotal([]*state.File{file("pi", "c")}, global, t.TempDir(), t.TempDir())
+	if got.Target != "pi" || got.MCPServers != (statusServers{Project: 1, Global: 1}) {
+		t.Errorf("target %s, servers %+v; want pi, 1 + 1", got.Target, got.MCPServers)
+	}
+	if got = contextTotal(nil, global, t.TempDir(), t.TempDir()); got.Target != "codex" || got.MCPServers.Global != 2 {
+		t.Errorf("without a folder tool: %s, %+v; want codex, 2 global", got.Target, got.MCPServers)
+	}
+}
+
+// versionServer serves POST /platform/install/version with the given items per
 // environment and points the synthetic profile at it.
 func versionServer(t *testing.T, items map[string][]map[string]string, calls *int) {
 	t.Helper()
+	var mu sync.Mutex
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
 		*calls++
+		mu.Unlock()
 		var req struct {
 			Environment string `json:"environment"`
 		}
@@ -560,7 +589,7 @@ func TestStatus_NoRecordedVersion(t *testing.T) {
 	var calls int
 	versionServer(t, nil, &calls)
 	out, err := runStatus(t, dir)
-	if err != nil || !strings.Contains(out, "hydrate once to record its version") {
+	if err != nil || !strings.Contains(out, "install once to record its version") {
 		t.Fatalf("want the unrecorded hint, err=%v:\n%s", err, out)
 	}
 }

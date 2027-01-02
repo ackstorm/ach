@@ -38,6 +38,7 @@ type mcpToolSummary struct {
 
 type mcpServerSummary struct {
 	Name         string           `json:"name"`
+	Environments []string         `json:"environments,omitempty"`
 	Description  string           `json:"description,omitempty"`
 	Instructions string           `json:"instructions,omitempty"`
 	Tools        []mcpToolSummary `json:"tools,omitempty"`
@@ -78,7 +79,8 @@ func (v mcpInventory) write(cmd *cobra.Command, o outputFlag) error {
 	return reportMCPFailures(cmd, v.Errors, len(v.Servers))
 }
 
-// reportMCPFailures warns about servers that need sign-in. It fails when a
+// reportMCPFailures says which servers were left out because they need the
+// person's permission. It fails when a
 // server failed for another reason or none of the attempted ones answered.
 func reportMCPFailures(cmd *cobra.Command, errs []mcpQueryFailure, attempted int) error {
 	var signIn, failures []string
@@ -90,9 +92,14 @@ func reportMCPFailures(cmd *cobra.Command, errs []mcpQueryFailure, attempted int
 		}
 	}
 	if len(signIn) > 0 {
-		summary := "sign-in needed: " + strings.Join(signIn, ", ")
+		need := "need"
+		if len(signIn) == 1 {
+			need = "needs"
+		}
+		summary := strings.Join(signIn, ", ") + " " + need + " your permission"
 		if len(errs) < attempted && len(failures) == 0 {
-			_, err := fmt.Fprintln(cmd.ErrOrStderr(), "warning: "+summary)
+			_, err := fmt.Fprintf(cmd.ErrOrStderr(), "note: searched %d of %d MCP servers; %s\n",
+				attempted-len(errs), attempted, summary)
 			return err
 		}
 		failures = append(failures, summary)
@@ -106,17 +113,17 @@ func reportMCPFailures(cmd *cobra.Command, errs []mcpQueryFailure, attempted int
 func writeMCPServers(out io.Writer, servers []mcpServerSummary) error {
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	described := slices.ContainsFunc(servers, func(s mcpServerSummary) bool { return s.Description != "" })
-	if !described {
-		_, _ = fmt.Fprintln(tw, "SERVER")
-	} else {
-		_, _ = fmt.Fprintln(tw, "SERVER\tDESCRIPTION")
+	header := "SERVER\tENVIRONMENT"
+	if described {
+		header += "\tDESCRIPTION"
 	}
+	_, _ = fmt.Fprintln(tw, header)
 	for _, s := range servers {
-		if !described {
-			_, _ = fmt.Fprintln(tw, s.Name)
-		} else {
-			_, _ = fmt.Fprintf(tw, "%s\t%s\n", s.Name, shortDescription(s.Description))
+		row := s.Name + "\t" + environmentCell(s.Environments)
+		if described {
+			row += "\t" + shortDescription(s.Description)
 		}
+		_, _ = fmt.Fprintln(tw, row)
 	}
 	return tw.Flush()
 }
@@ -128,7 +135,8 @@ func writeMCPTools(out io.Writer, tools []mcpToolSummary) error {
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(tw, "TOOL\tREQUIRED\tDESCRIPTION")
 	for _, t := range tools {
-		_, _ = fmt.Fprint(tw, plain(fmt.Sprintf("%s\t%s\t%s\n", t.Name, strings.Join(t.Required, ", "), t.Description)))
+		_, _ = fmt.Fprint(tw,
+			render.Plain(fmt.Sprintf("%s\t%s\t%s\n", t.Name, strings.Join(t.Required, ", "), t.Description)))
 	}
 	return tw.Flush()
 }
@@ -166,15 +174,8 @@ func requiredParams(tool *mcp.Tool) []string {
 	return schema.Required
 }
 
-// shortDescription is the first line of a server's text, cut to fit a table.
-func shortDescription(s string) string {
-	first, _, _ := strings.Cut(strings.TrimSpace(plain(s)), "\n")
-	text := []rune(strings.Join(strings.Fields(first), " "))
-	if len(text) > 80 {
-		return string(text[:79]) + "…"
-	}
-	return string(text)
-}
+// shortDescription is a text a server wrote, cut to fit a table.
+func shortDescription(s string) string { return render.ShortText(render.Plain(s)) }
 
 func newMCPListCmd() *cobra.Command {
 	var f credFlags
@@ -208,7 +209,9 @@ func runMCPInventory(cmd *cobra.Command, f credFlags, o outputFlag, expand, refr
 	}
 	inventory := mcpInventory{Servers: []mcpServerSummary{}}
 	for _, s := range servers {
-		inventory.Servers = append(inventory.Servers, mcpServerSummary{Name: s.Name, Description: s.Description})
+		inventory.Servers = append(inventory.Servers, mcpServerSummary{
+			Name: s.Name, Environments: s.Environments, Description: s.Description,
+		})
 	}
 	if expand {
 		inventory.Tools = []mcpToolSummary{}
@@ -332,14 +335,14 @@ func newMCPDescribeCmd() *cobra.Command {
 				return writeMCPTool(cmd.OutOrStdout(), tool)
 			}
 			summary := mcpServerSummary{
-				Name: server.Name, Description: server.Description, Instructions: instructions,
+				Name: server.Name, Environments: server.Environments, Description: server.Description, Instructions: instructions,
 				Tools: summarizeTools(servers, server.Name, tools),
 			}
 			if o.v == outputJSON {
 				return writeJSON(cmd.OutOrStdout(), summary)
 			}
 			for _, text := range []string{summary.Description, summary.Instructions} {
-				if text = strings.TrimSpace(plain(text)); text != "" {
+				if text = strings.TrimSpace(render.Plain(text)); text != "" {
 					_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s\n\n", text)
 				}
 			}

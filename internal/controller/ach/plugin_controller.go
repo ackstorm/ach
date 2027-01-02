@@ -133,6 +133,7 @@ func (r *PluginReconciler) writePluginProjection(
 		LastSuccessfulRefresh: &lastRefresh,
 		MaxStalenessSeconds:   int64(maxStaleness.Seconds()),
 		ResourceVersion:       cr.ResourceVersion,
+		Description:           cr.Spec.Description,
 		Delivery:              cr.Spec.Delivery,
 	}
 	return projectRow(ctx, r.DB, pluginsChannel, cr.Namespace, cr.Name, "plugin", func(tx pgx.Tx) error {

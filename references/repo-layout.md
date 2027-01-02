@@ -58,7 +58,7 @@ ach/
 │   │                           scaffolding; see issue #59)
 │   ├── prometheus-servicemonitor.yaml  example metrics scrape config
 │   ├── test-mcp-jwt.sh        manual /mcp JWT trust-path helper
-│   └── hydrate.json           Golden /platform/hydrate output (CLI e2e diffs vs this)
+│   └── hydrate.json           Golden /platform/install output (CLI e2e diffs vs this)
 ├── hack/boilerplate.go.txt  ← SPDX one-liner, prepended to generated files
 ├── .claude-plugin/marketplace.json  ← plugin marketplace `ach` (Claude Code; source of truth)
 ├── .agents/plugins/marketplace.json ← the same marketplace for Codex (hand-kept in step)

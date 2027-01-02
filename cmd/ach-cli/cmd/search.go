@@ -15,11 +15,15 @@ import (
 	"github.com/ackstorm/ach/internal/cli/render"
 )
 
-const mcpToolKind = "mcp-tool"
+const (
+	kindPlugin  = "plugin"
+	kindSkill   = "skill"
+	mcpToolKind = "mcp-tool"
+)
 
 // searchKinds is every --kind value, in the order search prints them.
 var searchKinds = []string{
-	"environment", string(kindPlugin), string(kindSkill), "instruction", "prompt", "artifact",
+	"environment", kindPlugin, kindSkill, "instruction", "prompt", "artifact",
 	kindMCP, "model", a2aKind, mcpToolKind,
 }
 
@@ -182,6 +186,18 @@ func runSearch(cmd *cobra.Command, f credFlags, o outputFlag, kinds []string, qu
 	return reportMCPFailures(cmd, failures, attempted)
 }
 
+// environmentCell is the first Environment that brings an item and how many
+// more do.
+func environmentCell(names []string) string {
+	if len(names) == 0 {
+		return ""
+	}
+	if more := len(names) - 1; more > 0 {
+		return fmt.Sprintf("%s, +%d", names[0], more)
+	}
+	return names[0]
+}
+
 func writeSearch(cmd *cobra.Command, o outputFlag, hits []*searchHit) error {
 	if o.v == outputJSON {
 		return writeJSON(cmd.OutOrStdout(), hits)
@@ -194,19 +210,16 @@ func writeSearch(cmd *cobra.Command, o outputFlag, hits []*searchHit) error {
 	_, _ = fmt.Fprintln(tw, "KIND\tNAME\tENVIRONMENT\tDESCRIPTION")
 	installable := false
 	for _, h := range hits {
-		environment := h.Environments[0]
-		if more := len(h.Environments) - 1; more > 0 {
-			environment += fmt.Sprintf(", +%d", more)
-		}
-		_, _ = fmt.Fprint(tw, plain(fmt.Sprintf("%s\t%s\t%s\t%s\n", h.Kind, h.Name, environment, h.Description)))
-		installable = installable || h.Kind == string(kindPlugin) || h.Kind == string(kindSkill) || h.Kind == kindMCP
+		_, _ = fmt.Fprint(tw, render.Plain(fmt.Sprintf("%s\t%s\t%s\t%s\n",
+			h.Kind, h.Name, environmentCell(h.Environments), h.Description)))
+		installable = installable || h.Kind == kindPlugin || h.Kind == kindSkill || h.Kind == kindMCP
 	}
 	if err := tw.Flush(); err != nil {
 		return err
 	}
 	if installable {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(),
-			"Install one: ach-cli environment hydrate <environment> --only <kind>/<name>")
+			"Install one: ach-cli environment install <environment> --only <kind>/<name>")
 	}
 	return nil
 }

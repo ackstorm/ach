@@ -20,7 +20,7 @@ ach-cli mcp call mcp-zoho-crm-ro.crm_search_contacts - -o json < args.json
 
 Search takes one or more words, and every word must match the tool or its server. It finds everything your Environments offer, with the MCP tools last (`KIND` `mcp-tool`), those that match by name on top; `--kind mcp,mcp-tool` keeps servers and tools only. When nothing matches, try a single word.
 
-Search and `mcp list --tools` check your server grants on every run and reuse each server's tools for five minutes. Add `--refresh` to read them again. If some servers need sign-in, the command names them on stderr and succeeds when the other servers respond. If every queried server needs sign-in or any query fails for another reason, the command exits nonzero.
+Search and `mcp list --tools` check your server grants on every run and reuse each server's tools for five minutes. Add `--refresh` to read them again. If some servers need your permission, a note on stderr names them (`note: searched 48 of 49 MCP servers; mcp-google-gmail needs your permission`) and the command succeeds when the other servers respond. If every queried server needs it or any query fails for another reason, the command exits nonzero.
 
 If the server asks for provider consent, run `ach-cli mcp login <server> --device` with your personal login. Open the verification URL in any browser, confirm the short code, and approve provider access. The terminal waits for approval; then retry.
 
@@ -53,12 +53,12 @@ minutes; meanwhile the agent's progress messages show on stderr.
 
 ## Configure a server in your coding tool
 
-Hydrating an Environment writes its MCP servers into your tool's
+Installing an Environment writes its MCP servers into your tool's
 configuration. Each entry points at `https://ach.example.com/mcp/<server>`.
 An A2A agent of the Environment appears as an MCP server named
 `a2a-<agent>`.
 
-When you hydrate with your sign-in, the entries hold no credential. What gives
+When you install with your sign-in, the entries hold no credential. What gives
 it depends on the tool:
 
 | Tool | How a server gets your sign-in |
@@ -67,16 +67,16 @@ it depends on the tool:
 | Pi, Antigravity, an older OpenCode, a client without `ach-cli` | The tool signs in to each server once, with your single sign-on ([below](#a-tool-without-ach-cli)) |
 
 The command needs `ach-cli` 1.5.0 or later on the tool's `PATH` and a valid sign-in
-(`ach-cli whoami`). Claude Code runs it only in a folder you trust. A hydrate
+(`ach-cli whoami`). Claude Code runs it only in a folder you trust. An install
 with an environment key writes that key into the entries instead.
 
-You need an Environment [hydrated](use-environments.md) into the tool.
+You need an Environment [installed](use-environments.md) into the tool.
 
 ## Give a server permission
 
 Some servers act on your account at another service (for example Google, GitLab
 or Zoho). You approve that once per server, and the approval serves every tool
-and `ach-cli mcp call`. Hydrate names the servers that need it:
+and `ach-cli mcp call`. The install names the servers that need it:
 
 ```
         hint mcp-gcp-gke needs your permission: ach-cli mcp login mcp-gcp-gke --device
@@ -116,10 +116,10 @@ your administrator [listed its host](../platform/configure-sso.md#oauth-redirect
 
 ## The tool does not show a server
 
-1. Hydrate again and list again:
+1. Install again and list again:
 
     ```bash
-    ach-cli environment hydrate
+    ach-cli environment install
     ```
 
 2. Check that one of your Environments provides it:
@@ -142,12 +142,12 @@ an Environment.
 | Connected, but no tools | The service behind the server has no permission from you | [Give it permission](#give-a-server-permission) and reconnect. If it stays empty, ask a platform admin |
 | `upstream authentication required (HTTP 401)` on every call | Your permission was withdrawn or expired | [Give it permission](#give-a-server-permission) again; the open session works again without reconnecting |
 | "this browser did not start the authorization request" | The sign-in finished in another browser than the one that started it, or cookies are blocked for your ACH | Start the sign-in again from the tool |
-| A server disappeared | The Environment changed | Hydrate again |
+| A server disappeared | The Environment changed | Install again |
 
-## Leave the entries as hydrate wrote them
+## Leave the entries as the install wrote them
 
-Do not add a header, a key or an OAuth setting to an MCP entry that hydrate
-wrote: it can replace the credential, and the next hydrate rewrites the entry.
+Do not add a header, a key or an OAuth setting to an MCP entry that `ach-cli`
+wrote: it can replace the credential, and the next install rewrites the entry.
 
 ## Related
 

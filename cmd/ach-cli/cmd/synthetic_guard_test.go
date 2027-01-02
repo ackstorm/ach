@@ -25,7 +25,7 @@ var networkCommands = map[string][]string{
 	"whoami":               {"whoami"},
 	"environment list":     {"env", "list"},
 	"environment describe": {"env", "describe", "demo"},
-	"environment hydrate":  {"env", "hydrate", "demo", "--no-warnings"},
+	"environment install":  {"env", "hydrate", "demo", "--no-warnings"},
 	"keys create":          {"keys", "create", "demo", "--name", "ci"},
 	"keys list":            {"keys", "list"},
 	"keys revoke":          {"keys", "revoke", "ekid_abc", "--yes"},

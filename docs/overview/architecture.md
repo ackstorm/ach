@@ -20,7 +20,7 @@ Dex connects your identity provider.
 |------|------|
 | `operator` | Reconciles the ACH resources, fetches content, writes LiteLLM access groups, teams and budgets, and projects everything into Postgres. |
 | `content-service` | Serves fetched content to `ach-cli`. Runs as a second container in the operator Pod by default. |
-| `platform-api` | Sign-in (an OAuth 2.1 server in front of Dex), keys, hydrate manifests, admin endpoints and the web console. |
+| `platform-api` | Sign-in (an OAuth 2.1 server in front of Dex), keys, the manifests an install reads, admin endpoints and the web console. |
 | `forwarder` | The data path: checks the caller's credential, tags the request for budgets, and passes it to LiteLLM with the caller's own LiteLLM key. Mints per-backend identity tokens for MCP and A2A. |
 | `gateway` | Optional. One address in front of platform-api, forwarder and content service. |
 | `migrate` | Runs the Postgres schema migrations. |

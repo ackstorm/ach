@@ -28,7 +28,7 @@ func SkillName(provider string) (string, error) {
 	return name, nil
 }
 
-// The block between these markers is the "hydrate the default Environment"
+// The block between these markers is the "install the default Environment"
 // step; it is cut when no default Environment is configured.
 const defaultEnvOpen, defaultEnvClose = "{{#default_env}}\n", "{{/default_env}}\n"
 

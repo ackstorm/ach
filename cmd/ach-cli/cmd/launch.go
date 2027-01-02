@@ -3,20 +3,26 @@
 package cmd
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/sync/errgroup"
 
+	"github.com/ackstorm/ach/internal/cli/config"
 	"github.com/ackstorm/ach/internal/cli/exit"
 	"github.com/ackstorm/ach/internal/cli/hydrate"
+	"github.com/ackstorm/ach/internal/cli/state"
 )
 
 // launchTools maps a hydrate target to the command that starts the tool.
@@ -36,7 +42,7 @@ const (
 	codexID      = "codex"
 )
 
-// newLaunchCmd builds `ach-cli launch <tool>`: `environment hydrate` for one target,
+// newLaunchCmd builds `ach-cli launch <tool>`: `environment install` for one target,
 // then the tool started in the hydrated folder with the terminal handed over.
 func newLaunchCmd() *cobra.Command {
 	var (
@@ -47,13 +53,15 @@ func newLaunchCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "launch <tool> [-- tool args...]",
 		Args:  cobra.MinimumNArgs(1),
-		Short: "Start the agent tool, hydrating an Environment first when asked",
+		Short: "Start the agent tool, installing an Environment first when asked",
 		Long: `Start the tool in --dir (default: the current directory). With --environment
-(or ACH_ENVIRONMENT), that Environment is hydrated for the tool first (same
-engine and flags as ` + "`ach-cli environment hydrate`" + `);
+(or ACH_ENVIRONMENT), that Environment is installed for the tool first (same
+engine and flags as ` + "`ach-cli environment install`" + `);
 --update-environments (--update-envs) updates every Environment already
-hydrated in that folder (.ach/, or ~/.ach/ with -g) for the tool. With neither, the tool starts
-as the folder is. If hydrate fails, the tool is not started. ach-cli exits with the tool's exit code.
+installed in that folder (.ach/, or ~/.ach/ with -g) for the tool. With neither, the tool starts
+as the folder is, and a warning names the Environments that changed on the
+server since they were installed. If the install fails, the tool is not started.
+ach-cli exits with the tool's exit code.
 
 claude keeps its own Claude login and sends its model traffic through ACH:
 launch serves the profile's URL on a local port for as long as claude runs,
@@ -63,7 +71,7 @@ that sets ANTHROPIC_BASE_URL stops the launch. codex does the same with its
 own ChatGPT login: launch points its OpenAI provider at that local port
 (-c openai_base_url, -c model_provider="openai", request compression off), so ACH passes your ChatGPT
 login on to models whose provider is chatgpt. --models is refused for
-claude; codex --models starts codex on the ACH provider hydrate wrote
+claude; codex --models starts codex on the ACH provider the install wrote
 (your ACH sign-in, and the ChatGPT login stored in ACH), without the port.
 
 Tools: ` + launchToolList + `
@@ -124,6 +132,10 @@ Example:
 				if err := runHydrate(cmd, in); err != nil {
 					return err
 				}
+			} else {
+				cf := in.cred
+				cf.Insecure = in.insecure
+				warnOutdated(cmd.Context(), u, cf, in.output, id, args[0])
 			}
 
 			line := strings.Join(append([]string{bin}, args[1:]...), " ")
@@ -137,7 +149,7 @@ Example:
 					return &exit.CodedError{Code: exit.General,
 						Msg: file + " sets env.ANTHROPIC_BASE_URL, which overrides launch and bypasses ACH\n" +
 							`hint: remove "ANTHROPIC_BASE_URL" from the "env" block of ` + file +
-							` (or, if ` + "`ach-cli environment hydrate --models`" + ` wrote it, re-run that hydrate without --models)`}
+							` (or, if ` + "`ach-cli environment install --models`" + ` wrote it, re-run that install without --models)`}
 				}
 				dir := in.output
 				if dir == "" {
@@ -175,14 +187,85 @@ Example:
 		},
 	}
 	cmd.Flags().StringVar(&flagEnv, "environment", "",
-		"Environment to hydrate before starting the tool (ACH_ENVIRONMENT is the same)")
+		"Environment to install before starting the tool (ACH_ENVIRONMENT is the same)")
 	cmd.Flags().BoolVar(&flagUpdate, "update-environments", false,
-		"Update the Environments already hydrated in the folder (.ach/, or ~/.ach/ with -g) "+
+		"Update the Environments already installed in the folder (.ach/, or ~/.ach/ with -g) "+
 			"before starting the tool (or --update-envs)")
 	cmd.Flags().BoolVar(&flagUpdate, "update-envs", false, "Same as --update-environments")
 	_ = cmd.Flags().MarkHidden("update-envs")
 	f.register(cmd)
 	return cmd
+}
+
+// outdatedTimeout bounds the check, so a slow server never holds the tool back.
+const outdatedTimeout = 2 * time.Second
+
+// warnOutdated names the Environments installed for target, in dir and
+// globally, that changed on the server since, and the command that updates
+// them. It says nothing when the server does not answer in time.
+func warnOutdated(ctx context.Context, u *ui, f credFlags, dir, target, tool string) {
+	if dir == "" {
+		dir = "."
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return
+	}
+	type installed struct {
+		file    *state.File
+		global  bool
+		changed bool
+	}
+	var envs []*installed
+	scan := func(root string, global bool) {
+		files, _ := loadAllWorkspaceStates(root)
+		for _, file := range files {
+			if file.Adapter.ID == target {
+				envs = append(envs, &installed{file: file, global: global})
+			}
+		}
+	}
+	scan(home, true)
+	if !sameDir(home, dir) {
+		scan(dir, false)
+	}
+	if len(envs) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, outdatedTimeout)
+	defer cancel()
+	c, err := resolveCred(ctx, f)
+	if err != nil || config.ValidateSecureURL(c.BaseURL, f.Insecure || config.InsecureFromEnv()) != nil {
+		return
+	}
+	hc := newAPIClient(c.BaseURL, c.Bearer, hydrateHTTPClient, false, io.Discard)
+	var jobs errgroup.Group
+	for _, e := range envs {
+		jobs.Go(func() error {
+			changes, _, err := pendingChanges(ctx, hc, e.file.Environment, []*state.File{e.file})
+			e.changed = err == nil && len(changes) > 0
+			return nil
+		})
+	}
+	_ = jobs.Wait()
+	for _, scope := range []struct {
+		global bool
+		update string
+	}{
+		{true, "ach-cli environment install -g"},
+		{false, "ach-cli launch " + tool + " --update-environments"},
+	} {
+		var names []string
+		for _, e := range envs {
+			if e.changed && e.global == scope.global {
+				names = append(names, e.file.Environment)
+			}
+		}
+		if len(names) > 0 {
+			u.verb("Warning", "%s changed on the server since the last install; to update: %s",
+				strings.Join(names, ", "), scope.update)
+		}
+	}
 }
 
 // runTool runs the tool on this terminal and returns its exit code as a

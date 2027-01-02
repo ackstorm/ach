@@ -203,23 +203,20 @@ func TestFormatAdminKeyList(t *testing.T) {
 func TestFormatEnvList_DescriptionTruncated(t *testing.T) {
 	out := FormatEnvList([]EnvView{
 		{Name: "demo", Namespace: "ach-system", Status: "Available",
-			Description: "first line of the description\nsecond line that must not appear"},
+			Description: "first line of the description\nsecond line " + strings.Repeat("word ", 40)},
 	})
 	if !strings.Contains(out, "DESCRIPTION") {
 		t.Errorf("list missing DESCRIPTION column header:\n%s", out)
 	}
-	if strings.Contains(out, "second line") {
-		t.Errorf("list leaked multi-line description:\n%s", out)
-	}
-	if !strings.Contains(out, "first line") {
-		t.Errorf("list dropped the description first line:\n%s", out)
+	if !strings.Contains(out, "first line of the description second line word") || !strings.Contains(out, "word…") {
+		t.Errorf("list did not join and cut the description:\n%s", out)
 	}
 }
 
 // TestFormatEnvDescribe_ContextHasNoIDColumn_RuntimeEmptyDashed asserts that
 // the Context table no longer carries an ID column (it always duplicated NAME)
 // and that EVERY empty Runtime cell renders as an em dash. The mcpServer row
-// mirrors the real /platform/hydrate shape: the server emits `id` + `endpoint`
+// mirrors the real /platform/install shape: the server emits `id` + `endpoint`
 // for an mcpServer and leaves `name` EMPTY — so the em dash must fall on the
 // NAME cell (the bug v0.5.5 missed: only id/endpoint were dashed, never name).
 func TestFormatEnvDescribe_ContextHasNoIDColumn_RuntimeEmptyDashed(t *testing.T) {
@@ -242,6 +239,20 @@ func TestFormatEnvDescribe_ContextHasNoIDColumn_RuntimeEmptyDashed(t *testing.T)
 	}
 	if !strings.Contains(out, "—") {
 		t.Errorf("runtime empty name not em-dashed:\n%s", out)
+	}
+}
+
+// Context items show their own description; without any, no column.
+func TestFormatEnvDescribe_ItemDescriptions(t *testing.T) {
+	h := &HydrateView{}
+	h.Context.Skills = []ContextItem{{Name: "pdf", DownloadURL: "u"}, {Name: "plain", DownloadURL: "u"}}
+	env := EnvView{Name: "demo"}
+	if out := FormatEnvDescribe(env, h, true); strings.Contains(out, "DESCRIPTION") {
+		t.Errorf("empty column:\n%s", out)
+	}
+	env.Descriptions = map[string]map[string]string{"skill": {"pdf": "Reads\n\x1b]52;c;eA==\aPDF files."}}
+	if out := FormatEnvDescribe(env, h, true); !strings.Contains(out, "u            Reads PDF files.") {
+		t.Errorf("no description:\n%s", out)
 	}
 }
 

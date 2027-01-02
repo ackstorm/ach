@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package hydrate hosts the POST /platform/hydrate endpoint (Plan 03-09).
+// Package hydrate hosts the POST /platform/install endpoint (Plan 03-09).
 // This is the CLI's primary read endpoint — every `ach hydrate
 // --environment <env>` call in Phase 6 + 7 lands here.
 //

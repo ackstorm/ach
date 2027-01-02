@@ -19,9 +19,10 @@ import (
 const a2aKind = "a2a"
 
 type runtimeTarget struct {
-	Name        string   `json:"name"`
-	Description string   `json:"description"`
-	Skills      []string `json:"skills,omitempty"`
+	Name         string   `json:"name"`
+	Description  string   `json:"description"`
+	Environments []string `json:"environments"`
+	Skills       []string `json:"skills,omitempty"`
 }
 
 // The named gateway routes enforce Environment grants in addition to the caller's
@@ -38,10 +39,10 @@ func runtimeCatalog(ctx context.Context, c cred, verbose bool, kind string) ([]r
 func runtimeTargets(
 	ctx context.Context, hc *httpclient.Client, items []render.CatalogItem, kind string,
 ) ([]runtimeTarget, error) {
-	grants := map[string]bool{}
+	grants := map[string][]string{} // name → the Environments that bring it
 	for _, item := range items {
 		if item.Kind == kind {
-			grants[item.Name] = true
+			grants[item.Name] = append(grants[item.Name], item.Environment)
 		}
 	}
 	targets := []runtimeTarget{}
@@ -88,7 +89,8 @@ func runtimeTargets(
 				}
 			}
 		}
-		if grants[t.Name] {
+		if environments := grants[t.Name]; environments != nil {
+			t.Environments = environments
 			targets = append(targets, t)
 			delete(grants, t.Name)
 		}
@@ -129,7 +131,8 @@ func catalogItems(ctx context.Context, hc *httpclient.Client, bearer string, adm
 		}
 		items = append(items, render.CatalogItem{Kind: "environment", Name: v.Environment, Environment: v.Environment})
 		for _, item := range v.Items {
-			items = append(items, render.CatalogItem{Kind: item.Kind, Name: item.Name, Environment: v.Environment})
+			items = append(items, render.CatalogItem{Kind: item.Kind, Name: item.Name, Environment: v.Environment,
+				Description: item.Description})
 		}
 		return items, nil
 	}

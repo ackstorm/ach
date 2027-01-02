@@ -13,7 +13,7 @@ import (
 
 // executeAllRoot builds a minimal root with all top-level parent commands
 // registered and executes args through it. Used by TestParents_* to verify
-// that nested parents (e.g. "local repo frobnicate") resolve correctly.
+// that nested parents (e.g. "admin keys frobnicate") resolve correctly.
 func executeAllRoot(t *testing.T, args ...string) (string, string, exit.Code, error) {
 	t.Helper()
 	root := &cobra.Command{
@@ -21,7 +21,7 @@ func executeAllRoot(t *testing.T, args ...string) (string, string, exit.Code, er
 		SilenceErrors: true,
 		SilenceUsage:  true,
 	}
-	root.AddCommand(newKeysCmd(), newProfileCmd(), newEnvCmd(), newLocalCmd(),
+	root.AddCommand(newKeysCmd(), newProfileCmd(), newEnvCmd(),
 		newAdminCmd())
 	return executeCommand(t, root, args...)
 }
@@ -33,9 +33,6 @@ func TestParents_UnknownSubcommand_Exit1(t *testing.T) {
 		{"keys", "frobnicate"},
 		{"profile", "frobnicate"},
 		{"env", "frobnicate"},
-		{"local", "frobnicate"},
-		{"local", "repo", "frobnicate"},
-		{"local", "skill", "frobnicate"},
 		{"admin", "frobnicate"},
 		{"admin", "keys", "frobnicate"},
 		{"admin", "users", "frobnicate"},
@@ -91,8 +88,8 @@ func TestSuggestions(t *testing.T) {
 		{[]string{"status"}, "environment"},
 		{[]string{"agent"}, "a2a"},
 		{[]string{"agents"}, "a2a"},
-		{[]string{"environment", "hydarte"}, "hydrate"},
-		{[]string{"environment", "pull"}, "hydrate"},
+		{[]string{"environment", "instal"}, "install"},
+		{[]string{"environment", "pull"}, "install"},
 		{[]string{"environment", "show"}, "describe"},
 		{[]string{"environment", "rm"}, "uninstall"},
 		{[]string{"keys", "revkoe"}, "revoke"},
@@ -100,10 +97,6 @@ func TestSuggestions(t *testing.T) {
 		{[]string{"keys", "delete"}, "revoke"},
 		{[]string{"keys", "new"}, "create"},
 		{[]string{"keys", "ls"}, "list"},
-		{[]string{"local", "plugin", "upgrade"}, "update"},
-		{[]string{"local", "skill", "add"}, "install"},
-		{[]string{"local", "plugin", "rm"}, "uninstall"},
-		{[]string{"local", "repo", "rm"}, "remove"},
 		{[]string{"profile", "rm"}, "remove"},
 	}
 	for _, c := range cases {
