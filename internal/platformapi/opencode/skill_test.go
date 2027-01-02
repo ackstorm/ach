@@ -15,6 +15,7 @@ func TestAPISkill(t *testing.T) {
 		!strings.Contains(md, "`https://ach.test`") || !strings.Contains(md, "opencode auth login ackstorm") ||
 		!strings.Contains(md, "opencode auth login https://ach.test`") ||
 		!strings.Contains(md, "ach-cli environment hydrate ackstorm -g --target opencode") ||
+		!strings.Contains(md, "\n\nSetup ends here.") ||
 		strings.Contains(md, "{{") {
 		t.Fatalf("%v", s)
 	}
@@ -30,6 +31,7 @@ func TestAPISkill(t *testing.T) {
 	bare := apiSkill("https://ach.test/", "ackstorm", "")["files"].(map[string]string)["SKILL.md"]
 	if strings.Contains(bare, "Install the baseline") || strings.Contains(bare, "{{") || !strings.Contains(bare, "ach-cli environment list") ||
 		!strings.Contains(bare, "ach-cli environment hydrate <name> --target opencode") ||
+		!strings.Contains(bare, "\n\nSetup ends here.") ||
 		!strings.Contains(bare, "\n\n### MCP servers\n") || !strings.Contains(bare, "nohup ach-cli mcp login <server> --device") ||
 		!strings.Contains(bare, "opencode mcp add <server> --url https://ach.test/mcp/<server>") {
 		t.Fatal(bare)
