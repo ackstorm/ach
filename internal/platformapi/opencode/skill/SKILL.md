@@ -141,8 +141,8 @@ agents, including the `ach-cli` skill. Its MCP servers use the `ach-cli` sign-in
 want the user's permission (below). For anything else (a folder per Environment, keys), run `ach-cli --skill`.
 
 {{/default_env}}
-Setup ends here. Say so in one sentence and offer the next step: a folder for the user's first
-customer or task, with only the tools that work needs.
+Setup ends here. Say so in one sentence and offer the next step: you create, from this same
+chat, a folder for the user's first customer or task, with only the tools that work needs.
 
 ### Call an agent (A2A)
 
