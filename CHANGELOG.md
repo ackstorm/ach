@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.5.7] - 2027-01-02
+
 ### Changed
 
 - The setup skill OpenCode gets from ACH ends by offering the next step: a folder for the user's first customer or task, with only the tools that work needs.
