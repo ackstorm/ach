@@ -4,6 +4,10 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Changed
+
+- The setup skill OpenCode gets from ACH ends by offering the next step: a folder for the user's first customer or task, with only the tools that work needs.
+
 ### Fixed
 
 - OpenCode and OpenChamber offer "SSO (browser)" only where a browser can open. On Linux without a display, such as a Coder workspace, it never finished, and only "SSO (device code)" is offered. Someone who signed in with the browser on such a machine signs in once more, with the code. Users get it with the sign-in plugin v0.5.3, the next time OpenCode starts.
