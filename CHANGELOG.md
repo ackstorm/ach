@@ -4,6 +4,10 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Fixed
+
+- OpenCode and OpenChamber offer "SSO (browser)" only where a browser can open. On Linux without a display, such as a Coder workspace, it never finished, and only "SSO (device code)" is offered. Someone who signed in with the browser on such a machine signs in once more, with the code. Users get it with the sign-in plugin v0.5.3, the next time OpenCode starts.
+
 ## [1.5.6] - 2027-01-02
 
 ### Fixed
