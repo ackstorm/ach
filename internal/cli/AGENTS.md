@@ -6,7 +6,7 @@ project hub; this is the CLI subsystem hub. Keep it lean; update it IN THE SAME
 COMMIT when CLI behavior/contracts change (same hygiene rule as the root doc).
 
 > **Why this file exists:** the CLI's architecture (unified projection,
-> adapter transforms, the local package manager) is non-obvious and we kept
+> adapter transforms) is non-obvious and we kept
 > re-deriving it every session. This captures the hard-won detail + the
 > external reference provenance so we stop losing it.
 
@@ -17,7 +17,7 @@ Two binaries are built from this tree:
 | Binary | Built from | Purpose | k8s deps? |
 |--------|-----------|---------|-----------|
 | `ach`     | `cmd/ach` | long-running services (operator/platform-api/…) | yes |
-| `ach-cli` | `cmd/ach-cli` | user CLI (login, env, repo/plugin/skill) | **NO** |
+| `ach-cli` | `cmd/ach-cli` | user CLI (login, env) | **NO** |
 
 Both share `internal/cli/*`. `make build-cli` → `bin/ach-cli`.
 
@@ -40,8 +40,7 @@ Boundary regression test: `go list -deps ./cmd/ach-cli` must show no
 ## Command surface
 
 Command groups. `--target` is the platform selector everywhere: a
-StringSlice (comma OR repeat), ONE parser (`parseTargets`, pkgcmd.go) shared by
-`environment hydrate` and `local`, ids + aliases from `adapter.Lookup`.
+StringSlice (comma OR repeat), ONE parser (`parseTargets`, hydrate.go), ids + aliases from `adapter.Lookup`.
 
 ```
 # agent guide: the embedded plugins/ach-cli skill (package plugins)
@@ -72,11 +71,6 @@ ach-cli keys revoke|suspend|resume <name|id> | budget <name|id> --max-budget X
 ach-cli admin list <kind|all> [-o table|json|yaml]     # objects + models|mcp|a2a|teams|guardrails
 ach-cli admin keys list [--owner e] [--type pk|ek] [--status …] | revoke <id> | revoke --owner <email>
 ach-cli admin users budget <email> --max-budget X | limits <email> --max-keys N | admin refresh <kind> <name>
-
-# local-first serverless package manager (no k8s, no CRD)
-ach-cli local repo   add <source> --name <n> [--token] [--auth bearer|basic-oauth2] [--path] | list | remove | update
-ach-cli local plugin list [--repo] | install <name@repo>… --target … [-g] [--dir d] [--conflict …] [--dry-run] [--force] [--verbose] | uninstall [--dry-run] | update [--force] | outdated
-ach-cli local skill  list [--repo] | install <name@repo>… --target … [--dry-run] [--force] | uninstall [--dry-run] | update [--force] | outdated
 ```
 
 Every network command takes `--profile`, `--key <ek-…>`, `--verbose`
@@ -110,19 +104,6 @@ per-command text: `exit.DispatchAndRender` prints a `hint:` line for a server
 error code in `serverHints` (e.g. `environment_not_found` → `environment list`), and
 `withUsageOnArgErrors` (root.go) appends the usage line to every bare cobra
 arity error (a validator returning a `*exit.CodedError` is left alone).
-
-`env*` = the governed path (platform-api → Dex → hydrate). `local repo`/`plugin`/
-`skill` = the local quick path. Files: `cmd/ach-cli/cmd/{env,local,repo,plugin,skill}.go`
-(parents) + `pkgcmd.go` (shared install/uninstall/update/outdated RunE for plugin+skill).
-
-**Read-only verbs (mirror the governed path's preview/drift affordances):**
-`install`/`uninstall --dry-run` resolve + project (or classify) and print the
-plan — written/removed nothing. `outdated` re-resolves each installed ref's SHA
-(`manager.ResolveWithCache`, read-only — discards the stage) and reports
-`up to date` vs `outdated`. Uninstall's act/preview share one classifier:
-`manager.classifyUninstall` → `Uninstall` (acts) and `UninstallPlan` (reports the
-per-file `remove`/`modify`/`skip`/`absent` verdict), so the `--dry-run` preview
-can never drift from the real removal.
 
 ### Output of the workspace verbs (`environment clone`/`hydrate`/`status`/`uninstall`)
 
@@ -195,18 +176,9 @@ seam the tests replace.
 
 ## Architecture: the UNIFIED projection engine
 
-**Both** paths converge on `route.Project`:
-
-- `environment hydrate` → `internal/cli/hydrate/wiring.go` type-asserts the adapter to
-  `route.RuleProvider` → `route.ProjectPlugin(adapter.ProjectionRules(), stageDir, plugin)`
-  for a plugin, `route.Project(…)` for a standalone Skill.
-- local `plugin/skill install` → `manager.Project` (`localpkg/manager/manager.go`)
-  → the same two calls (`plugin` = the plugin name, `""` for a skill).
-
-There is essentially ONE transform engine. The only real duplication is the
-disk-write mechanics: `hydrate/commit.go` vs `manager/commit.go`. A fix in a
-rule/transform corrects BOTH paths at once (this is how the `.toml`-leak and
-`.mcp.json`-routing fixes landed in one change).
+`environment hydrate` → `internal/cli/hydrate/wiring.go` type-asserts the adapter to
+`route.RuleProvider` → `route.ProjectPlugin(adapter.ProjectionRules(), stageDir, plugin)`
+for a plugin, `route.Project(…)` for a standalone Skill.
 
 ### The rule model — `internal/cli/adapter/route/`
 
@@ -262,27 +234,7 @@ the Environment stays `--sync`'s call.
 prompts, AGENTS.md, hooks`. **INVARIANT** (`kinds_test.go`): every FromGlob
 first-segment across all adapters MUST appear here; add in the same commit.
 
-### Containment + conflict policies (local installer only)
-
-Enforced in `manager.Project`, NOT in the shared adapter rules:
-
-- **Containment** (`projection_containment_test.go`): write NOTHING outside the
-  target's dot-dir, the project-root `.mcp.json` aside. This comes from the
-  shared rules (above), not a filter here. We deliberately DROP OpenPackage's
-  `root/**/*` catch-all fallback.
-- **Read rule**: our inputs start at `plugins/`…`skills/`; a repo-root
-  `CLAUDE.md`/`README.md` is NOT a component. A `README.md` INSIDE a skill
-  (`skills/<n>/README.md`) IS part of it and rides through.
-- **`.md` command scoping**: claude/opencode commands are markdown; a multi-tool
-  plugin shipping `commands/*.toml` (another tool's format) must not leak `.toml` into
-  `.claude/`/`.opencode/`. The `commands/**/*.md` glob enforces this.
-- **Conflict** (`manager/conflict.go`): `--conflict` ∈
-  {namespace(default), refuse, replace, skip}; only `MergeReplace` clashes
-  count. `namespace` renames via `internal/cli/namespace.Leaf`. With plugin
-  namespacing two DIFFERENT plugins no longer clash; only the same plugin name
-  from two repos/marketplaces can.
-
-### Files `ach-cli` does not own (both install paths)
+### Files `ach-cli` does not own
 
 A whole-file (`MergeReplace`) destination that already exists with other
 content and has no record is the user's own file, or another tool's: it is
@@ -307,21 +259,6 @@ adopted. Deep writes share their file by key and never refuse.
   plugin at an older revision stops here: hydrate the sibling first, or
   `--force`. Once both have a row, the "disk already equals what we write"
   rule keeps them in step.
-- `local plugin|skill install|update`: `refuseUnowned` (`pkgcmd.go`) →
-  `manager.CheckUnowned`, record = any `installed.json` entry at that
-  location, whatever its target (`ownersAt` matches the same way): several
-  targets write `.agents/skills`. Checked for every target before the first
-  write or removal.
-- `local … update` never writes a path `manager.Uninstall` skipped as
-  user-modified: the write is dropped and the old `FileRec` kept. A write
-  copies its hash into the same item's records for other targets at that
-  location and path (`refreshSharedRecs`), so a shared skill is never taken
-  for a local edit.
-- `local … uninstall` keeps a whole file another record at that location
-  still holds (`heldElsewhere`), so `--target codex` leaves opencode's copy of
-  a shared skill. Key-merged files are never held: each install prunes its own
-  keys.
-
 ### Multi-Environment workspaces — cross-env skill de-collision
 
 Several specialist Environments (slides / sheets / images / frontend) hydrated
@@ -382,7 +319,7 @@ can carry the uninstalled Environment's key.
   and skips the rewrite when the merge would change nothing (`deepHash` →
   `merge.Holds`, on the same document the write merges);
   `syncOne` prunes our keys whatever they hold. Exit 2 and `--force` apply to
-  whole files only, as in the local package manager. A per-key drift hash was
+  whole files only. A per-key drift hash was
   tried and refused hydrates nobody had edited: the recorded hash covered the
   old key set, so a render that dropped and added keys together (one MCP
   server replaced by another, `mcp.<id>` → `mcp.servers.<id>`) never matched.
@@ -441,13 +378,11 @@ plaintext (project-root `.mcp.json`, `.codex/config.toml`,
 `.opencode/opencode.json`, `.pi/mcp.json`,
 `.agents/mcp_config.json`). mode `0600`
 guards other local users; a `.gitignore` entry guards against an accidental
-`git add`/commit. BOTH write paths call `gitignore.Ensure(projectRoot, entries)`
+`git add`/commit. Hydrate calls `gitignore.Ensure(projectRoot, entries)`
 in PROJECT scope only (`--global` writes under the tool's global config dir, no repo):
 
 - `environment hydrate` → `commit.go` `step12bGitignore` (entries = `.ach/` + the
   top-level dir/file of every projected/written file).
-- local `plugin/skill install`/`update` → `pkgcmd.go` `ensureProjectGitignore`
-  (entries = the top-level dir/file of every installed file).
 
 `gitignore.Ensure` maintains a marker-bounded block (`# BEGIN ach-cli …` / `#
 END ach-cli`), preserving any pre-existing `.gitignore` verbatim and
@@ -472,7 +407,7 @@ face `a2a-<agent>` at `<endpoint>/mcp`, via `adapter.RuntimeMCPServers`),
 `RenderRuntime` path (remote MCP via the ACH forwarder: `url` + an `x-ach-key`
 header, or for an OAuth session the `adapter.MCPTokenCommand` in claude-code
 `headersHelper`, codex `http_headers_helper` and opencode `identity`;
-`references/oauth-client-conformance.md` §4) is **separate** from `ProjectionRules` (local plugin MCP
+`references/oauth-client-conformance.md` §4) is **separate** from `ProjectionRules` (plugin MCP
 merge) — don't conflate them. A render lists the other kind of credential in
 `FileWrite.Stale`, removed before the merge, so a folder that changes from a key to
 a personal session, or back, never holds both.
@@ -705,11 +640,7 @@ Hard-won details — do NOT re-derive:
   allowed. `--global` is exempt from the symlink rule, not from target
   validation. A tmp link is discarded, never followed. `Sync` is all or nothing
   on a containment refusal, and `environment uninstall` validates every per-platform
-  state before removing anything. `ach-cli local plugin|skill install|update|
-  uninstall` follow the same rule in `manager.Commit`/`manager.Uninstall` (they
-  take `global`; `UninstallPlan` too): every destination is checked before the
-  first write, merge, delete or prune, so a refusal leaves nothing behind;
-  `update` and multi-target `install` check all targets before touching any.
+  state before removing anything.
 - **Conflict namespacing is rooted to the configured destination.** An absolute
   config root whose name contains `skills` must not be mistaken for the
   adapter's `skills/<name>/` route when the resource leaf is prefixed.
@@ -848,34 +779,6 @@ is not ground truth.**
 (`~/.claude/`→another tool's dir, `Bash`→`BashTool` via word-boundary regex over
 arbitrary markdown) — mutates prose, edge-case-prone.
 
-## `internal/cli/localpkg/` — the local package manager
-
-- `source/source.go` — `Parse(ref)` over `github:owner/repo[#ref]`,
-  `git:https://…[#ref]` (local paths are rejected — not yet supported). Derives clone URL + default `AuthScheme`
-  (GitLab host → `AuthBasicOAuth2`, else `AuthBearer`). `GitLabHost` is also what lets `repo add` fall back to
-  `GITLAB_TOKEN`: a `git:` source on any other host takes a token from `--token` only.
-- `store/store.go` — local state under `~/.config/ach/local/`:
-  `repos.json` (`hasToken:true` only — **token NEVER stored here**),
-  `credentials.json` (mode `0600`, `{repo: token}`), `installed.json`
-  (`{ref, repo, name, kind, target, dir|global, resolvedSHA, files:[{relPath,hash}]}`
-  — the files ledger drives clean uninstall; designed as a superset of an
-  Environment CR for future GitOps export). An install is keyed by ref + kind +
-  target + location (`dir`, absolute, or `global` for `-g`; `location` in
-  `pkgcmd.go`): `update`/`uninstall` and the ownership checks see only the
-  current `--dir`/`-g` location's records, `list`/`outdated` show all with a
-  LOCATION column. A record with neither field matches every location.
-- `discover/discover.go` — repo capability detection (the 4 lenses:
-  plugin-marketplace / skill-marketplace / direct-plugin / direct-skill),
-  reusing `contentkit` parsers.
-- `manager/manager.go` — install/uninstall/update orchestrator:
-  `source → gitfetch → discover/contentkit verify → extract → route.Project →
-  store`. `FetchCache` (`NewFetchCache`) memoizes git fetches per-invocation
-  (keyed url+ref+subtree+scheme) — whole-repo cloned ONCE, then plugin/skill
-  subtrees sliced from the cached tar (`contentkit.SliceSubtree`,
-  `keepLeafDir=false` plugin / `true` skill). Measured 5.8× on the 17-plugin
-  ackstorm install. `ResolveWithCache` is the cached entry; `Resolve` is the
-  nil-cache wrapper.
-
 ## Server contracts the CLI depends on
 
 - **Environment version.** A full hydrate fetches `POST /platform/hydrate/version`
@@ -928,9 +831,6 @@ arbitrary markdown) — mutates prose, edge-case-prone.
 - Host has NO Go — `make build-cli`, `make test-unit`, `make qa-lint-changed`
   auto-route into the `ach-devtools` container. golangci is NOT on raw PATH; use
   `make qa-lint-changed` (don't call `golangci-lint` via `./scripts/dev.sh`).
-- **Host `bin/ach-cli` reads host `~/.config/ach/local/`; the devtools
-  container does NOT see host config.** Smoke-test the local package manager with
-  the HOST binary, not inside the container.
 - SPDX header on every new `*.go`: `// SPDX-License-Identifier: Apache-2.0`.
 - **A file the user may also edit is rewritten only through
   `state.RewriteFile`** (tool config, `.gitignore`):
@@ -938,8 +838,7 @@ arbitrary markdown) — mutates prose, edge-case-prone.
   editor saved it in between, so the save is kept. The `<achDir>/lock` flock
   only excludes other `ach-cli` runs. `state.WriteAtomic` alone is for files
   ACH owns outright (state, whole-file replace, the store).
-- Memory rule: smoke-test the built `ach-cli` before any release — the gates
-  miss the localpkg path.
+- Memory rule: smoke-test the built `ach-cli` before any release.
 
 ### Failure modes we have actually hit
 
@@ -947,13 +846,8 @@ arbitrary markdown) — mutates prose, edge-case-prone.
   (Claude Code's standard MCP location, distinct from the `mcp/` dir) needs its
   own rule in every adapter → runtime-config deep-merge. For **claude** the
   target IS the project-root `.mcp.json` (the file claude actually reads — NOT
-  `.claude/settings.json`); the local-installer containment filter
-  (`manager.Project`) allows exactly that one root file. Fixed; pinned by
-  `TestProject_RootMcpJson_Routed`.
+  `.claude/settings.json`); no rule targets another project-root file.
 - **`.toml` leaking into `.claude`/`.opencode` commands**: fixed by the
   `commands/**/*.md` glob (claude/opencode).
-- **`slice subtree "." empty`**: a whole-repo plugin entry (`source: "."`) must
-  serve the cached repo tar directly, not slice — see the `path.Clean(Subtree)`
-  switch in `resolvePluginMarketplace`.
 - **Root-file overwrite**: no rule targets a project-root file other than
   `.mcp.json`; never write the user's `CLAUDE.md`/`README.md`.

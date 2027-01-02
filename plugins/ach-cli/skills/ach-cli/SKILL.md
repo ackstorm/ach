@@ -1,6 +1,6 @@
 ---
 name: ach-cli
-description: "Work with this organization's AI platform (ACH) through the ach-cli command line. Use whenever the user mentions ACH, ach-cli, an Environment, an environment key (ek-), or wants to sign in, list, search, describe, hydrate, clone, launch a tool on, update or uninstall Environments (globally or into a folder), lay out a workspace per Environment, share a setup with a teammate, look up a contact or use an organization tool when its MCP server is missing locally, find and call MCP tools or A2A agents from the shell, sign in to or troubleshoot an MCP server that came from ACH, create, list, suspend, cap or revoke a key for an agent, CI job or script, set up Antigravity, Claude Code, Codex, OpenCode or pi against the platform, or install a plugin or skill straight from a git repo with ach-cli local. Also use for ach-cli errors and exit codes, even if the user does not name the tool."
+description: "Work with this organization's AI platform (ACH) through the ach-cli command line. Use whenever the user mentions ACH, ach-cli, an Environment, an environment key (ek-), or wants to sign in, list, search, describe, hydrate, clone, launch a tool on, update or uninstall Environments (globally or into a folder), lay out a workspace per Environment, share a setup with a teammate, look up a contact or use an organization tool when its MCP server is missing locally, find and call MCP tools or A2A agents from the shell, sign in to or troubleshoot an MCP server that came from ACH, create, list, suspend, cap or revoke a key for an agent, CI job or script, or set up Antigravity, Claude Code, Codex, OpenCode or pi against the platform. Also use for ach-cli errors and exit codes, even if the user does not name the tool."
 ---
 
 # ACH from the command line
@@ -85,7 +85,6 @@ announcing a next step: run it in the same reply, or end with a question.
 | Find or call an MCP tool or A2A agent, or sign in to an MCP server | [mcp](references/mcp.md) |
 | A key for an agent, CI job or script (`ek-`) | [keys](references/keys.md) |
 | Run models on the user's own ChatGPT subscription, `chatgpt_login_required` | [subscription](references/subscription.md) |
-| Install a plugin or skill straight from a git repo, without an Environment | [local](references/local.md) |
 | An error, an exit code, admin commands | [troubleshooting](references/troubleshooting.md) |
 
 ## The model in one paragraph

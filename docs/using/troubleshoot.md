@@ -61,8 +61,8 @@ A hydrate is still running in that folder. Wait for it, or pass
 A path in the folder is a symbolic link that leads outside it, for example a
 `.claude` or `.mcp.json` linked to another directory. Remove the link or
 point it inside the folder. Links that stay inside the folder are accepted,
-and a global install (`-g`) is exempt. `environment uninstall` and
-`ach-cli local` apply the same rule.
+and a global install (`-g`) is exempt. `environment uninstall`
+applies the same rule.
 
 ## `no agent target detected`
 
@@ -94,9 +94,8 @@ edited.
 
 A plugin or skill would write a file that already exists, with other content,
 and that `ach-cli` did not install: an agent, command or skill of your own
-with the same name, or one another tool put there. Hydrate,
-`ach-cli local plugin install` and `ach-cli local plugin update` (and the
-`skill` forms) name the file, leave it as it is and exit 7. Move or rename
+with the same name, or one another tool put there. Hydrate
+names the file, leaves it as it is and exits 7. Move or rename
 your file, or pass `--force` to replace it with the installed version, then
 run the command again.
 

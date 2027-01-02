@@ -39,7 +39,6 @@ nav:
           - using/manage-keys.md
           - Keys and budgets: using/keys-and-budgets.md
           - using/install-agent-plugins.md
-          - using/install-from-git.md
       - ach-cli:
           - using/install-ach-cli.md
           - using/troubleshoot.md

@@ -1,7 +1,7 @@
 // HowToCli.tsx — the ach-cli guide (nav: Help → ach-cli).
 //
-// Static content: install, sign in, Environments, environment keys and the local
-// package manager. The commands mirror the ach-cli plugin skill
+// Static content: install, sign in, Environments and environment keys. The
+// commands mirror the ach-cli plugin skill
 // (plugins/ach-cli/skills/ach-cli/references/); a command or flag change updates
 // both. Commands use the canonical `environment` word, never its `env` alias.
 //
@@ -9,7 +9,7 @@
 // the platform's base URL, the same one `ach-cli login` takes.
 
 import { useState } from 'react';
-import { BookOpen, Download, KeyRound, Layers, LogIn, Package } from 'lucide-react';
+import { BookOpen, Download, KeyRound, Layers, LogIn } from 'lucide-react';
 import { Link } from 'react-router';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -41,7 +41,6 @@ const TOC = [
   { id: 'login', label: 'Sign in & profiles' },
   { id: 'environments', label: 'Environments' },
   { id: 'keys', label: 'Environment keys' },
-  { id: 'local', label: 'Local packages' },
 ] as const;
 
 // A short explanation followed by its commands.
@@ -246,23 +245,6 @@ ach-cli keys suspend <name>                      # pause it; keys resume undoes 
 ach-cli keys revoke <name>                       # for good`}
               />
             </div>
-          </Section>
-
-          <Section
-            id="local"
-            icon={Package}
-            title="Local packages"
-            sub="Install a plugin or skill straight from a git repository, with no Environment and no sign-in. The quick path for trying something; for anything a team relies on, ask for it in an Environment."
-          >
-            <Step
-              note="A source is github:owner/repo[#ref] or git:https://host/path[.git][#ref]. --dry-run on install and uninstall writes nothing. Install and update do not replace a file of your own (exit code 7) unless you pass --force; update leaves a file you edited as it is."
-              code={`ach-cli local repo add github:owner/repo --name <repo>
-ach-cli local plugin install <plugin>@<repo> --target claude-code   # -g for the tool's global config
-ach-cli local skill install <skill>@<repo> --target codex,opencode
-ach-cli local plugin list
-ach-cli local plugin update
-ach-cli local plugin uninstall <plugin>@<repo>`}
-            />
           </Section>
 
           <p className="flex items-center gap-2 font-sans text-xs text-text-tertiary">

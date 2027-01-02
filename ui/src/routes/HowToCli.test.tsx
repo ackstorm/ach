@@ -20,7 +20,7 @@ describe('HowToCli', () => {
     renderPage();
     const toc = screen.getByRole('navigation', { name: 'On this page' });
     const entries = [...toc.querySelectorAll('button')].map((b) => b.textContent);
-    expect(entries).toEqual(['Install & update', 'Sign in & profiles', 'Environments', 'Environment keys', 'Local packages']);
+    expect(entries).toEqual(['Install & update', 'Sign in & profiles', 'Environments', 'Environment keys']);
     for (const title of entries) expect(screen.getByRole('heading', { name: title! })).toBeInTheDocument();
   });
 

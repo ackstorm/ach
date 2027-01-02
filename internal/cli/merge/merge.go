@@ -2,13 +2,7 @@
 
 // Package merge provides pure document-merge and dotted-key
 // helpers for JSON and TOML runtime-config files. It is intentionally k8s-free
-// so both the hydrate dispatcher and the localpkg installer can import it
-// without pulling in controller-runtime or k8s.io/* dependencies.
-//
-// Callers:
-//   - internal/cli/hydrate: forward-merge of adapter configs during hydrate.
-//   - internal/cli/localpkg (future): reuse the same merge primitives for
-//     local package installation.
+// so the hydrate dispatcher can import it without pulling in controller-runtime or k8s.io/* dependencies.
 package merge
 
 import (

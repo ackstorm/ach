@@ -6,7 +6,7 @@ They live in a plugin marketplace named `ach`, at the root of the
 
 | Plugin | For | The agent learns to |
 |---|---|---|
-| `ach-cli` | Every user | Sign in, find and hydrate Environments, sign in to MCP servers, manage `ek-` keys, use `ach-cli local` |
+| `ach-cli` | Every user | Sign in, find and hydrate Environments, sign in to MCP servers, manage `ek-` keys |
 | `ach-gitops` | Platform admins | Write Environments, marketplaces, Plugins, Skills and the other ACH custom resources |
 | `ach-install` | Operators | Install, configure and upgrade the Helm chart |
 
