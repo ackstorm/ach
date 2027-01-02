@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.5.8] - 2027-01-02
+
 ### Fixed
 
 - At the end of the setup, OpenCode offers to create the folder for the user's first customer or task from the same chat. Before, it could tell the user to open a project first and ask there.
