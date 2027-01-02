@@ -1364,8 +1364,11 @@ the profile-name and URL prompts, on a terminal it asks how to finish:
      redirect, nothing to type.
   2) Another device — the Hub shows a code; open the printed URL in any
      browser, confirm the code, and the CLI picks the login up (RFC 8628
-     device grant). This is the way in from an SSH host.
+     device grant).
   3) Cancel.
+
+On Linux without a display (an SSH session, a container, a Coder workspace) it
+does not ask: it shows the code.
 
 Either way the profile stores a short-lived access token + refresh token;
 `ach-cli token` prints a fresh access token for tools' credential
@@ -1489,8 +1492,9 @@ Flags:
 
 ```text
 Open the authorization URL and sign in with the account for your active
-ACH profile. A local browser returns to the CLI automatically. Over SSH,
-use --device to confirm a code in any browser. With --no-browser, open
+ACH profile. A local browser returns to the CLI automatically. With --device
+it shows a code to confirm in any browser; that is the default on Linux without a
+display (an SSH session, a container, a Coder workspace). With --no-browser, open
 the authorization URL on your own machine and paste the final loopback
 URL into this terminal, even if the browser says it could not connect.
 The permission you give is kept for you, so ach-cli and every coding tool

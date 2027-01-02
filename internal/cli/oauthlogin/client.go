@@ -20,6 +20,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -30,6 +31,12 @@ import (
 
 // Opener launches the system browser. Tests replace it.
 var Opener = openInBrowser
+
+// CanOpenBrowser is false on Linux without a display (an SSH session, a
+// container, a Coder workspace), where xdg-open starts and shows nothing.
+func CanOpenBrowser() bool {
+	return runtime.GOOS != "linux" || os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != ""
+}
 
 // openInBrowser dispatches to the platform's URL-open command and does not
 // wait for it.

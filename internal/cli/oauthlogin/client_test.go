@@ -17,6 +17,23 @@ import (
 	"github.com/ackstorm/ach/internal/cli/config"
 )
 
+func TestCanOpenBrowser(t *testing.T) {
+	for _, tc := range []struct {
+		display, wayland string
+		want             bool
+	}{
+		{":0", "", true},
+		{"", "wayland-0", true},
+		{"", "", false}, // the suite runs on Linux
+	} {
+		t.Setenv("DISPLAY", tc.display)
+		t.Setenv("WAYLAND_DISPLAY", tc.wayland)
+		if got := CanOpenBrowser(); got != tc.want {
+			t.Errorf("DISPLAY=%q WAYLAND_DISPLAY=%q: got %v, want %v", tc.display, tc.wayland, got, tc.want)
+		}
+	}
+}
+
 func TestResourceLoginAcceptsPastedCallback(t *testing.T) {
 	as, _ := fakeAS(t, "/mcp/zoho")
 	resource := as.URL + "/mcp/zoho"

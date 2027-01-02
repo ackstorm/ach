@@ -147,9 +147,11 @@ func TestRoot_BareBannerGatedAndHelp(t *testing.T) {
 	}
 }
 
-// TestResolvePreOpen_Gating asserts the non-prompt arms: --no-browser →
-// print, and non-TTY → auto-open (never blocks on an unanswerable prompt).
+// TestResolvePreOpen_Gating asserts the non-prompt arms: --no-browser and a
+// machine without a display → print, and non-TTY → auto-open
+// (never blocks on an unanswerable prompt).
 func TestResolvePreOpen_Gating(t *testing.T) {
+	t.Setenv("DISPLAY", ":0")
 	// --no-browser overrides everything.
 	if got := resolvePreOpen(true, strings.NewReader("1\n"), &bytes.Buffer{}); got != actPrint {
 		t.Errorf("no-browser → %d; want actPrint", got)
@@ -158,5 +160,10 @@ func TestResolvePreOpen_Gating(t *testing.T) {
 	in := strings.NewReader("3\n") // would be cancel IF prompted
 	if got := resolvePreOpen(false, in, &bytes.Buffer{}); got != actOpen {
 		t.Errorf("non-tty → %d; want actOpen (no prompt)", got)
+	}
+	t.Setenv("DISPLAY", "")
+	t.Setenv("WAYLAND_DISPLAY", "")
+	if got := resolvePreOpen(false, in, &bytes.Buffer{}); got != actPrint {
+		t.Errorf("no display → %d; want actPrint", got)
 	}
 }

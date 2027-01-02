@@ -103,7 +103,7 @@ curl -fsS $BASE/.well-known/opencode | jq .config.enabled_providers
 curl -fsS $BASE/.well-known/jwks.json | jq '.keys | length'     # 1 (2 during a rotation)
 curl -fsS $BASE/.well-known/oauth-authorization-server | jq .issuer
 # 4. A human signs in end to end (browser or device code)
-ach-cli login $BASE            # --no-browser on a headless host
+ach-cli login $BASE            # shows a code on a headless host
 ach-cli whoami
 ach-cli environment list
 ```

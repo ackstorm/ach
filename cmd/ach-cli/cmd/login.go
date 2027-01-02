@@ -57,8 +57,11 @@ the profile-name and URL prompts, on a terminal it asks how to finish:
      redirect, nothing to type.
   2) Another device — the Hub shows a code; open the printed URL in any
      browser, confirm the code, and the CLI picks the login up (RFC 8628
-     device grant). This is the way in from an SSH host.
+     device grant).
   3) Cancel.
+
+On Linux without a display (an SSH session, a container, a Coder workspace) it
+does not ask: it shows the code.
 
 Either way the profile stores a short-lived access token + refresh token;
 ` + "`ach-cli token`" + ` prints a fresh access token for tools' credential
@@ -331,13 +334,13 @@ const (
 )
 
 // resolvePreOpen decides between the loopback flow (actOpen), the device
-// grant (actPrint) and cancel. `--no-browser` is the explicit
-// non-interactive override → actPrint. Otherwise, on a fully interactive
+// grant (actPrint) and cancel. `--no-browser`, or a machine that cannot open
+// a browser → actPrint. Otherwise, on a fully interactive
 // TTY (both stdin and stdout) the user is asked; on any non-interactive
 // session (pipe / CI / test) actOpen, so nothing blocks on a prompt that
 // can never be answered.
 func resolvePreOpen(noBrowser bool, stdin io.Reader, stdout io.Writer) openAction {
-	if noBrowser {
+	if noBrowser || !oauthlogin.CanOpenBrowser() {
 		return actPrint
 	}
 	if !isTerminal(stdin) || !isTerminal(stdout) {

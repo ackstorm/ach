@@ -37,7 +37,8 @@ query fails for another reason.
 
 If a server requires provider consent, ask the person to run
 `ach-cli mcp login <server> --device` with their personal login, open the verification URL in any
-browser, confirm the short code and approve the provider. For callback paste, use
+browser, confirm the short code and approve the provider. On Linux without a display (an SSH
+session, a container, a Coder workspace) `--device` is the default. For callback paste, use
 `ach-cli mcp auth <server> --no-browser`. Paste the final loopback URL directly
 into the waiting terminal. Keep it out of chat and shell history. Retry discovery
 with the original credential. A grant is required for both discovery and calls.
