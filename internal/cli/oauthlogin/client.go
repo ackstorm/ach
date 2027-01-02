@@ -20,6 +20,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -30,6 +31,17 @@ import (
 
 // Opener launches the system browser. Tests replace it.
 var Opener = openInBrowser
+
+// BrowserIsLocal reports whether a browser opened here is the user's own, so
+// it can reach the loopback callback. It is not over SSH, nor on Linux without
+// a display (a container, a Coder workspace), where xdg-open starts and shows
+// nothing.
+func BrowserIsLocal() bool {
+	if os.Getenv("SSH_CONNECTION") != "" {
+		return false
+	}
+	return runtime.GOOS != "linux" || os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != ""
+}
 
 // openInBrowser dispatches to the platform's URL-open command and does not
 // wait for it.

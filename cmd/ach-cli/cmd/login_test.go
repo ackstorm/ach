@@ -75,6 +75,8 @@ func loginTestEnv(t *testing.T) string {
 	t.Setenv("ACH_KEY", "")
 	t.Setenv("ACH_PROFILE", "")
 	t.Setenv("ACH_INSECURE", "1")
+	t.Setenv("SSH_CONNECTION", "")
+	t.Setenv("DISPLAY", ":0")
 	originalOpener := oauthlogin.Opener
 	oauthlogin.Opener = func(u string) error {
 		go func() {

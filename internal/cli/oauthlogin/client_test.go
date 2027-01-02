@@ -17,6 +17,27 @@ import (
 	"github.com/ackstorm/ach/internal/cli/config"
 )
 
+func TestBrowserIsLocal(t *testing.T) {
+	for _, tc := range []struct {
+		name, ssh, display, wayland string
+		want                        bool
+	}{
+		{"X display", "", ":0", "", true},
+		{"Wayland display", "", "", "wayland-0", true},
+		{"no display", "", "", "", false}, // the suite runs on Linux
+		{"SSH with X forwarding", "192.0.2.1 50000 192.0.2.2 22", "localhost:10.0", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("SSH_CONNECTION", tc.ssh)
+			t.Setenv("DISPLAY", tc.display)
+			t.Setenv("WAYLAND_DISPLAY", tc.wayland)
+			if got := BrowserIsLocal(); got != tc.want {
+				t.Errorf("BrowserIsLocal() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestResourceLoginAcceptsPastedCallback(t *testing.T) {
 	as, _ := fakeAS(t, "/mcp/zoho")
 	resource := as.URL + "/mcp/zoho"

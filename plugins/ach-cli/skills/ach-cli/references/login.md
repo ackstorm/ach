@@ -12,8 +12,9 @@ ach-cli refresh          # after joining an SSO group: pick up its teams, no bro
 The URL is the platform's base URL (`https://…`). Pass it as the argument when you know
 it, or let `ACH_URL` supply it. Single sign-on happens in a browser: on a desktop,
 `ach-cli login` opens one and the result comes back on its own. On a remote or headless
-machine (SSH, a container, no browser) add `--no-browser`: it prints a URL and a code to
-enter in a browser on any other device.
+machine (SSH, a container, a Coder workspace) it prints a URL and a code to enter in a
+browser on any other device; `--no-browser` does the same anywhere. Never rewrite the
+host of a sign-in link or of its `127.0.0.1` callback: the sign-in fails.
 
 ### Running the login yourself
 
