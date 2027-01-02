@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.5.6] - 2027-01-02
+
 ### Fixed
 
 - `ach-cli login` and `ach-cli mcp login` show a code by themselves on Linux without a display, such as an SSH session, a container or a Coder workspace. Before, without `--no-browser` or `--device`, they waited for a browser that could not return to `127.0.0.1`, and the sign-in never finished. `ach-cli mcp login --no-browser` still takes the pasted callback URL.
