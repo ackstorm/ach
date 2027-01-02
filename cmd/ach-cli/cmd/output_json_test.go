@@ -131,7 +131,8 @@ func TestEnvDescribe_JSON(t *testing.T) {
 		switch r.URL.Path {
 		case "/platform/environments/demo":
 			_ = json.NewEncoder(w).Encode(map[string]any{"name": "demo", "status": "Available", "description": "d",
-				"conditions": []map[string]any{{"type": "Available", "status": "True"}}})
+				"descriptions": map[string]any{"plugin": map[string]any{"p": "what p is for"}},
+				"conditions":   []map[string]any{{"type": "Available", "status": "True"}}})
 		case "/platform/environments/bare":
 			_ = json.NewEncoder(w).Encode(map[string]any{"name": "bare"})
 		case "/platform/install":
@@ -160,6 +161,9 @@ func TestEnvDescribe_JSON(t *testing.T) {
 		len(models) != 1 || len(plugins) != 1 {
 		t.Errorf("got %v", m)
 	}
+	if d, _ := env["descriptions"].(map[string]any)["plugin"].(map[string]any); d["p"] != "what p is for" {
+		t.Errorf("descriptions = %v", env["descriptions"])
+	}
 	if g, ok := rt["guardrails"].([]any); !ok || len(g) != 0 {
 		t.Errorf("empty axes must be [], got %v", rt)
 	}
@@ -173,6 +177,9 @@ func TestEnvDescribe_JSON(t *testing.T) {
 	env, _ = m["environment"].(map[string]any)
 	if c, ok := env["conditions"].([]any); !ok || len(c) != 0 {
 		t.Errorf("conditions must be []: %v", env)
+	}
+	if d, ok := env["descriptions"].(map[string]any); !ok || len(d) != 0 {
+		t.Errorf("descriptions must be {}: %v", env)
 	}
 	for _, k := range []string{"namespace", "status", "description"} {
 		if v, ok := env[k]; !ok || v != "" {

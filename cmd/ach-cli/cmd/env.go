@@ -195,6 +195,8 @@ type envObjectView struct {
 	Status      string                 `json:"status"`
 	Description string                 `json:"description"`
 	Conditions  []render.ConditionView `json:"conditions"`
+	// Descriptions are the context items' own texts: kind → name → text.
+	Descriptions map[string]map[string]string `json:"descriptions"`
 }
 
 type runtimeView struct {
@@ -224,7 +226,11 @@ func newEnvDescribeView(env render.EnvView, h *render.HydrateView) envDescribeVi
 	v := envDescribeView{Environment: envObjectView{
 		Name: env.Name, Namespace: env.Namespace, Status: env.Status,
 		Description: env.Description, Conditions: orEmpty(env.Conditions),
+		Descriptions: env.Descriptions,
 	}}
+	if env.Descriptions == nil {
+		v.Environment.Descriptions = map[string]map[string]string{}
+	}
 	if h != nil {
 		v.Runtime = &runtimeView{
 			Models: orEmpty(h.Runtime.Models), MCPServers: orEmpty(h.Runtime.MCPServers),

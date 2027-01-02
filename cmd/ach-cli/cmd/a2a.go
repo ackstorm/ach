@@ -11,6 +11,8 @@ import (
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
+
+	"github.com/ackstorm/ach/internal/cli/render"
 )
 
 func newA2ACmd() *cobra.Command {
@@ -48,7 +50,7 @@ func newA2AListCmd() *cobra.Command {
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			_, _ = fmt.Fprintln(w, "NAME\tENVIRONMENT\tDESCRIPTION")
 			for _, t := range targets {
-				_, _ = fmt.Fprint(w, plain(fmt.Sprintf("%s\t%s\t%s\n",
+				_, _ = fmt.Fprint(w, render.Plain(fmt.Sprintf("%s\t%s\t%s\n",
 					t.Name, environmentCell(t.Environments), shortDescription(t.Description))))
 			}
 			return w.Flush()

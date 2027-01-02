@@ -7,6 +7,9 @@ import (
 	"sort"
 	"strings"
 	"text/tabwriter"
+	"unicode"
+
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/ackstorm/ach/internal/cli/config"
 )
@@ -223,7 +226,7 @@ func FormatEnvDescribe(env EnvView, h *HydrateView, hydrateAvailable bool) strin
 		_ = tw.Flush()
 	}
 	if env.Description != "" {
-		_, _ = fmt.Fprintf(&sb, "Description:\n  %s\n", strings.ReplaceAll(env.Description, "\n", "\n  "))
+		_, _ = fmt.Fprintf(&sb, "Description:\n  %s\n", strings.ReplaceAll(Plain(env.Description), "\n", "\n  "))
 	}
 
 	if !hydrateAvailable || h == nil {
@@ -291,13 +294,25 @@ func FormatEnvDescribe(env EnvView, h *HydrateView, hydrateAvailable bool) strin
 	return sb.String()
 }
 
+// Plain drops escape sequences and control characters, except line breaks and
+// tabs, from text a server wrote: printed raw it could clear the screen or set
+// the clipboard.
+func Plain(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && r != '\n' && r != '\t' {
+			return -1
+		}
+		return r
+	}, ansi.Strip(s))
+}
+
 // maxShortText is the width of a description in a table, in runes.
 const maxShortText = 120
 
 // ShortText joins the lines of a description and cuts it on a word to fit a
 // table, with "…" where text is missing.
 func ShortText(s string) string {
-	s = strings.Join(strings.Fields(s), " ")
+	s = strings.Join(strings.Fields(Plain(s)), " ")
 	r := []rune(s)
 	if len(r) <= maxShortText {
 		return s

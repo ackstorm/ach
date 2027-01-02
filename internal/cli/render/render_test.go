@@ -250,7 +250,7 @@ func TestFormatEnvDescribe_ItemDescriptions(t *testing.T) {
 	if out := FormatEnvDescribe(env, h, true); strings.Contains(out, "DESCRIPTION") {
 		t.Errorf("empty column:\n%s", out)
 	}
-	env.Descriptions = map[string]map[string]string{"skill": {"pdf": "Reads\nPDF files."}}
+	env.Descriptions = map[string]map[string]string{"skill": {"pdf": "Reads\n\x1b]52;c;eA==\aPDF files."}}
 	if out := FormatEnvDescribe(env, h, true); !strings.Contains(out, "u            Reads PDF files.") {
 		t.Errorf("no description:\n%s", out)
 	}

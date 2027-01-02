@@ -1871,6 +1871,9 @@ func TestCommit_Only_MergesStateInsteadOfReplacing(t *testing.T) {
 	if _, err := c.run(context.Background()); err != nil {
 		t.Fatalf("c.run = %v", err)
 	}
+	if id := store.savedFile.Adapter.ID; id != c.opts.Platform {
+		t.Errorf("state names tool %q, want %q", id, c.opts.Platform)
+	}
 	got := map[string]bool{}
 	for _, e := range append(store.savedFile.Plugins, store.savedFile.Skills...) {
 		got[e.Source] = true

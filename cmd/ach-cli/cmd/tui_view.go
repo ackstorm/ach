@@ -470,7 +470,7 @@ func tuiDescription(text string, w int) []string {
 }
 
 func tuiWrap(text string, w int) []string {
-	lines := strings.Split(ansi.Wordwrap(strings.Join(strings.Fields(text), " "), max(10, w), ""), "\n")
+	lines := strings.Split(ansi.Wordwrap(strings.Join(strings.Fields(render.Plain(text)), " "), max(10, w), ""), "\n")
 	for i, l := range lines {
 		lines[i] = tuiPaint(dim, l)
 	}

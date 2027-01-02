@@ -49,6 +49,19 @@ func Set(dir string, entries []string) (bool, error) {
 	return true, nil
 }
 
+// Add puts entry in the ach-cli block of <dir>/.gitignore, keeping the others.
+func Add(dir, entry string) error {
+	return state.RewriteFile(filepath.Join(dir, ".gitignore"), 0o644, func(orig []byte) ([]byte, bool, error) {
+		lines := splitLines(string(orig))
+		entries := []string{entry}
+		if before, after, ok := cutBlock(lines); ok {
+			entries = append(entries, lines[len(before)+1:len(lines)-len(after)-1]...)
+		}
+		next := render(string(orig), entries)
+		return []byte(next), next != string(orig), nil
+	})
+}
+
 // render returns orig with the managed block holding exactly entries.
 func render(orig string, entries []string) string {
 	before, after, hadBlock := cutBlock(splitLines(orig))

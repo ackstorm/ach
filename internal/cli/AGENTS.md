@@ -445,6 +445,10 @@ can carry the uninstalled Environment's key.
 holds no key, so only `.ach/` is listed. With no state file left under `.ach/`
 the block goes, and the file too when nothing else is in it.
 
+`publishRuntimeFile` adds a file with a key to the block (`gitignore.Add`)
+before it writes the file, so an install that fails later leaves no key that
+`git add` would take.
+
 `gitignore.Set` writes the block, keeps every other line verbatim, does not
 rewrite an unchanged file, and anchors each entry (`/.mcp.json`): a bare name
 would also ignore a plugin's own `plugins/<name>/.mcp.json`. Callers, PROJECT

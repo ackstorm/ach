@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/ackstorm/ach/internal/cli/render"
 )
 
 // schemaField is one key of a JSON object, in the order the server sent it.
@@ -112,7 +114,7 @@ func writeMCPTool(out io.Writer, tool *mcp.Tool) error {
 		_, _ = fmt.Fprintln(w)
 		writeConstraints(w, "", rest)
 	}
-	_, err = io.WriteString(out, plain(w.String()))
+	_, err = io.WriteString(out, render.Plain(w.String()))
 	return err
 }
 

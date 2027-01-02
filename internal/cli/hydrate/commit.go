@@ -1194,6 +1194,7 @@ func (c *commit) composeNextState(existing *state.File, m *manifest.Manifest, re
 			return next
 		}
 		fresh := *it.bucket(&state.File{Plugins: pluginsSectionFromRender(render), Skills: skillsSectionFromRender(render)})
+		next.Adapter.ID = platformID
 		b := it.bucket(next)
 		*b = slices.DeleteFunc(slices.Clone(*b), func(e state.FileEntry) bool {
 			return it.owns(e, next.Environment) ||

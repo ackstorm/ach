@@ -206,7 +206,7 @@ func writeSearch(cmd *cobra.Command, o outputFlag, hits []*searchHit) error {
 	_, _ = fmt.Fprintln(tw, "KIND\tNAME\tENVIRONMENT\tDESCRIPTION")
 	installable := false
 	for _, h := range hits {
-		_, _ = fmt.Fprint(tw, plain(fmt.Sprintf("%s\t%s\t%s\t%s\n",
+		_, _ = fmt.Fprint(tw, render.Plain(fmt.Sprintf("%s\t%s\t%s\t%s\n",
 			h.Kind, h.Name, environmentCell(h.Environments), h.Description)))
 		installable = installable || h.Kind == string(kindPlugin) || h.Kind == string(kindSkill) || h.Kind == kindMCP
 	}

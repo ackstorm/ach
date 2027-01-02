@@ -18,7 +18,8 @@ ach-cli search <words...>                      # find anything across all of the
   need the description and runtime.
 - `-o json` on `environment list`, `search` and `environment describe` gives output you can parse.
   `environment describe -o json` prints `{"environment","runtime","context"}`: the environment's
-  `name`, `namespace`, `status`, `description` and `conditions` (`[]` when none), then the
+  `name`, `namespace`, `status`, `description`, `conditions` (`[]` when none) and `descriptions`
+  (kind → item → what it is for, `{}` when none), then the
   runtime and context lists the table shows. `runtime` and `context` are `null` when the
   content lookup is unavailable or skipped with `--metadata-only`.
 

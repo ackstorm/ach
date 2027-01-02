@@ -61,6 +61,7 @@ import (
 	"github.com/ackstorm/ach/internal/cli/conflict"
 	"github.com/ackstorm/ach/internal/cli/exit"
 	"github.com/ackstorm/ach/internal/cli/extract"
+	"github.com/ackstorm/ach/internal/cli/gitignore"
 	"github.com/ackstorm/ach/internal/cli/hash"
 	"github.com/ackstorm/ach/internal/cli/httpclient"
 	"github.com/ackstorm/ach/internal/cli/manifest"
@@ -1354,6 +1355,11 @@ func (d *adapterDispatcherImpl) publishRuntimeFile(fw adapter.FileWrite, s *stat
 	var prior *state.FileEntry
 	if s != nil {
 		prior = findEntry(s.Adapter.Files, fw.Path)
+	}
+	// Ignored before it is written: a run that fails later must not leave a key
+	// in a file git would add. step12bGitignore reports a failure to write it.
+	if !d.global && !d.dryRun && !filepath.IsAbs(fw.Path) && plaintextKey.Match(fw.Content) {
+		_ = gitignore.Add(toolRoot, filepath.ToSlash(fw.Path))
 	}
 	return d.publishFile(fw, prior, toolRoot)
 }
