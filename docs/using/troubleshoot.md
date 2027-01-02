@@ -17,12 +17,12 @@ request line and its headers, with credentials redacted.
 |---|---|---|
 | 0 | Success | |
 | 1 | Any other error: wrong usage, a missing or malformed credential, a server that cannot be reached, a refused request | Read the message |
-| 2 | Hydrate would overwrite a file you edited | See [A file you edited blocks hydrate](#a-file-you-edited-blocks-hydrate) |
+| 2 | The install would overwrite a file you edited | See [A file you edited blocks the install](#a-file-you-edited-blocks-the-install) |
 | 3 | Not authorized: the sign-in or key was rejected, or you have no access to that Environment or admin command | Sign in again; if that does not help, a platform admin grants the access |
-| 4 | The record under `.ach/` names another Environment than the one you asked for | Hydrate the Environment the folder holds, or pass `--force` |
+| 4 | The record under `.ach/` names another Environment than the one you asked for | Install the Environment the folder holds, or pass `--force` |
 | 5 | The record under `.ach/`, or the server's answer, has a format this `ach-cli` does not know | Run `ach-cli upgrade`. `--force` rewrites the local record |
 | 6 | The server answered that it is unavailable; for `whoami`, `refresh` and `upgrade`, also a server that cannot be reached | Retry |
-| 7 | Hydrate, or a `local` install or update, would replace a file that `ach-cli` did not install | See [A file of your own is in the way](#a-file-of-your-own-is-in-the-way) |
+| 7 | An install, or a `local` update, would replace a file that `ach-cli` did not install | See [A file of your own is in the way](#a-file-of-your-own-is-in-the-way) |
 | 8 | `~/.config/ach/config.yaml`, or a record under `.ach/`, cannot be read or written | Check the file and its permissions |
 
 `launch` exits with the tool's own code once the tool has started.
@@ -49,14 +49,14 @@ group, run `ach-cli refresh` and wait a few seconds.
 ## `ach-cli X is older than the server (Y)`
 
 Run `ach-cli upgrade`. Commands usually keep working until you do. An
-`unknown field` error from hydrate has the same cause.
+`unknown field` error from the install has the same cause.
 
 ## `another ach-cli is running on this workspace`
 
-A hydrate is still running in that folder. Wait for it, or pass
+An install is still running in that folder. Wait for it, or pass
 `--lock-timeout 2m` to wait up to that long.
 
-## `refusing to hydrate`, or `path leaves the workspace`
+## `refusing to install`, or `path leaves the workspace`
 
 A path in the folder is a symbolic link that leads outside it, for example a
 `.claude` or `.mcp.json` linked to another directory. Remove the link or
@@ -70,9 +70,9 @@ The folder has no tool configuration yet, or has several. Pass
 `--target <tool>`, or set `ACH_TARGET` (for example
 `export ACH_TARGET="opencode,codex"`) to use the same tools in every folder.
 
-## `nothing hydrated in this folder yet`
+## `nothing installed in this folder yet`
 
-`environment hydrate` or `launch --update-environments` ran without an
+`environment install` or `launch --update-environments` ran without an
 Environment name in a folder that holds none. Name one, or create the folder with
 `ach-cli environment clone <environment>`.
 
@@ -82,9 +82,9 @@ By default each file is installed under its plugin's name, so both stay.
 `--conflict skip` and `--conflict overwrite` keep one of them;
 `--conflict refuse` stops with an error.
 
-## A file you edited blocks hydrate
+## A file you edited blocks the install
 
-Hydrate names the file and exits 2. When you update a whole folder with no
+The install names the file and exits 2. When you update a whole folder with no
 Environment name, it reports the failure per Environment and exits 1. Keep
 your edit and leave it, or pass `--force` to replace the file with the
 Environment's version. `ach-cli environment status` lists the files you
@@ -94,15 +94,15 @@ edited.
 
 A plugin or skill would write a file that already exists, with other content,
 and that `ach-cli` did not install: an agent, command or skill of your own
-with the same name, or one another tool put there. Hydrate,
+with the same name, or one another tool put there. `ach-cli environment install`,
 `ach-cli local plugin install` and `ach-cli local plugin update` (and the
 `skill` forms) name the file, leave it as it is and exit 7. Move or rename
 your file, or pass `--force` to replace it with the installed version, then
 run the command again.
 
-The first hydrate of an Environment also stops this way when another
+The first install of an Environment also stops this way when another
 Environment in the same folder (or with `-g`) installed the same plugin at an
-older version: hydrate that Environment first, then this one.
+older version: install that Environment first, then this one.
 
 ## Budget exceeded
 

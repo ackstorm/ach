@@ -11,7 +11,7 @@
 > **service/domain** failure mode; add generic workflow ones to `CLAUDE.md`
 > (Documentation-hygiene rule).
 
-### ❌ `downloadUrl` from /platform/hydrate returns 404
+### ❌ `downloadUrl` from /platform/install returns 404
 ```bash
 curl https://ach.local.test/content/instruction/foo
 # HTTP 404 (or no handler registered at all → chi 404)
@@ -30,7 +30,7 @@ kubectl -n ach-system exec deploy/ach-operator \
 ```
 WHY IT FAILS: Pre-`feat/content-service-routes` builds shipped a
 `/healthz`-only stub. The Service is healthy, the Pod is Ready, the
-hydrate URLs look right — and every GET 404s because the route doesn't
+install URLs look right — and every GET 404s because the route doesn't
 exist. Fix is a rolling image update; no data migration.
 
 ### ❌ OAuth login ends on `400 this browser did not start the authorization request`
@@ -71,12 +71,12 @@ WHY: registration is anonymous and Dex signs a logged-in user in silently, so
 any `https` redirect host could collect a victim's authorization code (review
 #1, 2026-10-09). Only list hosts you trust with your users' codes.
 
-### ❌ `ach-cli environment hydrate` from an OAuth profile: `extract content instruction/...: 400 invalid_key_format: malformed bearer key`
+### ❌ `ach-cli environment install` from an OAuth profile: `extract content instruction/...: 400 invalid_key_format: malformed bearer key`
 ```bash
-ach-cli environment hydrate demo          # profile logged in via `ach-cli login` (OAuth)
-# /platform/hydrate succeeds, then the first /content/<kind>/<name> GET 400s
+ach-cli environment install demo          # profile logged in via `ach-cli login` (OAuth)
+# /platform/install succeeds, then the first /content/<kind>/<name> GET 400s
 ```
-✅ Content-service must verify the OAuth access token hydrate sends in
+✅ Content-service must verify the OAuth access token install sends in
 `x-ach-key`. Check the `content-service` container carries
 `ACH_JWT_SECRET_DIR=/etc/ach/jwt` and the `jwt-signing-keys` mount
 (operator Pod sidecar by default; the `ach-content-service` Deployment
@@ -88,7 +88,7 @@ WHY IT FAILS: the content-service authn gate accepts a `pk_`/`ek_` prefix
 or a compact JWS, and the JWS is resolved by the keystore OAuth resolver
 against the mounted signing seed — with the mount absent (chart <
 v0.9.0) the token cannot be verified; since 0.9.6 the chart always mounts
-it and content-service refuses to start without `ACH_JWT_SECRET_DIR`. A `pk_`/`ek_` hydrate is unaffected. Found by the pre-v0.9.0
+it and content-service refuses to start without `ACH_JWT_SECRET_DIR`. A `pk_`/`ek_` install is unaffected. Found by the pre-v0.9.0
 binary smoke; the forwarder + platform-api had the resolver, the
 content-service did not.
 
@@ -153,7 +153,7 @@ POST returns `409 conflict_with_kubernetes_object`. Manage operator-owned
 operator-owned — that is the intended round-trip, not data loss. To re-open an
 object for UI editing, `kubectl delete` the CR (the operator removes the row);
 a fresh UI POST then creates a new `origin='ui'` draft.
-WHY: a UI draft has NULL status conditions (not `Available`), so hydrate will
+WHY: a UI draft has NULL status conditions (not `Available`), so install will
 not serve it until the operator reconciles the applied CR. Set
 `ACH_DISABLE_UI_WRITES=true` to disable the write path entirely
 (every write → `403 ui_writes_disabled`).
@@ -304,13 +304,13 @@ plugin with only `commands/`/`agents/`/`skills/`/`hooks/`/`output-styles/`/
 `UpstreamInvalid` therefore means none of those were found at the tar root.
 
 `verifyPluginContents` / `verifySkillContents` ALSO walk the WHOLE tar and
-reject (same `UpstreamInvalid` reason) any entry the CLI hydrate extractor
+reject (same `UpstreamInvalid` reason) any entry the CLI install extractor
 refuses under every policy — path traversal (`../`, absolute, `.//../` , `\`,
 `C:\`), hardlinks, device/fifo nodes, unknown typeflags, pax-injected paths, or
 an out-of-tree symlink target — plus archives over the operator walk caps
 (`maxVerifyEntries` / `maxVerifyDecompressedBytes`, a bomb guard). So
 `UpstreamInvalid` here means EITHER "no recognized component" OR "the tar
-carries an entry/shape hydrate would reject" (F3). In-tree symlinks are allowed.
+carries an entry/shape the install would reject" (F3). In-tree symlinks are allowed.
 
 ✅ Verify the entry `source` resolves to the **plugin root** (where the
 convention dirs live), not a parent dir or a docs-only directory; and that the
@@ -405,7 +405,7 @@ hand out a key believing it is protected. Check
 `ach-cli admin list guardrails` for the exact name.
 
 **Scope of that barrier:** it blocks NEW key minting only. Existing
-`ek_` keys keep serving unprotected, hydrate still returns the
+`ek_` keys keep serving unprotected, install still returns the
 manifest, and the forwarder still proxies — none of those read
 Environment conditions. Removals still land while the name is unresolved
 (see the previous entry). Fix the name; there is no revocation path for
@@ -519,9 +519,9 @@ key is fail-open on models. Fix per key: have the user re-login via
 `ach-cli login` to mint a fresh, properly-shelled `pk_`, then
 revoke the old one (`ach-cli keys revoke <pkid_…>` or an admin force-revoke).
 
-### ❌ Hydrate output ≠ examples/hydrate.json ✅ Normalize golden against cluster base URL
+### ❌ Install output ≠ examples/hydrate.json ✅ Normalize golden against cluster base URL
 ```bash
-./bin/ach-cli environment hydrate demo > /tmp/hydrate-test.json
+./bin/ach-cli environment install demo > /tmp/hydrate-test.json
 diff -u /tmp/hydrate-test.json examples/hydrate.json
 # --- /tmp/hydrate-test.json
 # +++ examples/hydrate.json
@@ -553,11 +553,11 @@ Two remedies, in preference order:
    response shape legitimately changed — new field, schemaVersion bump, an
    Environment fixture edit):
    ```bash
-   ./bin/ach-cli environment hydrate demo > examples/hydrate.json
+   ./bin/ach-cli environment install demo > examples/hydrate.json
    git diff examples/hydrate.json   # audit — should be the intended shape change
    ```
 
-WHY IT FAILS: the hydrate command emits the response body verbatim via
+WHY IT FAILS: the install command emits the response body verbatim via
 `io.Copy` (no re-encoding); the only intentional cross-cluster transform is
 the base URL (scheme + host) on each `downloadUrl`/`endpoint`. A raw
 byte-for-byte compare without normalization trips on any cluster topology
@@ -568,7 +568,7 @@ phantom regression.
 
 ### ❌ `--global` content landed somewhere the agent doesn't read it
 
-**Symptom:** `ach-cli environment hydrate --global` / `skill install --global` reports
+**Symptom:** `ach-cli environment install --global` / `skill install --global` reports
 success, but the agent CLI never sees the skill/MCP server.
 
 **Cause A — the var was not exported to ach-cli.** ach-cli READS the tool's
@@ -576,7 +576,7 @@ config-dir var; it never sets it. If you run your agent under a redirected
 profile (e.g. `ackstorm/agent-profile`) but the var is not set in the shell that
 runs ach-cli, ach-cli writes to `$HOME` while the agent reads the profile dir.
 Check: `env | grep -E 'CLAUDE_CONFIG_DIR|CODEX_HOME|PI_CODING_AGENT_DIR|XDG_CONFIG_HOME'`.
-Fix: export the var in the same shell (or via direnv) before hydrating.
+Fix: export the var in the same shell (or via direnv) before installing.
 
 **Cause B — the value is relative.** A relative value is deliberately ignored
 and ach-cli falls back to `$HOME`. Use an absolute path.
@@ -587,22 +587,22 @@ config prefix redirects. `CODEX_HOME` does NOT move `.agents/skills/**`, and
 `internal/cli/CLAUDE.md` "Global-scope root resolution".
 
 **Orphans after switching profiles.** Changing the var between runs leaves the
-previously written files at the OLD location — a plain `environment hydrate` writes the
-new copies and forgets the old entries. Remedy: run `ach-cli environment hydrate --sync`
+previously written files at the OLD location — a plain `environment install` writes the
+new copies and forgets the old entries. Remedy: run `ach-cli environment install --sync`
 (prunes the old destinations), or `ach-cli environment uninstall <name>` BEFORE
 switching the variable.
 
-### ❌ `ach-cli environment hydrate` exits 1 "environment is required" ✅ pass the positional `<name>` (engine namespaces state by env)
-The hydrate ENGINE namespaces its `<ach-dir>` by Environment in BOTH scopes
+### ❌ `ach-cli environment install` exits 1 "environment is required" ✅ pass the positional `<name>` (engine namespaces state by env)
+The install ENGINE namespaces its `<ach-dir>` by Environment in BOTH scopes
 (`<cwd>/.ach/<environment>/` in project scope, `$HOME/.ach/<environment>/` under
 `--global`) per CLI spec §8.1. So the positional `<name>` (or `ACH_ENVIRONMENT`) is
 REQUIRED for any single-env engine run — including the `ek_` credential path, which
 used to treat it as optional. Two exemptions: `--raw` (it short-circuits before the
-engine), and a **bare** `ach-cli environment hydrate` (no `<name>`, no `ACH_ENVIRONMENT`)
-inside a folder that already has `.ach/<env>/`: it re-hydrates each recorded
+engine), and a **bare** `ach-cli environment install` (no `<name>`, no `ACH_ENVIRONMENT`)
+inside a folder that already has `.ach/<env>/`: it updates each recorded
 Environment best-effort (exit ≠0 if any fails).
 
-Two Environments hydrated into ONE project therefore get isolated caches +
+Two Environments installed into ONE project therefore get isolated caches +
 state (`.ach/<envA>/`, `.ach/<envB>/`) and DON'T clobber each other. NOTE: the
 adapter-native projection (`.claude/`, `.codex/`, …) is single-path by
 construction — agents read fixed config locations — so two Environments UNION in
@@ -610,8 +610,8 @@ the same `.claude/` (each surgically tracked + independently uninstallable via
 `ach-cli environment uninstall <env>`).
 
 A pre-namespacing flat `<cwd>/.ach/state.json` (or a pre-per-platform
-`.ach/<env>/state.json`) is NOT migrated any more and is ignored: re-hydrate
-from scratch. `ach-cli environment status`
+`.ach/<env>/state.json`) is NOT migrated any more and is ignored: install
+again from scratch. `ach-cli environment status`
 with no `<env>` argument (project scope) enumerates ALL `.ach/<env>/` so a
 multi-env project lists every installed set.
 
@@ -701,7 +701,7 @@ but carries a JSON `environment_not_found` envelope, not chi's plain
 (no `RedirectSlashes`) will not match a slash-less `/mcp/<name>` against a
 `/{name}/*`-only route. If a bare `/mcp/<name>` 404s, that bare route
 regressed — `TestRouteAcceptsBareAndSubpathNames` guards it.
-WHY IT FAILS: hydrate writes the endpoint as the bare `…/mcp/<name>`
+WHY IT FAILS: the install writes the endpoint as the bare `…/mcp/<name>`
 (`internal/platformapi/hydrate/handler.go`); MCP clients POST exactly that.
 A `/{name}/*`-only table drops it at the router. Same applies to `/a2a/<name>`.
 
@@ -787,7 +787,7 @@ instead is the row's LiteLLM key gone — the user's next ACH sign-in re-mints i
 
 ### ❌ OAuth (Claude Code / Codex / opencode): 401 with `WWW-Authenticate` on every request
 
-An entry hydrate wrote with a personal session names `ach-cli token`: run
+An entry the install wrote with a personal session names `ach-cli token`: run
 `ach-cli whoami` as the same user, check `ach-cli` is on the tool's `PATH`, that the
 folder is trusted (Claude Code) and that opencode is 2.6.0 or later. An entry with no
 such command carries **no credential** by design (the OAuth front door): the first
@@ -796,7 +796,7 @@ request gets
 and the tool must be told to act on it once — `claude mcp login <name>`,
 `codex mcp login <name>`, `opencode mcp auth <name>`. None of the three
 opens a browser mid-session. If the entry carries an `Authorization` header
-or an empty `x-ach-key` (hand-edited, or a pre-OAuth hydrate), remove it:
+or an empty `x-ach-key` (hand-edited, or a pre-OAuth install), remove it:
 Claude Code disables its OAuth fallback when a credential header is
 configured.
 
@@ -1049,7 +1049,7 @@ and LiteLLM's MCP gateway guards it two ways (full analysis: jwt-forwarder.md
    `/mcp/{subpath}` for non-admin keys. A trailing slash (`/mcp/<n>/`) or deeper
    subpath (`/mcp/<n>/mcp`) misses it → `_raise_admin_only_route_exception` →
    `500`. ✅ The Director collapses the upstream path to the bare `/mcp/<server>`
-   (`mcpServerPath`, `proxy.go`); hydrate already writes the bare URL. If a `500`
+   (`mcpServerPath`, `proxy.go`); install already writes the bare URL. If a `500`
    reappears, confirm the Director normalization is intact
    (`TestDirector_McpPathNormalizedToBareServer`).
 2. **Object-permission** (`200` body `"User not allowed to call this tool"`). The
@@ -1438,8 +1438,8 @@ reaches OpenCode v1 only: a v2 plugin cannot set it. OpenChamber ignores both an
 Expected after `opencode auth login https://<ach>` + `opencode auth login <provider>`
 + `opencode service restart`: `opencode models` lists only `<provider>/*`.
 `/clients/opencode/config` carries no MCP servers (since 2026-10-08): `opencode mcp list`
-shows only what a hydrated Environment wrote (`ach-cli environment hydrate <env> --target opencode`,
-`-g` or `--dir`), so an empty list there means nothing was hydrated, not a login fault.
+shows only what an installed Environment wrote (`ach-cli environment install <env> --target opencode`,
+`-g` or `--dir`), so an empty list there means nothing was installed, not a login fault.
 Observed 2026-09-29, three separate causes:
 
 - **Right after the restart.** The service loads the plugin, which then fetches the
@@ -1555,7 +1555,7 @@ same as `RefreshTTL` (720h).
 A LiteLLM user created out-of-band (token-factory) with `user_id=<email>` but a
 NULL `user_email` was invisible to `UserInfoByEmail` (`/user/info?user_email=`
 answers the `default_user_id` placeholder, `/user/list?user_email=` has no
-match) → zero teams everywhere (environment list, hydrate, `ek_` create, forwarder
+match) → zero teams everywhere (environment list, install, `ek_` create, forwarder
 `/mcp`/`/a2a` precheck). `UserInfoByEmail` now asks
 `/user/info?user_id=<email>` FIRST (one round-trip for every ACH-provisioned
 user, where the email chain costs three), trusting only an answer for exactly

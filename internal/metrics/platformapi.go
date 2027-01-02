@@ -22,7 +22,7 @@ func NewPlatformAPICollectors(reg prometheus.Registerer) *PlatformAPICollectors 
 	c := &PlatformAPICollectors{
 		HydrateDuration: prometheus.NewHistogram(prometheus.HistogramOpts{
 			Name:    "ach_platform_api_hydrate_duration_seconds",
-			Help:    "POST /platform/hydrate handler duration seconds (Hub §18.5).",
+			Help:    "POST /platform/install handler duration seconds (Hub §18.5).",
 			Buckets: prometheus.DefBuckets,
 		}),
 		KeyExchangeRejected: prometheus.NewCounterVec(prometheus.CounterOpts{

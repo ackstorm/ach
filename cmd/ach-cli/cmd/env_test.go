@@ -45,14 +45,14 @@ func executeEnv(t *testing.T, args ...string) (string, string, exit.Code, error)
 	return executeCommand(t, newEnvCmd(), args...)
 }
 
-// TestEnv_Reparent_HydrateStatusUninstall asserts the Phase 2.3 clean
-// break: hydrate / status / uninstall resolve UNDER the `environment` parent and
+// TestEnv_Reparent_InstallStatusUninstall asserts the Phase 2.3 clean
+// break: install / status / uninstall resolve UNDER the `environment` parent and
 // the old top-level names are gone from rootCmd.
-func TestEnv_Reparent_HydrateStatusUninstall(t *testing.T) {
+func TestEnv_Reparent_InstallStatusUninstall(t *testing.T) {
 	parent := newEnvCmd()
 
 	// Each reorged child must resolve under `environment`.
-	for _, name := range []string{"hydrate", "status", "uninstall"} {
+	for _, name := range []string{"install", "status", "uninstall"} {
 		var found bool
 		for _, sub := range parent.Commands() {
 			if sub.Name() == name {
@@ -68,7 +68,7 @@ func TestEnv_Reparent_HydrateStatusUninstall(t *testing.T) {
 	// The old top-level names must NOT resolve on rootCmd. cobra's Find
 	// returns the root command itself (with the token as a leftover arg)
 	// when no matching subcommand exists.
-	for _, name := range []string{"hydrate", "list", "uninstall"} {
+	for _, name := range []string{"install", "list", "uninstall"} {
 		c, _, err := rootCmd.Find([]string{name})
 		if err == nil && c != nil && c.Name() == name {
 			t.Errorf("top-level `%s` still resolves on rootCmd; want clean break", name)
@@ -313,7 +313,7 @@ func TestEnv_Describe_HappyPath(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"name": "demo"})
 	})
-	mux.HandleFunc("/platform/hydrate", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/platform/install", func(w http.ResponseWriter, r *http.Request) {
 		atomic.AddInt32(&hydrateCalls, 1)
 		// Verify body shape.
 		var body map[string]string
@@ -381,7 +381,7 @@ func TestEnv_Describe_403_GracefulFallback(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"name": "demo"})
 	})
-	mux.HandleFunc("/platform/hydrate", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/platform/install", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusForbidden)
 		_ = json.NewEncoder(w).Encode(map[string]any{
@@ -422,7 +422,7 @@ func TestEnv_Describe_MetadataOnly(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"name": "demo"})
 	})
-	mux.HandleFunc("/platform/hydrate", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/platform/install", func(w http.ResponseWriter, _ *http.Request) {
 		atomic.AddInt32(&hydrateCalls, 1)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusInternalServerError)

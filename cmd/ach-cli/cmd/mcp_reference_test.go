@@ -15,7 +15,7 @@ import (
 func TestMCPCommandReferences(t *testing.T) {
 	credTestEnv(t)
 	mux := http.NewServeMux()
-	mux.HandleFunc("/platform/hydrate/version", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/platform/install/version", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"environment":"sales","items":[{"kind":"mcp","name":"crm"},{"kind":"mcp","name":"crm.eu"}]}`))
 	})
 	mux.HandleFunc("/v1/mcp/server", func(w http.ResponseWriter, _ *http.Request) {

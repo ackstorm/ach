@@ -462,7 +462,7 @@ type PlannedWrite struct {
 // The adapter must be registered (via blank-import of its subpackage) and
 // implement route.RuleProvider. Returns an empty slice (no error) when the
 // adapter has no projection rules. A non-empty plugin namespaces the plugin's
-// commands and skills with its name, exactly as `environment hydrate` does; a
+// commands and skills with its name, exactly as `environment install` does; a
 // standalone skill passes "".
 func Project(stageDir, adapterID, plugin string) ([]PlannedWrite, error) {
 	ad, ok := adapter.Lookup(adapterID)

@@ -868,7 +868,7 @@ func testPhase7Sc4SafeExtractMalicious(t *testing.T) {
 // production test seam. It serves `archive` (with the canonical
 // application/gzip Content-Type the real Content Service sends) for every
 // GET /content/{kind}/{name}, and reverse-proxies all other requests —
-// notably the POST /platform/hydrate manifest call — to the live
+// notably the POST /platform/install manifest call — to the live
 // platform-api at `upstream`.
 //
 // Pointing the seeded deployment URL at this server splits the two paths:
@@ -905,7 +905,7 @@ func phase7PoisonedContentServer(t *testing.T, upstream string, archive []byte) 
 // path at a poisoned reverse-proxy server (phase7PoisonedContentServer)
 // serving the malicious fixture, and runs a real hydrate. The engine's
 // extract package must reject the archive on the first SAFE-01 violation,
-// exit non-zero, and write zero files under output. The /platform/hydrate
+// exit non-zero, and write zero files under output. The /platform/install
 // manifest is proxied to the live platform-api, so this exercises the
 // engine's true fetch → extract integration end-to-end — no production
 // test seam, no skip fallback.
@@ -1421,7 +1421,7 @@ func testPhase7Sc4AutoClaimRotatedCredentialOwnedByCurrent(t *testing.T) {
 	}
 }
 
-// TestHydrateOnly_InstallThenUninstallOnePlugin: `environment hydrate --only
+// TestHydrateOnly_InstallThenUninstallOnePlugin: `environment install --only
 // plugin/caveman` writes that plugin's files and nothing else (no other
 // plugin/skill, no runtime config), `environment status` lists it, and `env
 // uninstall --only plugin/caveman` removes it again — the state file goes

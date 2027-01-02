@@ -50,7 +50,7 @@ func TestEnvironmentGroups(t *testing.T) {
 		t.Fatalf("chat on an untagged model: status=200, want refused")
 	}
 
-	req, err := http.NewRequest(http.MethodPost, base+"/platform/hydrate", strings.NewReader(`{"environment":"env-groups"}`))
+	req, err := http.NewRequest(http.MethodPost, base+"/platform/install", strings.NewReader(`{"environment":"env-groups"}`))
 	if err != nil {
 		t.Fatalf("hydrate: new request: %v", err)
 	}

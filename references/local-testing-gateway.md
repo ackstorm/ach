@@ -70,7 +70,7 @@ kubectl apply -f test/e2e/cluster/03-test-backends/ach-local-gateway.yaml
 > e2e cluster: the devtools container maps it to `127.0.0.1` (`scripts/dev.sh`
 > `--add-host`), and inside the cluster CoreDNS rewrites it to the
 > `ach-local-gateway` Service on port 8080 (`coredns-rewrite.yaml`). That is
-> what lets platform-api advertise hydrate download URLs that in-cluster pods can
+> what lets platform-api advertise install download URLs that in-cluster pods can
 > actually fetch. **On the host itself** (outside `./scripts/dev.sh`) add
 > `127.0.0.1 ach.e2e.local` to `/etc/hosts`; plain `localhost:8080` still
 > reaches nginx, but the SSO `__Host-` cookie and Dex callback are registered

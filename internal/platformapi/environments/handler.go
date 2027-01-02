@@ -117,10 +117,19 @@ func ListHandler(deps Deps) http.HandlerFunc {
 			return
 		}
 
+		descriptions, err := deps.Store.Descriptions(ctx)
+		if err != nil {
+			render.Error(w, http.StatusInternalServerError, audit.OutcomeInternalError,
+				"failed to read descriptions", reqID)
+			return
+		}
+
 		page, nextCursor := render.PageWindow(envs, offset, limit)
 		items := make([]store.EnvironmentView, 0, len(page))
 		for _, row := range page {
-			items = append(items, store.RowToView(row))
+			view := store.RowToView(row)
+			view.Describe(descriptions)
+			items = append(items, view)
 		}
 
 		render.JSON(w, http.StatusOK, map[string]any{
@@ -200,7 +209,15 @@ func GetHandler(deps Deps) http.HandlerFunc {
 			return
 		}
 
-		render.JSON(w, http.StatusOK, store.RowToView(*env))
+		descriptions, err := deps.Store.Descriptions(ctx)
+		if err != nil {
+			render.Error(w, http.StatusInternalServerError, audit.OutcomeInternalError,
+				"failed to read descriptions", reqID)
+			return
+		}
+		view := store.RowToView(*env)
+		view.Describe(descriptions)
+		render.JSON(w, http.StatusOK, view)
 	}
 }
 

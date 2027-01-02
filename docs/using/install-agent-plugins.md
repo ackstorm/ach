@@ -6,7 +6,7 @@ They live in a plugin marketplace named `ach`, at the root of the
 
 | Plugin | For | The agent learns to |
 |---|---|---|
-| `ach-cli` | Every user | Sign in, find and hydrate Environments, sign in to MCP servers, manage `ek-` keys, use `ach-cli local` |
+| `ach-cli` | Every user | Sign in, find and install Environments, sign in to MCP servers, manage `ek-` keys, use `ach-cli local` |
 | `ach-gitops` | Platform admins | Write Environments, marketplaces, Plugins, Skills and the other ACH custom resources |
 | `ach-install` | Operators | Install, configure and upgrade the Helm chart |
 
@@ -18,12 +18,12 @@ You need the agent tool installed. The Environment route also needs
 
 ## Through an Environment
 
-If your platform team serves the plugins through an Environment, hydrating it
+If your platform team serves the plugins through an Environment, installing it
 installs them, for every tool ACH supports:
 
 ```bash
 ach-cli search ach-cli --kind plugin         # which Environment has it
-ach-cli environment hydrate <environment> --target <tool>
+ach-cli environment install <environment> --target <tool>
 ```
 
 ## Directly in Claude Code
@@ -48,7 +48,7 @@ Start the tool and ask it to list your ACH Environments. It runs
 ## For platform admins: serve them through ACH
 
 Register the repository as a `PluginMarketplace` and list the plugins in an Environment;
-users then get them with `ach-cli environment hydrate`:
+users then get them with `ach-cli environment install`:
 
 ```yaml
 apiVersion: ach.ackstorm.ai/v1alpha1
@@ -79,6 +79,6 @@ spec:
 Put `ach-cli@ach` in the Environment named by the chart value
 `genai.defaultEnvironment`: OpenCode users get a short bootstrap skill (`<provider>-ach`)
 from `/clients/opencode/config`, which the `/ach-setup` command runs. It installs
-`ach-cli`, signs in and hydrates that Environment, and from there the `ach-cli` plugin
+`ach-cli`, signs in and installs that Environment, and from there the `ach-cli` plugin
 takes over. Keep `ach-gitops` and `ach-install` in the Environments of the people who run
 the platform.

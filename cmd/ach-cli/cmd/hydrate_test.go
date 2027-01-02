@@ -66,7 +66,7 @@ func executeHydrateEngine(t *testing.T, args ...string) (string, string, exit.Co
 }
 
 // hydrateMockServer spins up an httptest.NewTLSServer that records the
-// last request and serves the canonical hydrate JSON on /platform/hydrate.
+// last request and serves the canonical hydrate JSON on /platform/install.
 // Returns the server (caller closes), a *int32 counter, and a *string
 // captured x-ach-key header value.
 type hydrateMock struct {
@@ -88,7 +88,7 @@ func newHydrateMock(t *testing.T, body []byte) *hydrateMock {
 		buf := make([]byte, 4096)
 		n, _ := r.Body.Read(buf)
 		body0 = string(buf[:n])
-		if r.URL.Path != "/platform/hydrate" || r.URL.Query().Get("intent") != "describe" {
+		if r.URL.Path != "/platform/install" || r.URL.Query().Get("intent") != "describe" {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
@@ -465,7 +465,7 @@ func TestHydrate_PK_EnvironmentFromEnv(t *testing.T) {
 // Phase 7 W3-05 engine-path tests
 // ============================================================================
 
-// TestNewHydrateCmd_FlagsRegistered pins the environment hydrate flag surface.
+// TestNewHydrateCmd_FlagsRegistered pins the environment install flag surface.
 func TestNewHydrateCmd_FlagsRegistered(t *testing.T) {
 	cmd := newHydrateCmd()
 	wantFlags := []string{
@@ -692,9 +692,9 @@ func TestRunHydrate_ScopeHeader(t *testing.T) {
 	}
 	out := t.TempDir()
 	for args, want := range map[string]string{
-		"":         "Hydrating demo → claude-code (project)",
-		"--global": "Hydrating demo → claude-code (global)",
-		"--dir":    "Hydrating demo → claude-code (output " + out + ")",
+		"":         "Installing demo → claude-code (project)",
+		"--global": "Installing demo → claude-code (global)",
+		"--dir":    "Installing demo → claude-code (output " + out + ")",
 	} {
 		setup(t)
 		argv := []string{"demo", "--target", "claude-code"}
@@ -866,7 +866,7 @@ func TestHydrate_Help_MentionsConflict(t *testing.T) {
 // TestResolvePlatformList covers the multi-target --target parser: comma-split,
 // whitespace trimming, alias resolution, dedup (order-preserving), and the
 // unknown-id / empty-value error paths. This is the asymmetry fix that lets
-// `environment hydrate --target codex,opencode` mirror local `plugin install`.
+// `environment install --target codex,opencode` mirror local `plugin install`.
 func TestResolvePlatformList(t *testing.T) {
 	cases := []struct {
 		name    string

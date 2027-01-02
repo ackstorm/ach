@@ -4,12 +4,12 @@
 // /platform/environments (team-scoped for every caller, admins included). One
 // collapsed card per Environment (native <details>): name, status badge,
 // description and per-kind counts; expanding it shows the declared names, the
-// hydrate command and — when the Environment is keyable — a "Create key"
+// install command and — when the Environment is keyable — a "Create key"
 // button that opens the shared create-key modal with it preselected.
 //
 // Admins get a "Show all environments" toggle: it reads the admin-only
 // `?all=true` inventory and badges the rows outside the caller's own teams
-// (they can be read and hydrated, but an ek_ can't be minted there — the
+// (they can be read and installed, but an ek_ can't be minted there — the
 // mint path has no admin bypass, so those rows get no Create key button).
 
 import { useState } from 'react';
@@ -32,7 +32,7 @@ import { useSessionStore } from '@/stores/session';
 
 const PAGE_TITLE = 'Environments';
 const PAGE_SUB =
-  'Environments your teams can use. Each one bundles models, MCP servers and agents with plugins, skills, instructions and prompts. Hydrate one into a folder, or create an ek- key scoped to it.';
+  'Environments your teams can use. Each one bundles models, MCP servers and agents with plugins, skills, instructions and prompts. Install one into a folder, or create an ek- key scoped to it.';
 const EMPTY_HEADING = 'No environments yet';
 const EMPTY_BODY =
   'None of your teams has access to an Environment. Ask an admin to add one of your teams to an Environment.';
@@ -104,7 +104,7 @@ function EnvironmentCard({ env, outsideTeams }: { env: EnvironmentRow; outsideTe
       <div className="flex flex-col gap-4 border-t border-border px-5 py-5 md:pl-[52px]">
         {outsideTeams && (
           <p className="rounded-lg border border-warning/35 bg-warning/10 px-3 py-2 text-xs text-text-primary">
-            Visible because you are an admin. You can inspect and hydrate it, but you can't create
+            Visible because you are an admin. You can inspect and install it, but you can't create
             keys here — your teams aren't authorized.
           </p>
         )}
@@ -129,15 +129,22 @@ function EnvironmentCard({ env, outsideTeams }: { env: EnvironmentRow; outsideTe
                   {g.label} <span className="muted">({formatInt(g.names.length)})</span>
                 </h4>
                 <div className="flex flex-wrap gap-1.5">
-                  {g.names.map((n) => (
-                    <Tag key={n}>{n}</Tag>
-                  ))}
+                  {g.names.map((n) => {
+                    const text = env.descriptions?.[g.unit]?.[n];
+                    if (!text) return <Tag key={n}>{n}</Tag>;
+                    return (
+                      <div key={n} className="w-full text-xs text-text-secondary">
+                        <Tag className="mr-1.5">{n}</Tag>
+                        {text}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             ))}
         </div>
 
-        <CodeBlock inline code={`ach-cli environment hydrate ${env.name} --dir ./${env.name} --target opencode`} />
+        <CodeBlock inline code={`ach-cli environment install ${env.name} --dir ./${env.name} --target opencode`} />
 
         <div className="flex flex-wrap items-center gap-3">
           {!outsideTeams && isKeyable(env) && (

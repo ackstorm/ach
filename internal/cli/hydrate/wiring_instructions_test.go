@@ -259,6 +259,9 @@ func TestTidyInstructionLoader(t *testing.T) {
 		if exists(cfg) {
 			t.Fatal("opencode.json should be deleted")
 		}
+		if exists(filepath.Join(root, ".opencode")) {
+			t.Fatal("the folder it emptied should be deleted")
+		}
 	})
 	t.Run("pi extension removed", func(t *testing.T) {
 		root := t.TempDir()
@@ -268,6 +271,9 @@ func TestTidyInstructionLoader(t *testing.T) {
 		}
 		if exists(ext) {
 			t.Fatal("extension should be deleted")
+		}
+		if exists(filepath.Join(root, ".pi")) {
+			t.Fatal("the folders it emptied should be deleted")
 		}
 	})
 	t.Run("codex hook removed, user hook kept", func(t *testing.T) {

@@ -48,7 +48,7 @@ const (
 )
 
 var verbColor = map[string]string{
-	"Cloning": green, "Hydrating": green, "Removing": green, "Finished": green, "Launching": green,
+	"Cloning": green, "Installing": green, "Removing": green, "Finished": green, "Launching": green,
 	"Checking": green, "Downloading": green, "Verifying": green, "Replacing": green,
 	"error": red, "Warning": yellow, "hint": dim, "Note": dim, "Notice": dim,
 }
@@ -214,7 +214,8 @@ func plain(s string) string {
 // note shows a message the server sent about a call: in the spinner on a
 // terminal, else as a "[mm:ss] message" line, so an assistant sees the call is alive.
 func (p *progress) note(who, message string) {
-	if message = shortDescription(message); message == "" {
+	message, _, _ = strings.Cut(strings.TrimSpace(plain(message)), "\n")
+	if message = ansi.Truncate(message, 80, "…"); message == "" {
 		return
 	}
 	if p.tty {

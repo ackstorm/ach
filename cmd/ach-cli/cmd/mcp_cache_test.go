@@ -25,7 +25,7 @@ func TestMCPInventoryCache(t *testing.T) {
 	var sessions, grants atomic.Int32
 	var revoked atomic.Bool
 	mux := http.NewServeMux()
-	mux.HandleFunc("/platform/hydrate/version", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/platform/install/version", func(w http.ResponseWriter, _ *http.Request) {
 		grants.Add(1)
 		rows := `[{"kind":"mcp","name":"crm"}]`
 		if revoked.Load() {

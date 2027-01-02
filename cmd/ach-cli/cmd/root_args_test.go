@@ -54,7 +54,7 @@ func TestNothingInstalledMessage(t *testing.T) {
 	_ = os.Mkdir(filepath.Join(root, "ackstorm"), 0o755)
 	_ = os.Mkdir(filepath.Join(root, "lock-only"), 0o755) // no state: not hydrated
 	_ = os.WriteFile(filepath.Join(root, "ackstorm", "state-codex.json"), []byte("{}"), 0o600)
-	if got := nothingInstalledMessage("nope", root); !strings.HasSuffix(got, "; hydrated there: ackstorm") {
+	if got := nothingInstalledMessage("nope", root); !strings.HasSuffix(got, "; installed there: ackstorm") {
 		t.Errorf("with env: %q", got)
 	}
 }

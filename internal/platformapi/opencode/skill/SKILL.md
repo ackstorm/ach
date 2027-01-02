@@ -1,6 +1,6 @@
 ---
 name: {{skill}}
-description: Entry point to the organization's AI platform (ACH) at {{base}}. Environments are ACH objects, not local files or folders, so never search the disk for one. Use whenever the user mentions an Environment or wants to hydrate, install, list or find one, even by name alone ("hydrate the X environment here"); wants to set up, configure, get started with or onboard to ACH, in any language ("help me set up ACH", "ayúdame a configurar ACH"); wants to install or sign in to ach-cli; sees no ACH models in OpenCode; asks to look up a contact or call an ACH tool or agent from an unconfigured repo; or asks how to get the organization's MCP servers, skills and plugins into OpenCode.
+description: Entry point to the organization's AI platform (ACH) at {{base}}. Environments are ACH objects, not local files or folders, so never search the disk for one. Use whenever the user mentions an Environment or wants to install (also called hydrate), list or find one, even by name alone ("install the X environment here"); wants to set up, configure, get started with or onboard to ACH, in any language ("help me set up ACH", "ayúdame a configurar ACH"); wants to install or sign in to ach-cli; sees no ACH models in OpenCode; asks to look up a contact or call an ACH tool or agent from an unconfigured repo; or asks how to get the organization's MCP servers, skills and plugins into OpenCode.
 ---
 
 # {{provider}} platform (ACH): first setup
@@ -66,7 +66,8 @@ Expand-Archive ach-cli.zip -DestinationPath "$env:LOCALAPPDATA\ach-cli" -Force
 # open a new terminal, then: ach-cli --version
 ```
 
-An `ach-cli` that is already installed updates itself with `ach-cli upgrade`.
+An `ach-cli` that is already installed updates itself with `ach-cli upgrade`. One before 1.6.0
+does not know `environment install`: update it first.
 
 ### 2. Sign in
 
@@ -99,7 +100,7 @@ that item:
 
 ```bash
 ach-cli search <name>
-ach-cli environment hydrate <environment> --only mcp/<name> --target opencode   # or plugin/, skill/; -g for global
+ach-cli environment install <environment> --only mcp/<name> --target opencode   # or plugin/, skill/; -g for global
 ```
 
 Never write the entry in `opencode.json` by hand, never use `opencode mcp add` for an ACH
@@ -114,7 +115,7 @@ available:
 |---|---|---|
 | Available | always: in every folder and every chat | only in sessions opened in that folder or below it |
 | Install here | what the user wants at hand everywhere: the organization's baseline, their team's Environment, tools they use every day | what only some work needs: the tools of one customer, system or task |
-| Command | `ach-cli environment hydrate <name> -g --target opencode` | `cd <folder>`, then `ach-cli environment hydrate <name> --target opencode` |
+| Command | `ach-cli environment install <name> -g --target opencode` | `cd <folder>`, then `ach-cli environment install <name> --target opencode` |
 
 If the user already said which ("everywhere", "here"), do that. Otherwise recommend one with
 the reason and ask. Every global tool is loaded in every session, so do not make everything global.
@@ -133,7 +134,7 @@ The organization's baseline Environment is `{{default_env}}`. Check whether it i
 already installed (`ach-cli environment status {{default_env}} -g`); if not, propose it:
 
 ```bash
-ach-cli environment hydrate {{default_env}} -g --target opencode
+ach-cli environment install {{default_env}} -g --target opencode
 ```
 
 This writes into `~/.config/opencode/` its MCP servers (enabled), skills, commands and
@@ -153,9 +154,9 @@ ach-cli a2a list
 timeout 900 ach-cli a2a call <agent> '<message>'
 ```
 
-Calling an agent needs no hydrate. A call can take
+Calling an agent needs no install. A call can take
 several minutes: run it in the background and tell the user. Its stderr shows the agent's
-progress (`[02:05] Still working...`); the reply comes on stdout when it ends. An agent that is not in the list: tell the user it was not found. A hydrated
+progress (`[02:05] Still working...`); the reply comes on stdout when it ends. An agent that is not in the list: tell the user it was not found. An installed
 Environment also writes each agent as an MCP server named `a2a-<agent>`.
 
 ### MCP servers
@@ -166,7 +167,7 @@ user to update it. Never run `opencode mcp auth` for these servers. "Could not g
 `ach-cli` is not installed or has no sign-in: do steps 1 and 2 again, then reconnect the server.
 
 Some servers act on the user's account at a provider (Google, GitLab, Zoho, Slack…) and the user
-approves that once. Hydrate names them with `needs your permission`; until then the server shows as
+approves that once. The install names them with `needs your permission`; until then the server shows as
 connected and has no tools.
 
 It is missing when the server has no tools, or when every call, `authenticate` included, fails with

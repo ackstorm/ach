@@ -4,6 +4,26 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+### Added
+
+- `spec.description` on `Plugin`, `Skill`, `Prompt`, `Instruction`, `Artifact`, `PluginMarketplace` and `SkillMarketplace`: optional plain text, up to 2048 characters, saying what the object is for. `ach-cli search` matches on it, and `ach-cli environment describe` and the console's Environments page show it. An item from a marketplace shows its marketplace's. Apply the new CRDs before you use the field. ([#278](https://github.com/ackstorm/ach/issues/278))
+- `ach-cli environment status` counts the MCP servers of the folder and the global ones, and says that its token estimate does not include them. The JSON has them in `context.mcp_servers`.
+- `ach-cli mcp list` and `ach-cli a2a list` have an ENVIRONMENT column, and their JSON has `environments`.
+- `ach-cli launch` says when an Environment installed for the tool has changed on the server, with the command that updates it.
+- The docs have a table of [which controls apply](https://ackstorm.github.io/ach/overview/concepts/#which-controls-apply) to a person signed in, an Environment key and a tool with its own model login.
+
+### Changed
+
+- `ach-cli environment hydrate` is now `ach-cli environment install`, and the API routes are `/platform/install` and `/platform/install/version`. The old command and the old routes still work. The audit action `platform.hydrate` and the metric names stay.
+- `ach-cli environment install <environment>` installs the whole Environment, also where only some items had been picked with `--only`: it forgets the picks. Without a name, `install` updates what is there and keeps them. Before, a folder with picked items kept to them for good.
+- The `.gitignore` block `ach-cli` writes holds `.ach/` and the tool files that contain a key, and nothing else. It listed whole tool folders, such as `.claude/`, which may hold files of your own. After an install with your own sign-in no file contains a key, so files such as `.mcp.json` show up in `git status`: they can be committed.
+- `ach-cli environment uninstall` removes the `.gitignore` block with the last Environment, and the tool folders it leaves empty.
+- `ach-cli search`, `mcp list` and `a2a list` show up to 120 characters of each description, cut at a word. When an MCP server could not be read, they say how many were and which one is missing and why.
+
+### Fixed
+
+- `ach-cli environment status` in a folder estimates the context of the tools that folder is set up for. It took the tool with the largest total on the machine, which could be one installed only globally.
+
 ## [1.5.8] - 2027-01-02
 
 ### Fixed

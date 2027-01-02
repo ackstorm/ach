@@ -5,7 +5,10 @@ reference each item as `<item-name>@<marketplace metadata.name>`. Use a marketpl
 a repo holds several plugins or skills; use a standalone `Plugin` or `Skill`
 (`objects.md`) for a single one.
 
-Both kinds take the shared source block (`content-sources.md`).
+Both kinds take the shared source block (`content-sources.md`) and an optional
+`spec.description` (plain text, <= 2048 chars). `ach-cli search`, `environment describe` and
+the console show it on every item an Environment takes from the marketplace, so say what the
+marketplace offers. An item that needs its own text goes in its own `Plugin` or `Skill`.
 
 ## PluginMarketplace
 
@@ -17,6 +20,7 @@ kind: PluginMarketplace
 metadata:
   name: my-org-plugins
 spec:
+  description: The organization's own plugins for coding agents.
   type: gitlab
   gitlab:
     host: git.example.com

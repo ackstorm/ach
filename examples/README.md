@@ -1,7 +1,7 @@
-# examples/ — curated user-facing CR samples + golden hydrate output
+# examples/ — curated user-facing CR samples + golden install output
 
 This directory holds **curated, user-facing example CRs** plus the golden
-`/platform/hydrate` output the CLI e2e suite diffs against. It is
+`/platform/install` output the CLI e2e suite diffs against. It is
 **independent** of the e2e synced-fixture set.
 
 ## examples/ vs test/e2e/cluster/ — the split
@@ -25,16 +25,16 @@ for the object the operator reconciles in e2e, look there.
 |------|------|-------|
 | `prometheus-servicemonitor.yaml`      | `ServiceMonitor`                           | Example Prometheus scrape config for the ach metrics endpoints. |
 | `prometheus-alertrules.yaml`          | `PrometheusRule`                           | Recommended ACH alert rules (LiteLLM unreachable, stale content cache, pk_ on runtime route, external-ref refresh failures, Environment unavailable). |
-| `ach-cli-initcontainer.yaml`          | `Pod`                                      | Headless-agent bootstrap: an `initContainer` runs `ghcr.io/ackstorm/ach-cli environment hydrate` into a shared `emptyDir` so the main agent container starts on a fully-hydrated `/workspace` (creds = an `ek_` via `secretKeyRef`, no SSO). |
-| `instruction.yaml`                    | `Instruction`                              | One Markdown text (the `octocat/Hello-World` README) that `ach-cli environment hydrate` writes as an always-loaded rules file; list it in an Environment's `spec.context.instructions`. |
-| `prompt.yaml`                         | `Prompt`                                   | One prompt file served to whoever names it (an ach-agent Agent's `prompt.system`); list it in an Environment's `spec.context.prompts`. `ach-cli environment hydrate` does not write it into a tool. |
+| `ach-cli-initcontainer.yaml`          | `Pod`                                      | Headless-agent bootstrap: an `initContainer` runs `ghcr.io/ackstorm/ach-cli environment install` into a shared `emptyDir` so the main agent container starts on a `/workspace` with the Environment installed (creds = an `ek_` via `secretKeyRef`, no SSO). |
+| `instruction.yaml`                    | `Instruction`                              | One Markdown text (the `octocat/Hello-World` README) that `ach-cli environment install` writes as an always-loaded rules file; list it in an Environment's `spec.context.instructions`. |
+| `prompt.yaml`                         | `Prompt`                                   | One prompt file served to whoever names it (an ach-agent Agent's `prompt.system`); list it in an Environment's `spec.context.prompts`. `ach-cli environment install` does not write it into a tool. |
 | `backendquota.yaml`                   | `BackendQuota`                             | At most 10 calls per person and 200 in total per UTC day to the codex A2A agent, its `agent.codex` model included. |
 | `keygrant.yaml`                       | `KeyGrant`                                 | Lets the `ach-agent/ach-agent-control` ServiceAccount exchange its pod token for `ai.run@ackstorm.com`'s `agent-k8s-doctor` credential (see `docs/integrate/exchange-a-serviceaccount-token.md`). |
 | `test-mcp-jwt.sh`                     | script                                     | Helper to exercise the `/mcp` JWT trust path by hand. |
 | `ach-memory/`                         | `BackendIdentityPolicy`                    | Wiring the [ach-memory](https://github.com/ackstorm/ach-memory) MCP backend into the ACH JWT trust path — LiteLLM `extra_headers` registration, the BIP, Environment authorization, and the `MEMORY_AUTH_JWT_*` config. See `ach-memory/README.md`. |
 | `litellm/ach_audit.py`                | LiteLLM callback                           | Writes one audit event per model, MCP tool and A2A agent call to LiteLLM's stdout. Install steps: `docs/platform/connect-litellm.md`; fields: `docs/reference/audit-events.md`. The e2e cluster mounts this file (`scripts/cluster.sh`). |
 | `lite/`                               | Docker Compose                             | `ach lite`: ACH without Kubernetes, with Postgres, Valkey, LiteLLM, Dex and one Environment read from `lite/resources/`; alitellm-operator-lite adds the LiteLLM models in `lite/litellm-resources/`. Guide: `docs/platform/run-without-kubernetes.md`. |
-| `hydrate.json`                        | json                                       | Golden `/platform/hydrate` output — the CLI e2e suite (`test/e2e/cli_login_hydrate_test.go`) byte-for-byte diffs `ach-cli environment hydrate demo` stdout against this file (normalized for the live cluster's platform-api host + scheme). |
+| `hydrate.json`                        | json                                       | Golden `/platform/install` output — the CLI e2e suite (`test/e2e/cli_login_hydrate_test.go`) byte-for-byte diffs `ach-cli environment install demo` stdout against this file (normalized for the live cluster's platform-api host + scheme). |
 
 ## End-to-end demo
 
@@ -49,13 +49,13 @@ is needed to reach the demo state:
 # 1. Bring the cluster up — synchronous; everything healthy when it returns.
 make cluster-up
 
-# 2. Build the CLI + run the hydrate demo against the already-synced demo Env.
+# 2. Build the CLI + run the install demo against the already-synced demo Env.
 #    The kind+Helm gateway is plaintext http://localhost:8080, so the CLI needs
 #    the insecure opt-in (it refuses http:// by default — localhost included).
 make build-all
 export ACH_INSECURE=1                                      # or pass --insecure per command
 ./bin/ach-cli login http://localhost:8080                  # OAuth: browser here, or a code from any browser
-./bin/ach-cli environment hydrate demo --raw > hydrate.json        # POST /platform/hydrate, body verbatim
+./bin/ach-cli environment install demo --raw > hydrate.json        # POST /platform/install, body verbatim
 ```
 
 > **Tip — pre-fill the login URL:** `ach-cli login` without a URL prompts for
@@ -72,7 +72,7 @@ the host on every `downloadUrl`; the CLI e2e suite does this automatically via
 
 The CLI e2e umbrella `TestPhase6CLI` in `test/e2e/cli_login_hydrate_test.go`
 asserts this invariant automatically. See `CLAUDE.md` "Common failure modes"
-entry "Hydrate output != examples/hydrate.json" for the host-normalization
+entry "Install output != examples/hydrate.json" for the host-normalization
 gotcha + remediation steps.
 
 > **`runtime.guardrails`** — an additive arm, absent from `runtime.models`/
@@ -103,12 +103,12 @@ ach-cli keys create prod --name ci-bot   # prints ek-... once
 
 # 2. (on the agent) register a profile from that key — no SSO:
 ach-cli profile add prod --url https://ach.example --key ek-...
-ach-cli environment hydrate prod
+ach-cli environment install prod
 
 # or skip disk config entirely (secrets stay in env, ideal for CI):
 export ACH_URL=https://ach.example
 export ACH_KEY=ek-...
-ach-cli environment hydrate prod
+ach-cli environment install prod
 ```
 
 ## Rotating / cleaning up your own keys
@@ -213,13 +213,13 @@ ach-cli local skill  uninstall pdf@skills   # inverse-merges co-owned files (set
 Notes:
 - `--target` takes adapter ids (`antigravity`, `claude-code`, `codex`,
   `opencode`, `pi`) or their aliases (`agy`, `claude`), comma-separated
-  or repeated — the same vocabulary as `environment hydrate --target`. MCP/`AGENTS.md` contributions deep-/composite-merge into the
+  or repeated — the same vocabulary as `environment install --target`. MCP/`AGENTS.md` contributions deep-/composite-merge into the
   tool's native config and are inverse-merged on uninstall (other plugins' and
   your own keys survive).
 - `--path` is the **skills-marketplace root hint** only (e.g. `skills` for an
   `anthropics/skills`-style monorepo); v1 does not narrow a direct plugin/skill
   that lives in a subdirectory.
-- This is the **local-first** path. `ach-cli environment hydrate <name>` remains the
+- This is the **local-first** path. `ach-cli environment install <name>` remains the
   **governed** flow (CR-defined Environment, server-mediated, full conflict
   policy).
 

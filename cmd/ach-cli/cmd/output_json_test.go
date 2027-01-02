@@ -134,7 +134,7 @@ func TestEnvDescribe_JSON(t *testing.T) {
 				"conditions": []map[string]any{{"type": "Available", "status": "True"}}})
 		case "/platform/environments/bare":
 			_ = json.NewEncoder(w).Encode(map[string]any{"name": "bare"})
-		case "/platform/hydrate":
+		case "/platform/install":
 			_ = json.NewEncoder(w).Encode(map[string]any{"schemaVersion": "v1", "environment": "demo",
 				"runtime": map[string]any{"models": []map[string]any{{"id": "m1", "endpoint": "https://x/v1"}}},
 				"context": map[string]any{"plugins": []map[string]any{{"name": "p", "id": "p", "downloadUrl": "https://x/p"}}}})

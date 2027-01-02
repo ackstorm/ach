@@ -28,6 +28,7 @@ const OWN: EnvironmentRow = {
   authorizedTeams: ['platform'],
   runtime: { models: ['claude-sonnet-5-5', 'gpt-5'], mcpServers: ['github'] },
   context: { skills: ['pdf'] },
+  descriptions: { skill: { pdf: 'Reads PDF files.' } },
 };
 const OTHER: EnvironmentRow = { name: 'k8s-doctor', status: 'Available', authorizedTeams: ['agents'] };
 
@@ -67,12 +68,13 @@ describe('Environments page', () => {
     expect(container.querySelector('details')?.open).toBe(false);
   });
 
-  it('expanded body lists names, the hydrate command, and preselects the env on Create key', () => {
+  it('expanded body lists names, the install command, and preselects the env on Create key', () => {
     program([OWN]);
     render(<Environments />);
 
     expect(screen.getByText('claude-sonnet-5-5')).toBeTruthy();
-    expect(screen.getByText('ach-cli environment hydrate platform-dev --dir ./platform-dev --target opencode').closest('.codeblock')).toHaveClass('inline');
+    expect(screen.getByText('Reads PDF files.')).toContainElement(screen.getByText('pdf'));
+    expect(screen.getByText('ach-cli environment install platform-dev --dir ./platform-dev --target opencode').closest('.codeblock')).toHaveClass('inline');
     fireEvent.click(screen.getByRole('button', { name: /create key in this env/i }));
     const state = useCreateKeyModalStore.getState();
     expect(state.open).toBe(true);

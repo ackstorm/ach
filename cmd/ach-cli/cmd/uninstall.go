@@ -29,6 +29,7 @@ package cmd
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -80,23 +81,23 @@ func newUninstallCmd() *cobra.Command {
 		SuggestFor: []string{"remove", "rm"},
 		Args:       cobra.ExactArgs(1),
 		Short:      "Remove the projected resource set for the active workspace+environment",
-		Long: `Tear down the projected resources ach-cli environment hydrate installed for the
+		Long: `Tear down the projected resources ach-cli environment install installed for the
 active workspace+environment, reusing the same inverse-merge engine that
-hydrate --sync uses. uninstall removes the WHOLE projection in scope, or
+environment install --sync uses. uninstall removes the WHOLE projection in scope, or
 one item with --only; preview with --dry-run.
 
 The positional <name> is the target Environment — REQUIRED, it namespaces
 the <ach-dir> in project and --global scope.
 
-Scope (mirrors hydrate):
-  (default)           Remove EVERYTHING hydrate wrote: context (instructions /
+Scope (mirrors install):
+  (default)           Remove EVERYTHING the install wrote: context (instructions /
                       plugins / artifacts / skills) AND runtime config.
   --only-runtime      Strip ONLY runtime config (MCP servers / A2A agents).
   --only <kind>/<name>
                       Remove just one item (plugin/<name>, skill/<name>,
                       mcp/<name> or a2a/<name>) installed from this
                       environment. Removing the last item picked with
-                      hydrate --only removes the environment from the
+                      install --only removes the environment from the
                       folder.
 
 Co-owned files (.mcp.json, .codex/config.toml, .opencode/opencode.json)
@@ -211,7 +212,8 @@ func runUninstall(cmd *cobra.Command, in uninstallInputs) error {
 	// Project scope: nothing below may act through a path that leaves the
 	// workspace (--global skips this, see state.CheckContained).
 	if !in.global {
-		for _, p := range append([]string{achDir, lock.Path(achDir)}, statePaths...) {
+		gitignorePath := filepath.Join(workspaceCwd, ".gitignore")
+		for _, p := range append([]string{achDir, lock.Path(achDir), gitignorePath}, statePaths...) {
 			if cerr := state.CheckContained(workspaceCwd, p); cerr != nil {
 				return &exit.CodedError{
 					Code:    exit.General,
@@ -323,6 +325,10 @@ func runUninstall(cmd *cobra.Command, in uninstallInputs) error {
 		return notInstalled(in)
 	}
 
+	if !in.global && !in.dryRun {
+		updateGitignore(&notes, toolRoot)
+	}
+
 	// (h) Removed items + Finished line.
 	u.targetItems(removed, "nothing to remove")
 	result := uninstallResult(totalPruned, totalPreserved, totalShared, in.dryRun)
@@ -364,6 +370,17 @@ func platformOfState(statePath string) string {
 	return strings.TrimSuffix(strings.TrimPrefix(filepath.Base(statePath), "state-"), ".json")
 }
 
+// updateGitignore drops from root's .gitignore block what the removed
+// Environment no longer needs. A failure is a warning: the uninstall is done.
+func updateGitignore(notes io.Writer, root string) {
+	changed, _, err := hydrate.UpdateGitignore(root)
+	if err != nil {
+		_, _ = fmt.Fprintf(notes, "warning: could not update .gitignore: %v\n", err)
+	} else if changed {
+		_, _ = fmt.Fprintln(notes, "notice: updated .gitignore")
+	}
+}
+
 // nothingInstalledMessage names where uninstall looked and which
 // Environments ARE hydrated there, so a typo is not mistaken for a clean
 // workspace.
@@ -379,7 +396,7 @@ func nothingInstalledMessage(env, achRoot string) string {
 	if len(envs) == 0 {
 		return msg
 	}
-	return msg + "; hydrated there: " + strings.Join(envs, ", ")
+	return msg + "; installed there: " + strings.Join(envs, ", ")
 }
 
 // notInstalled is the --only error for an item absent from every state file.

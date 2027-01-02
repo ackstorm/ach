@@ -20,7 +20,7 @@ Available Commands:
   environment  Inspect environments visible to the active credential
   help         Help about any command
   keys         Manage your environment keys (ek-…)
-  launch       Start the agent tool, hydrating an Environment first when asked
+  launch       Start the agent tool, installing an Environment first when asked
   local        Local, ungoverned developer package path (repo/plugin/skill)
   login        Sign in to a Hub (browser on this machine, or a code from any browser)
   logout       Sign out of the active profile
@@ -30,7 +30,7 @@ Available Commands:
   search       Find anything your Environments offer: MCP tools, agents, skills, models…
   subscription Connect your own ChatGPT subscription
   token        Print the active profile's token, or its key (credential helper)
-  tui          Browse, hydrate and update Environments in a full-screen terminal view
+  tui          Browse, install and update Environments in a full-screen terminal view
   upgrade      Replace this ach-cli with the latest release
   whoami       Show who you are signed in as, your budget and your key allowance
 
@@ -522,10 +522,10 @@ Aliases:
   environment, env
 
 Available Commands:
-  clone       Create a folder for an Environment and hydrate it (like git clone)
+  clone       Create a folder for an Environment and install it there (like git clone)
   describe    Show one environment's runtime + context manifest
   fetch       Fetch one content artifact and write its raw bytes to stdout
-  hydrate     Install an Environment's content and MCP/A2A config into your agent tool
+  install     Install an Environment's content and MCP/A2A config into your agent tool
   list        List environments visible to the active credential
   status      Show what is installed here and whether it is up to date
   uninstall   Remove the projected resource set for the active workspace+environment
@@ -539,11 +539,11 @@ Use "ach-cli environment [command] --help" for more information about a command.
 ### ach-cli environment clone
 
 ```text
-Create <dir> (default: ./<env>) and hydrate the Environment into it. Refuses
+Create <dir> (default: ./<env>) and install the Environment into it. Refuses
 a destination that exists and is not empty. On failure the folder is removed
 if clone created it.
 
-To update later: cd <dir> && ach-cli environment hydrate
+To update later: cd <dir> && ach-cli environment install
 
 An empty folder has nothing to autodetect, so --target (or ACH_TARGET) is
 required.
@@ -582,7 +582,7 @@ Usage:
 Flags:
   -h, --help             help for describe
       --key string       Authenticate with an environment key (ek-…)
-      --metadata-only    Skip the /platform/hydrate call (faster, env metadata only)
+      --metadata-only    Skip the /platform/install call (faster, env metadata only)
   -o, --output string    Output format: table|json (default "table")
       --profile string   Use this profile instead of the active one
       --verbose          Dump request headers to stderr (credentials redacted)
@@ -595,7 +595,7 @@ Stream a single artifact from the Content Service verbatim (a debug tool).
 
 kind ∈ {instruction, prompt, plugin, artifact, skill}. No extraction, no adapter
 projection — the response body is written as-is to stdout (or --file).
-For normal workspace setup use 'ach-cli environment hydrate'.
+For normal workspace setup use 'ach-cli environment install'.
 
 The Environment is always sent as x-ach-environment; with an ek- key it
 must be the key's own Environment.
@@ -614,7 +614,7 @@ Flags:
       --verbose          Dump request headers to stderr (credentials redacted)
 ```
 
-### ach-cli environment hydrate
+### ach-cli environment install
 
 ```text
 Download an environment's content (instructions, skills, artifacts) into your
@@ -630,10 +630,10 @@ Scope:
                       skill/<name>, mcp/<name> or a2a/<name>) and nothing
                       else of the environment. In a folder that does not
                       hold the whole environment the item is remembered:
-                      later hydrates without --only install the picked
-                      items only. To get the whole environment, uninstall
-                      it and hydrate again. Needs an environment; cannot
-                      be combined with --sync, --only-runtime.
+                      an install without a name updates the picked items
+                      only, and an install that names the environment
+                      brings all of it. Needs an environment; cannot be
+                      combined with --sync, --only-runtime.
   --models            Also route the tool's model traffic through ACH
                       (Claude Code apiKeyHelper + ANTHROPIC_BASE_URL, Codex
                       model provider, Codex with --global only; needs
@@ -654,16 +654,16 @@ Behavior:
                       prefix with the plugin name) | skip | overwrite | refuse.
 
 Locking:
-  --wait              Wait indefinitely if another hydrate holds the lock.
+  --wait              Wait indefinitely if another install holds the lock.
   --lock-timeout <d>  Wait up to <d> (e.g. 30s, 5m). Conflicts with --wait.
 
 Location:
   --dir <dir>         Workspace root (default: current directory).
-  -g, --global        Hydrate under $HOME/.ach/<env> instead of ./.ach.
+  -g, --global        Install under $HOME/.ach/<env> instead of ./.ach.
   --target <id[,id…]> Agent target(s): antigravity / claude-code / codex /
                       opencode / pi (comma-separated or repeated;
                       ACH_TARGET is the same). Omitted: the targets the
-                      Environment is already hydrated for, else
+                      Environment is already installed for, else
                       autodetected from the workspace.
 
 Credentials:
@@ -672,13 +672,14 @@ Credentials:
                       session (ach-cli login) is used.
 
 The positional <name> is the environment; with a key it is optional (the
-key is already scoped to one environment). Without <name>, every environment
-already hydrated in this folder (.ach/, or ~/.ach/ with -g) is updated with
-its recorded targets.
+key is already scoped to one environment). Naming it installs all of it,
+also in a folder that held only items picked with --only. Without <name>,
+every environment already installed in this folder (.ach/, or ~/.ach/ with -g)
+is updated with its recorded targets and its picked items.
 
 Examples:
-  ach-cli environment hydrate frontend-dev --only plugin/code-review -g --target claude-code
-  ach-cli environment hydrate tools-google-rw --only mcp/mcp-google-drive
+  ach-cli environment install frontend-dev --only plugin/code-review -g --target claude-code
+  ach-cli environment install tools-google-rw --only mcp/mcp-google-drive
 
 Exit codes:
   0 success   1 usage/credential error   2 local edits would be lost
@@ -687,7 +688,10 @@ Exit codes:
   8 config read/write error
 
 Usage:
-  ach-cli environment hydrate [env] [flags]
+  ach-cli environment install [env] [flags]
+
+Aliases:
+  install, hydrate
 
 Flags:
       --allow-symlinks          Permit symlinks in downloaded archives (unsafe)
@@ -696,7 +700,7 @@ Flags:
       --dry-run                 Run read+diff steps but skip state write and content extract
       --force                   Bypass drift refusal, existing-file refusal, environment guard, and schema mismatch
   -g, --global                  Use $HOME/.ach/<env> scope instead of cwd/.ach
-  -h, --help                    help for hydrate
+  -h, --help                    help for install
       --insecure                Allow a plaintext http:// Hub URL (credentials sent unencrypted; localhost still requires this)
       --key string              Authenticate with an environment key (ek-…)
       --lock-timeout duration   Wait up to <d> for workspace lock (mutually exclusive with --wait)
@@ -734,18 +738,18 @@ Flags:
 
 ```text
 Show the installed/projected resources recorded in state.json, and whether
-each Environment changed since it was hydrated.
+each Environment changed since it was installed.
 
 By default it prints, per Environment, its targets and scope, the installed
 items grouped by kind, its context cost, and every projected file you edited
-since the last hydrate. The context cost is an estimate of the tokens a tool
+since the last install. The context cost is an estimate of the tokens a tool
 loads in every session: the instructions in full, and the name and description
-of each skill (a skill's body loads only when used). An Environment hydrated
+of each skill (a skill's body loads only when used). An Environment installed
 for several tools counts as the one that loads the most. The folder view ends
 with the total of a session started there, global Environments included: the
 figure of the tool that loads the most, each file once.
 
-It then asks the server whether each Environment changed since that hydrate:
+It then asks the server whether each Environment changed since that install:
 "up to date", or + added to the Environment, - removed from it, ~ new content.
 It downloads nothing. --offline skips the server.
 
@@ -754,7 +758,7 @@ prints the same report as one object: "environments" (name, scope, targets,
 items, edited, context, server, and files with --files) and "context", the
 folder total. "server" is null with --offline, "context" is null with -g.
 
-Without [env] (project scope) it lists every hydrated environment; -g
+Without [env] (project scope) it lists every installed environment; -g
 (global scope) requires [env].
 
 An empty or missing state.json prints "No resources installed" (or an
@@ -778,23 +782,23 @@ Flags:
 ### ach-cli environment uninstall
 
 ```text
-Tear down the projected resources ach-cli environment hydrate installed for the
+Tear down the projected resources ach-cli environment install installed for the
 active workspace+environment, reusing the same inverse-merge engine that
-hydrate --sync uses. uninstall removes the WHOLE projection in scope, or
+environment install --sync uses. uninstall removes the WHOLE projection in scope, or
 one item with --only; preview with --dry-run.
 
 The positional <name> is the target Environment — REQUIRED, it namespaces
 the <ach-dir> in project and --global scope.
 
-Scope (mirrors hydrate):
-  (default)           Remove EVERYTHING hydrate wrote: context (instructions /
+Scope (mirrors install):
+  (default)           Remove EVERYTHING the install wrote: context (instructions /
                       plugins / artifacts / skills) AND runtime config.
   --only-runtime      Strip ONLY runtime config (MCP servers / A2A agents).
   --only <kind>/<name>
                       Remove just one item (plugin/<name>, skill/<name>,
                       mcp/<name> or a2a/<name>) installed from this
                       environment. Removing the last item picked with
-                      hydrate --only removes the environment from the
+                      install --only removes the environment from the
                       folder.
 
 Co-owned files (.mcp.json, .codex/config.toml, .opencode/opencode.json)
@@ -976,11 +980,13 @@ Flags:
 
 ```text
 Start the tool in --dir (default: the current directory). With --environment
-(or ACH_ENVIRONMENT), that Environment is hydrated for the tool first (same
-engine and flags as `ach-cli environment hydrate`);
+(or ACH_ENVIRONMENT), that Environment is installed for the tool first (same
+engine and flags as `ach-cli environment install`);
 --update-environments (--update-envs) updates every Environment already
-hydrated in that folder (.ach/, or ~/.ach/ with -g) for the tool. With neither, the tool starts
-as the folder is. If hydrate fails, the tool is not started. ach-cli exits with the tool's exit code.
+installed in that folder (.ach/, or ~/.ach/ with -g) for the tool. With neither, the tool starts
+as the folder is, and a warning names the Environments that changed on the
+server since they were installed. If the install fails, the tool is not started.
+ach-cli exits with the tool's exit code.
 
 claude keeps its own Claude login and sends its model traffic through ACH:
 launch serves the profile's URL on a local port for as long as claude runs,
@@ -990,7 +996,7 @@ that sets ANTHROPIC_BASE_URL stops the launch. codex does the same with its
 own ChatGPT login: launch points its OpenAI provider at that local port
 (-c openai_base_url, -c model_provider="openai", request compression off), so ACH passes your ChatGPT
 login on to models whose provider is chatgpt. --models is refused for
-claude; codex --models starts codex on the ACH provider hydrate wrote
+claude; codex --models starts codex on the ACH provider the install wrote
 (your ACH sign-in, and the ChatGPT login stored in ACH), without the port.
 
 Tools: agy, claude, codex, opencode, pi
@@ -1010,7 +1016,7 @@ Usage:
 Flags:
       --conflict string         Cross-plugin collision policy: namespace|skip|overwrite|refuse (default "namespace")
       --dir string              Workspace root override (default: cwd)
-      --environment string      Environment to hydrate before starting the tool (ACH_ENVIRONMENT is the same)
+      --environment string      Environment to install before starting the tool (ACH_ENVIRONMENT is the same)
       --force                   Bypass drift refusal, existing-file refusal, environment guard, and schema mismatch
   -g, --global                  Use $HOME/.ach/<env> scope instead of cwd/.ach
   -h, --help                    help for launch
@@ -1023,7 +1029,7 @@ Flags:
       --profile string          Use this profile instead of the active one
       --sync                    Delete state entries no longer in the environment (deepest-first)
       --telemetry               Send Claude Code and Codex usage metrics to ACH (needs --global)
-      --update-environments     Update the Environments already hydrated in the folder (.ach/, or ~/.ach/ with -g) before starting the tool (or --update-envs)
+      --update-environments     Update the Environments already installed in the folder (.ach/, or ~/.ach/ with -g) before starting the tool (or --update-envs)
       --verbose                 Dump request headers to stderr (credentials redacted)
       --wait                    Block indefinitely on workspace lock contention
 ```
@@ -1034,7 +1040,7 @@ Flags:
 Local, ungoverned developer path — installs directly from git into your
 adapter dirs. NOT governed by the ACH Hub (no Environment, no authorization,
 no audit, no central reproducibility). For governed/reproducible distribution
-use 'ach-cli environment hydrate'.
+use 'ach-cli environment install'.
 
 Usage:
   ach-cli local [flags]
@@ -1785,12 +1791,12 @@ Flags:
 ## ach-cli tui
 
 ```text
-Open a full-screen terminal view of this folder: the Environments hydrated
+Open a full-screen terminal view of this folder: the Environments installed
 here and globally, whether the server changed them, the Environments you may
 add, the MCP servers a session gets and the context cost of it all.
 
 Every screen names the ach-cli command it ran or is about to run. Updating
-and hydrating run "ach-cli environment hydrate" for you.
+and installing run "ach-cli environment install" for you.
 
 It needs a terminal. In a script use "ach-cli environment status".
 

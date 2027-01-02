@@ -39,5 +39,5 @@ Store it in the consumer's secret store. Send it as the `x-ach-key` header (or
 add `?types=embedding` (any model mode, comma-separated) or `?types=all` for the others.
 
 To run `ach-cli` itself with a key: `--key ek-…` on any command, or set
-`ACH_KEY` (with `ACH_URL`, no config file is needed at all). `ach-cli environment hydrate`
+`ACH_KEY` (with `ACH_URL`, no config file is needed at all). `ach-cli environment install`
 with a key needs no Environment name: the key already names one.

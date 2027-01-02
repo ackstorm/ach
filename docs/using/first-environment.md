@@ -77,7 +77,7 @@ mkdir -p ~/Projects && cd ~/Projects
 ach-cli environment clone quickstart --target claude-code
 ```
 
-`clone` creates `~/Projects/quickstart` and hydrates the Environment into it:
+`clone` creates `~/Projects/quickstart` and installs the Environment into it:
 it writes the Environment's plugins and skills under `.claude/`, its MCP
 servers into `.mcp.json`, and a record of what it wrote under `.ach/`. It
 lists what it added, each line starting with `+`, and ends with `Finished`.
@@ -109,7 +109,7 @@ When your platform team changes the Environment, `status` shows what changed,
 and this brings the folder up to date:
 
 ```bash
-ach-cli environment hydrate
+ach-cli environment install
 ```
 
 ## 7. Remove it
@@ -118,7 +118,7 @@ ach-cli environment hydrate
 ach-cli environment uninstall quickstart
 ```
 
-`uninstall` removes what hydrate wrote and leaves your own files. The folder
+`uninstall` removes what the install wrote and leaves your own files. The folder
 stays; delete it if you no longer want it.
 
 ## Where next

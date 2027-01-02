@@ -26,7 +26,7 @@ func TestHydrateHandler_ObservesDuration(t *testing.T) {
 	rec := httptest.NewRecorder()
 	// No KeyContext on the request ctx → handler returns 500 early, but the
 	// deferred Observe still runs.
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/platform/hydrate", http.NoBody))
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/platform/install", http.NoBody))
 
 	families, err := reg.Gather()
 	if err != nil {

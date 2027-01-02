@@ -4,7 +4,7 @@
 into a tool. It uses no Environment and no sign-in, so nothing it installs is
 governed, audited or shared with your team. Use it to try something. For
 anything a team relies on, ask a platform admin to publish it in an
-Environment and [hydrate that](use-environments.md).
+Environment and [install that](use-environments.md).
 
 You need [`ach-cli`](install-ach-cli.md) and `git` 2.31 or later on your
 `PATH`.

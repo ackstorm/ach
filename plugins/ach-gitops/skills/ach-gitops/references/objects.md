@@ -4,12 +4,16 @@ Each of these kinds is one item fetched from one upstream. An Environment refere
 by its bare `metadata.name`. All take the shared source block (`content-sources.md`):
 `type`, the matching sub-object, and `refresh` with a required `maxStaleness`.
 
+Set `spec.description` (optional, plain text, <= 2048 chars) on each one: what it is for, in
+one or two sentences. `ach-cli search` matches on it, and `environment describe` and the
+console show it. ACH does not read the description inside a `SKILL.md` or `plugin.json`.
+
 `kubectl get <kind>` shows `Reachable` (`SourceReachable`); `status.upstreamRev` and
 `status.lastSuccessfulRefresh` show what was fetched and when.
 
 ## Plugin
 
-A Claude Code plugin: a directory with `.claude-plugin/plugin.json`. Hydrate installs it
+A Claude Code plugin: a directory with `.claude-plugin/plugin.json`. `ach-cli` installs it
 into each agent tool, namespacing its commands and skills by the plugin name.
 
 ```yaml
@@ -65,6 +69,7 @@ kind: Skill
 metadata:
   name: finops-audit
 spec:
+  description: Reviews an AWS account's spend and lists the savings worth taking.
   type: gitlab
   gitlab:
     host: git.example.com
@@ -93,7 +98,7 @@ spec:
 
 A single file (usually Markdown) served as a one-entry tar.gz to whoever names it, for example an
 ach-agent Agent whose `prompt.system` is `{type: ach, ach: <name>}`. Unlike an
-Instruction, `ach-cli environment hydrate` does not write it into a tool.
+Instruction, `ach-cli environment install` does not write it into a tool.
 
 ```yaml
 apiVersion: ach.ackstorm.ai/v1alpha1
@@ -118,7 +123,7 @@ spec:
 
 ## Instruction
 
-A governed Markdown text that `ach-cli environment hydrate` writes as an always-loaded
+A governed Markdown text that `ach-cli environment install` writes as an always-loaded
 rules file for Claude Code, OpenCode, Antigravity and Pi, and loads through a
 session-start hook in Codex.
 

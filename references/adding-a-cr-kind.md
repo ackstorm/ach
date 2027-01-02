@@ -21,10 +21,10 @@ first, then walk the matrix.
 
 | Archetype | Kinds | One-line shape |
 |-----------|-------|----------------|
-| **object** | `Plugin`, `Skill`, `Artifact`, `Prompt`, `Instruction` | Fetched, validated, cached, served, hydrated. Path **narrows at fetch** (F1). |
+| **object** | `Plugin`, `Skill`, `Artifact`, `Prompt`, `Instruction` | Fetched, validated, cached, served, installed. Path **narrows at fetch** (F1). |
 | **discovery** | `PluginMarketplace`, `SkillMarketplace` | Fetches the **whole repo**, tree-walks it, slices each discovered item into its own tarball + inventory entry. Opts OUT of fetch-narrowing (`withoutGitPath`). |
 | **governance** | `Environment`, `BackendIdentityPolicy`, `BackendQuota`, `KeyGrant` | No content of its own; resolves/gates references and drives downstream state (LiteLLM access-groups, forwarder RBAC/JWT mint). |
-| **config singleton** | `LiteLLMConnection` | Cluster-level configuration the operator reads; not served, not hydrated, not inventoried. |
+| **config singleton** | `LiteLLMConnection` | Cluster-level configuration the operator reads; not served, not installed, not inventoried. |
 
 ## The 11 surfaces
 
@@ -55,8 +55,8 @@ first, then walk the matrix.
    inventory (read path). Discovery items fold in as `<item>@<marketplace>`.
 7. **Admin refresh** — an admin-triggered refresh path that re-fetches / re-checks
    the source on demand (not only on the periodic timer).
-8. **Hydrate** — `ach-cli environment hydrate` projects the kind into the workspace via the
-   adapter route rules. `Environment` is the hydrate *root*; objects ride the
+8. **Install** — `ach-cli environment install` projects the kind into the workspace via the
+   adapter route rules. `Environment` is the install *root*; objects ride the
    per-component projection.
 9. **Metrics** — Prometheus counters/gauges for reconcile outcome and (if served)
    content serve, named consistently with the existing per-kind metrics.
@@ -79,7 +79,7 @@ first, then walk the matrix.
 | 5 | Content pipeline (F1) | ✓ (narrow-at-fetch) | ◑² (whole-repo → slice) | — | — |
 | 6 | Admin inventory | ✓ | ✓ (`<item>@<mkt>`) | ✓⁶ | — |
 | 7 | Admin refresh | ✓ | ✓ | ◑³ | — |
-| 8 | Hydrate | ✓ | ◑⁴ | ◑⁵ | — |
+| 8 | Install | ✓ | ◑⁴ | ◑⁵ | — |
 | 9 | Metrics | ✓ | ✓ | ✓ | ✓ |
 | 10 | Docs / spec | ✓ | ✓ | ✓ | ✓ |
 | 11 | Tests | ✓ | ✓ | ✓ | ✓ |
@@ -96,10 +96,10 @@ first, then walk the matrix.
 3. Governance kinds re-resolve their references each reconcile; an explicit admin
    refresh applies only if the kind caches an external lookup that an operator
    wants to force-refresh.
-4. The marketplace itself is not hydrated; its **discovered items** are, via their
+4. The marketplace itself is not installed; its **discovered items** are, via their
    object archetype.
-5. `Environment` is the hydrate root (`ach-cli environment hydrate`);
-   `BackendIdentityPolicy` is not hydrated. `BackendQuota` is not hydrated either.
+5. `Environment` is the install root (`ach-cli environment install`);
+   `BackendIdentityPolicy` is not installed. `BackendQuota` is not installed either.
 
 6. `KeyGrant` has a projection table but no NOTIFY: its readers (the exchange
    handler and the exchange-JWT resolvers) query `key_grants` per request,

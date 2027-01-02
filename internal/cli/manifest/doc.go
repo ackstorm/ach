@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package manifest decodes the POST /platform/hydrate response into a
+// Package manifest decodes the POST /platform/install response into a
 // typed *Manifest, asserts schemaVersion == "v1alpha1", and asserts
 // both runtime and context blocks are present. STATE-09 + CLI spec
 // §6.2 + Hub spec §15.2.

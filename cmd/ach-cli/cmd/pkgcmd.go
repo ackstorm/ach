@@ -28,7 +28,6 @@ import (
 	"github.com/ackstorm/ach/internal/cli/adapter"
 	"github.com/ackstorm/ach/internal/cli/conflict"
 	"github.com/ackstorm/ach/internal/cli/exit"
-	"github.com/ackstorm/ach/internal/cli/gitignore"
 	"github.com/ackstorm/ach/internal/cli/hydrate"
 	"github.com/ackstorm/ach/internal/cli/localpkg/discover"
 	"github.com/ackstorm/ach/internal/cli/localpkg/manager"
@@ -72,7 +71,7 @@ func preferredLens(kind pkgKind, caps []store.Capability) string {
 	return ""
 }
 
-// parseTargets is the ONE --target / ACH_TARGET parser (environment hydrate and
+// parseTargets is the ONE --target / ACH_TARGET parser (environment install and
 // local install/uninstall): values split on commas AND repeat, each part
 // resolves through hydrate.ResolvePlatform (adapter ids + aliases; an unknown
 // part's error lists every registered id), deduped in order. An effectively
@@ -170,36 +169,6 @@ func conflictRoot(global bool, root, adapterID string) string {
 	return adapter.GlobalRoot(adapterID, root)
 }
 
-// collectIgnoreEntries appends the top-level .gitignore pattern (e.g. ".claude/")
-// for each just-installed file to dst, so the credential-bearing agent config is
-// kept out of git.
-func collectIgnoreEntries(dst []string, recs []store.FileRec) []string {
-	for _, r := range recs {
-		if e := gitignore.TopLevelEntry(r.RelPath); e != "" {
-			dst = append(dst, e)
-		}
-	}
-	return dst
-}
-
-// ensureProjectGitignore writes the ach-managed .gitignore block for the
-// installed entries under root. Project scope only (--global writes under $HOME,
-// no repo to guard); best-effort — a failure warns but never fails the command.
-func ensureProjectGitignore(w io.Writer, root string, global bool, entries []string) {
-	if global || len(entries) == 0 {
-		return
-	}
-	wrote, err := gitignore.Ensure(root, entries)
-	if err != nil {
-		_, _ = fmt.Fprintf(w, "warning: could not update .gitignore: %v\n", err)
-		return
-	}
-	if wrote {
-		_, _ = fmt.Fprintln(w,
-			"notice: updated .gitignore (ach-cli block: agent config carries credentials)")
-	}
-}
-
 // findRepo looks up a named repo from the store; returns CodedError{General} if absent.
 func findRepo(name string, repos *store.ReposFile) (store.RepoEntry, error) {
 	for _, r := range repos.Repos {
@@ -216,7 +185,7 @@ func findRepo(name string, repos *store.ReposFile) (store.RepoEntry, error) {
 // collisionWarn writes a stderr warning for each just-written file (recs) whose
 // relative path is already owned by a DIFFERENT installed entry at the same
 // target — surfacing the otherwise-silent last-wins overwrite. Local install has
-// no managed conflict policy (the governed `environment hydrate` flow does, via
+// no managed conflict policy (the governed `environment install` flow does, via
 // --conflict namespace|skip|overwrite|refuse); this at least tells the user a
 // previously-installed file was clobbered instead of losing it silently.
 //
@@ -523,11 +492,6 @@ func newPkgInstallCmd(kind pkgKind) *cobra.Command {
 			// installed from it, instead of re-cloning per item.
 			fetchCache := manager.NewFetchCache()
 
-			// Accumulate the top-level adapter dirs/files written across every
-			// target so the project .gitignore can exclude the credential-bearing
-			// config after the install completes.
-			var ignoreEntries []string
-
 			for _, arg := range args {
 				atIdx := strings.LastIndex(arg, "@")
 				if atIdx < 0 {
@@ -662,7 +626,6 @@ func newPkgInstallCmd(kind pkgKind) *cobra.Command {
 					}
 					upsertInstalled(installed, entry)
 					dirty = true
-					ignoreEntries = collectIgnoreEntries(ignoreEntries, recs)
 
 					_, _ = fmt.Fprintf(cmd.OutOrStdout(),
 						"✓ %s → %s (%d files)\n", ref, targetID, len(recs))
@@ -677,7 +640,6 @@ func newPkgInstallCmd(kind pkgKind) *cobra.Command {
 			if err := store.SaveInstalled(installed); err != nil {
 				return &exit.CodedError{Code: exit.ConfigFile, Msg: fmt.Sprintf("install: save installed: %v", err)}
 			}
-			ensureProjectGitignore(cmd.ErrOrStderr(), root, flagGlobal, ignoreEntries)
 			return nil
 		},
 	}
@@ -942,10 +904,6 @@ func newPkgUpdateCmd(kind pkgKind) *cobra.Command {
 			// One fetch cache for the whole invocation (see install).
 			fetchCache := manager.NewFetchCache()
 
-			// Accumulate ignore entries for re-projected files (an update may
-			// introduce a new adapter dir/file the original install lacked).
-			var ignoreEntries []string
-
 			// Determine which refs to update.
 			var targets []string
 			if len(args) == 0 {
@@ -1097,7 +1055,6 @@ func newPkgUpdateCmd(kind pkgKind) *cobra.Command {
 					}
 					upsertInstalled(installed, newEntry)
 					dirty = true
-					ignoreEntries = collectIgnoreEntries(ignoreEntries, recs)
 
 					_, _ = fmt.Fprintf(cmd.OutOrStdout(),
 						"✓ updated %s → %s (%s → %s, %d files)\n",
@@ -1108,7 +1065,6 @@ func newPkgUpdateCmd(kind pkgKind) *cobra.Command {
 			if err := store.SaveInstalled(installed); err != nil {
 				return &exit.CodedError{Code: exit.ConfigFile, Msg: fmt.Sprintf("update: save installed: %v", err)}
 			}
-			ensureProjectGitignore(cmd.ErrOrStderr(), root, flagGlobal, ignoreEntries)
 			return nil
 		},
 	}

@@ -1674,46 +1674,53 @@ func TestCommit_DropWarning_EmptyNoWarning(t *testing.T) {
 	}
 }
 
-// TestStep12bGitignore asserts the hydrate engine writes the ach-managed
-// .gitignore block under toolRoot (project scope) listing .ach/ plus the
-// top-level adapter dirs/files it wrote, and is a no-op under --global / empty
-// toolRoot (the unit-test default) so it never pollutes the working directory.
+// TestStep12bGitignore: the block lists .ach/ and the tool config files that
+// hold a key, never a whole tool folder.
 func TestStep12bGitignore(t *testing.T) {
-	t.Run("project scope writes block", func(t *testing.T) {
+	key := "ek-" + strings.Repeat("a", 64)
+	hydrated := func(t *testing.T, config string) string {
+		t.Helper()
 		root := t.TempDir()
-		c := &commit{opts: Opts{Stderr: &bytes.Buffer{}}, toolRoot: root}
-		c.step12bGitignore(RenderResult{
-			WrittenFiles:        []FileWrite{{Target: ".mcp.json"}},
-			ProjectedFiles:      []FileWrite{{Target: ".claude/agents/a.md"}},
-			ProjectedSkillFiles: []FileWrite{{Target: ".claude/skills/s/SKILL.md"}},
-		})
-		body, err := os.ReadFile(filepath.Join(root, ".gitignore"))
-		if err != nil {
-			t.Fatalf("read .gitignore: %v", err)
+		writeFile(t, root, ".codex/config.toml", config)
+		writeFile(t, root, ".ach/demo/state-codex.json", "{}")
+		if err := state.Save(filepath.Join(root, ".ach/demo/state-codex.json"), &state.File{
+			SchemaVersion: "3", Environment: "demo",
+			Adapter: state.AdapterSection{ID: "codex", Files: []state.FileEntry{{Target: ".codex/config.toml"}}},
+			Skills:  []state.FileEntry{{Target: ".agents/skills/s/SKILL.md"}},
+		}); err != nil {
+			t.Fatal(err)
 		}
-		for _, want := range []string{"/.ach/", "/.claude/", "/.mcp.json"} {
-			if !strings.Contains(string(body), "\n"+want+"\n") {
-				t.Errorf(".gitignore missing %q; got:\n%s", want, body)
+		return root
+	}
+	for name, tc := range map[string]struct {
+		config, notice string
+		global, keyed  bool
+	}{
+		"personal sign-in": {config: "x-ach-environment = \"demo\"", notice: "updated .gitignore (.ach/)"},
+		"key":              {config: "x-ach-key = \"" + key + "\"", notice: ".codex/config.toml holds your key", keyed: true},
+		"global":           {config: key, global: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := hydrated(t, tc.config)
+			var stderr bytes.Buffer
+			c := &commit{opts: Opts{Global: tc.global, Stderr: &stderr}, toolRoot: root}
+			c.step12bGitignore()
+			body, _ := os.ReadFile(filepath.Join(root, ".gitignore"))
+			got := string(body)
+			if strings.Contains(got, "/.ach/\n") == tc.global ||
+				strings.Contains(got, "/.codex/config.toml\n") != tc.keyed || strings.Contains(got, ".agents") {
+				t.Errorf(".gitignore = %q", got)
 			}
-		}
-	})
-
-	t.Run("global scope is a no-op", func(t *testing.T) {
-		root := t.TempDir()
-		c := &commit{opts: Opts{Global: true, Stderr: &bytes.Buffer{}}, toolRoot: root}
-		c.step12bGitignore(RenderResult{ProjectedFiles: []FileWrite{{Target: ".claude/a.md"}}})
-		if _, err := os.Stat(filepath.Join(root, ".gitignore")); !os.IsNotExist(err) {
-			t.Errorf("--global must not write .gitignore; stat err=%v", err)
-		}
-	})
-
-	t.Run("empty toolRoot is a no-op", func(t *testing.T) {
-		c := &commit{opts: Opts{Stderr: &bytes.Buffer{}}, toolRoot: ""}
-		// Must not panic or write to cwd.
-		c.step12bGitignore(RenderResult{ProjectedFiles: []FileWrite{{Target: ".claude/a.md"}}})
+			if !strings.Contains(stderr.String(), tc.notice) || strings.Contains(stderr.String(), key) {
+				t.Errorf("stderr = %q, want %q", stderr.String(), tc.notice)
+			}
+		})
+	}
+	t.Run("no toolRoot", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		(&commit{opts: Opts{Stderr: &bytes.Buffer{}}}).step12bGitignore()
 		if _, err := os.Stat(".gitignore"); !os.IsNotExist(err) {
-			_ = os.Remove(".gitignore")
-			t.Errorf("empty toolRoot must not write ./.gitignore")
+			t.Errorf("wrote ./.gitignore; stat err=%v", err)
 		}
 	})
 }
@@ -2062,6 +2069,25 @@ func TestCommit_PickedFolderHydratesOnlyItsItems(t *testing.T) {
 	}
 	if !reflect.DeepEqual(store.savedFile.Only, prior.Only) {
 		t.Errorf("Only = %v; want %v kept", store.savedFile.Only, prior.Only)
+	}
+}
+
+// TestCommit_WholeDropsThePickedList: naming the Environment installs all of it.
+func TestCommit_WholeDropsThePickedList(t *testing.T) {
+	prior := &state.File{SchemaVersion: "3", Environment: "demo", Only: []string{"mcp/m1"}}
+	c, store, names := newOnlyCommit(t, Item{}, prior)
+	c.opts.Only, c.opts.Whole = nil, true
+	var got *manifest.Manifest
+	c.adapter = fakeAdapterDispatcher{gotManifest: &got}
+
+	if _, err := c.run(context.Background()); err != nil {
+		t.Fatalf("c.run = %v", err)
+	}
+	if len(*names) < 2 || len(got.Runtime.MCPServers) < 2 {
+		t.Errorf("extracted %v, servers %v; want the whole Environment", *names, refIDs(got.Runtime.MCPServers))
+	}
+	if store.savedFile.Only != nil {
+		t.Errorf("Only = %v; want none", store.savedFile.Only)
 	}
 }
 

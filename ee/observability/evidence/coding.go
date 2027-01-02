@@ -15,7 +15,7 @@ import (
 )
 
 // Coding reads the caller's own coding-tool metrics from Thanos: what Claude
-// Code exports over OTLP (`ach-cli environment hydrate -g --telemetry`) and the
+// Code exports over OTLP (`ach-cli environment install -g --telemetry`) and the
 // forwarder relays with user.email stamped from the caller's credential.
 // Prometheus stores those exports as raw deltas, so every query sums samples
 // with sum_over_time; rate and increase would read them as cumulative. Cost and

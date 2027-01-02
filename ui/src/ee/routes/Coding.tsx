@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-ACKstorm-EE
 // Coding.tsx — the caller's own Claude Code activity from the metrics it
-// exports over OTLP (ach-cli environment hydrate -g --telemetry), read from
+// exports over OTLP (ach-cli environment install -g --telemetry), read from
 // Thanos (/platform/observability/coding). A metric no series carries shows a
 // dash, never 0.
 import { EVIDENCE_LIMIT_NOTICE, useEvidenceReport, useEvidenceWindow, type Breakdown, type CodingReport, type TrendMetric } from '@ee/hooks/use-evidence-reports';
@@ -38,6 +38,6 @@ export function Coding() {
     <div className="metric-grid"><Metric icon="⑂" label="Commits" value={value(d.commits, formatInt)}>Commits Claude Code created.</Metric><Metric icon="⑂" label="Pull requests" value={value(d.pull_requests, formatInt)}>Pull requests Claude Code opened.</Metric><Metric icon="$" label="Estimated cost" value={value(d.cost, formatCurrency)}>Claude Code's own estimate at list prices; your billed spend is on the Cost page.</Metric><Metric icon="↗" label="Tokens" value={value(d.tokens, abbreviate)}>Input, output, and cache tokens Claude Code counted.</Metric></div>
     <div className="breakdown report-gap"><Panel title="Edit decisions by tool" subtitle="Accepted and rejected edits per editing tool">{tools.length ? <Bars rows={tools} /> : <Unavailable>{empty(d.edits)}</Unavailable>}</Panel><Panel title="Edit decisions by language" subtitle="Language of the edited file">{languages.length ? <Bars color="purple" rows={languages} /> : <Unavailable>{empty(d.edits)}</Unavailable>}</Panel></div>
     <div className="breakdown report-gap"><Panel title="Estimated cost by model" subtitle="Claude Code's estimate at list prices">{modelCost.length ? <Bars color="amber" rows={modelCost.map((r) => ({ ...r, display: formatCurrency(r.value) }))} /> : <Unavailable>{empty(d.model_cost)}</Unavailable>}</Panel><Panel title="Tokens by model" subtitle="Input, output, and cache tokens">{modelTokens.length ? <Bars color="cyan" rows={modelTokens.map((r) => ({ ...r, display: abbreviate(r.value) }))} /> : <Unavailable>{empty(d.model_tokens)}</Unavailable>}</Panel></div>
-    <section className="panel callout report-gap"><b>Where this comes from</b><p>Claude Code sends these metrics once you run <code>ach-cli environment hydrate -g --telemetry</code>. Sessions before that, and other coding tools, are not counted.</p></section>
+    <section className="panel callout report-gap"><b>Where this comes from</b><p>Claude Code sends these metrics once you run <code>ach-cli environment install -g --telemetry</code>. Sessions before that, and other coding tools, are not counted.</p></section>
   </>;
 }

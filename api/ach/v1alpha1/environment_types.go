@@ -10,7 +10,7 @@ import (
 // Names resolve against LiteLLM's runtime state (§17) and are projected by
 // the ACH Operator into the LiteLLM access group <environment>.
 //
-// CRD-02: both runtime and context blocks are always present in the hydrate
+// CRD-02: both runtime and context blocks are always present in the install
 // response, even when one is empty. The list-element fields default to []
 // so a manifest omitting a sub-field still surfaces an empty slice.
 type RuntimeBlock struct {
@@ -56,7 +56,7 @@ type RuntimeBlock struct {
 	// (model_info.access_groups, e.g. "openai"). They are passed through to
 	// the LiteLLM access group alongside Models and LiteLLM expands them at
 	// request time. The operator also expands them on every reconcile into
-	// the models carrying any of the tags, unioned with Models, so hydrate
+	// the models carrying any of the tags, unioned with Models, so install
 	// and the console list them; the names it added are reported in
 	// status.expandedRuntime. A tag matching no model grants nothing.
 	//
@@ -130,7 +130,7 @@ type RuntimeBlock struct {
 	// See references/litellm-permission-model.md.
 	//
 	// An unresolved name blocks AccessGroupSynced, which blocks NEW ek_
-	// minting — it does NOT stop existing keys, hydrate, or forwarded traffic.
+	// minting — it does NOT stop existing keys, install, or forwarded traffic.
 	//
 	// Entries must be unique: the operator compares the attached set against
 	// LiteLLM's stored list to decide whether a repair is needed, and
@@ -164,7 +164,7 @@ type ContextBlock struct {
 	Prompts []string `json:"prompts,omitempty"`
 
 	// Instructions lists Instruction names. ach-cli writes each one as an
-	// always-loaded rules file for the hydrated tool. Order has no meaning.
+	// always-loaded rules file for the installed tool. Order has no meaning.
 	// Context names map to content
 	// filenames served by the Content Service, so the strict deny-pattern
 	// forbids "/" and "\" (path-traversal) in addition to ? # % whitespace,
@@ -216,7 +216,7 @@ type EnvironmentSpec struct {
 	// Runtime is the execution-resource bundle projected into the LiteLLM
 	// access group (§6.2). Optional in the manifest; defaults to an empty
 	// block whose list fields backfill to [] so CRD-02 ("always present in
-	// the hydrate response") holds even when the author omits it.
+	// the install response") holds even when the author omits it.
 	//
 	// +optional
 	// +kubebuilder:default={}
@@ -225,7 +225,7 @@ type EnvironmentSpec struct {
 	// Context is the content-resource bundle served by Content Service
 	// (§10, §15.6). Optional in the manifest; defaults to an empty block
 	// whose list fields backfill to [] so CRD-02 ("always present in the
-	// hydrate response") holds even when the author omits it.
+	// install response") holds even when the author omits it.
 	//
 	// +optional
 	// +kubebuilder:default={}
@@ -241,7 +241,7 @@ type EnvironmentSpec struct {
 	AuthorizedTeams []string `json:"authorizedTeams"`
 
 	// Notice is an optional free-text advisory shown to the user ONLY after
-	// `ach-cli environment hydrate` (it is not surfaced in `environment list` / `environment describe`
+	// `ach-cli environment install` (it is not surfaced in `environment list` / `environment describe`
 	// — use Description for catalog metadata). Use it for operational reminders
 	// ("re-login after key rotation") or model guidance ("works best with the
 	// openai-* models"). Plain text, not interpreted; empty renders nothing.
@@ -322,7 +322,7 @@ type EnvironmentStatus struct {
 	// has not yet been synced (last_successful_refresh IS NULL in the
 	// plugins or marketplace_plugins projection row). A non-empty list
 	// blocks ExecutionResourcesResolved from becoming True — prevents the
-	// Available=True false-green that would otherwise let hydrate issue a
+	// Available=True false-green that would otherwise let install issue a
 	// 404 at runtime.
 	//
 	// Bare entries (no @) resolve against the plugins (CRD) projection

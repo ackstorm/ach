@@ -13,7 +13,7 @@
 | Deployment | Service:port | Role | Scale |
 |------------|--------------|------|-------|
 | `ach-operator` | `ach-operator-metrics:8080` (metrics only) | Reconciles CRDs, writes Postgres and LiteLLM, mints JWT keys, owns the artifact cache | 1 (Recreate) |
-| content-service (sidecar in `ach-operator` by default) | `ach-content-service:8082` | Streams cached archives to hydrate | 1 as sidecar; N standalone |
+| content-service (sidecar in `ach-operator` by default) | `ach-content-service:8082` | Streams cached archives to `ach-cli` | 1 as sidecar; N standalone |
 | `ach-platform-api` | `ach-platform-api:80` | REST API, OAuth server, console, OpenCode endpoints | N |
 | `ach-forwarder` | `ach-forwarder:80` (+ `8081` health) | `/v1`, `/gemini`, `/mcp`, `/a2a`, `/otel`, `/.well-known`, `/v2/model/info` | N |
 | `ach-gateway` (optional) | `ach-gateway:80` | Path router in front of the three above | N |
@@ -92,7 +92,7 @@ timeouts, WAF rules per path); otherwise the gateway is less to get wrong.
 
 The operator is the only writer of the artifact cache PVC; content-service
 reads it. Default: content-service runs as a second container in the operator
-Pod, sharing a ReadWriteOnce volume. That is one replica, and hydrate pauses
+Pod, sharing a ReadWriteOnce volume. That is one replica, and `environment install` pauses
 while the operator Pod restarts.
 
 For several content-service replicas, give the cache an RWX volume and split it

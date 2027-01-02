@@ -298,8 +298,11 @@ func New(deps Deps) http.Handler {
 			Caps:    caps,
 			Metrics: deps.Metrics,
 		}
-		r.Post("/platform/hydrate", hydrate.HydrateHandler(hydrateDeps))
-		r.Post("/platform/hydrate/version", hydrate.VersionHandler(hydrateDeps))
+		// ach-agent and an ach-cli before 1.6.0 call /platform/hydrate.
+		for _, route := range []string{"/platform/install", "/platform/hydrate"} {
+			r.Post(route, hydrate.HydrateHandler(hydrateDeps))
+			r.Post(route+"/version", hydrate.VersionHandler(hydrateDeps))
+		}
 
 		envkeys.MountKeys(r, envkeysDeps)
 		subscriptions.Mount(r, subscriptions.Deps{Store: subscriptions.DBStore{Pool: deps.Pool},

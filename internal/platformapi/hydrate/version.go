@@ -19,7 +19,7 @@ import (
 	"github.com/ackstorm/ach/internal/refparse"
 )
 
-// VersionResponse is the body of POST /platform/hydrate/version: the items a
+// VersionResponse is the body of POST /platform/install/version: the items a
 // hydrate writes, the revision each one serves, and a fingerprint of them all.
 // A change to any item or revision changes Version.
 type VersionResponse struct {
@@ -34,12 +34,14 @@ type VersionItem struct {
 	Kind string `json:"kind"`
 	Name string `json:"name"`
 	Rev  string `json:"rev,omitempty"`
+	// Description is the item's spec.description; it is no part of Version.
+	Description string `json:"description,omitempty"`
 }
 
-// VersionHandler serves POST /platform/hydrate/version with the hydrate
+// VersionHandler serves POST /platform/install/version with the hydrate
 // endpoint's caller rules.
 func VersionHandler(deps Deps) http.HandlerFunc {
-	// No audit event here: POST /platform/hydrate records a hydrate and its
+	// No audit event here: POST /platform/install records a hydrate and its
 	// refusals, and a full hydrate calls both routes.
 	deps.Audit = nil
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -63,7 +65,16 @@ func VersionHandler(deps Deps) http.HandlerFunc {
 				"failed to read content revisions", reqID)
 			return
 		}
+		descriptions, err := deps.Store.Descriptions(ctx)
+		if err != nil {
+			render.Error(w, http.StatusInternalServerError, audit.OutcomeInternalError,
+				"failed to read descriptions", reqID)
+			return
+		}
 		items := versionItems(env, revs)
+		for i, it := range items {
+			items[i].Description = descriptions.Of(it.Kind, it.Name)
+		}
 		render.JSON(w, http.StatusOK, VersionResponse{Environment: envName, Version: versionOf(items), Items: items})
 	}
 }

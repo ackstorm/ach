@@ -80,7 +80,7 @@ legitimately changes (e.g. a new field lands), re-capture it:
 make cluster-up
 make build-all
 ./bin/ach-cli login http://ach.e2e.local:8080 --insecure     # one-time SSO
-./bin/ach-cli environment hydrate demo --raw > examples/hydrate.json
+./bin/ach-cli environment install demo --raw > examples/hydrate.json
 git add examples/hydrate.json
 git commit -m "test(e2e): refresh hydrate golden (<reason>)"
 ```

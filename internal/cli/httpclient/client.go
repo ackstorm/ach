@@ -173,6 +173,17 @@ func (c *Client) DoRaw(ctx context.Context, method, path string, body any) (*htt
 	return resp, nil
 }
 
+// Install POSTs body to /platform/install<suffix>. A server before 1.6.0 has
+// only /platform/hydrate<suffix>, and the CLI ships before the server.
+func (c *Client) Install(ctx context.Context, suffix string, body any) (*http.Response, error) {
+	resp, err := c.DoRaw(ctx, http.MethodPost, "/platform/install"+suffix, body)
+	var sErr *ServerError
+	if errors.As(err, &sErr) && sErr.Status == http.StatusNotFound && sErr.Code == "not_found" {
+		return c.DoRaw(ctx, http.MethodPost, "/platform/hydrate"+suffix, body)
+	}
+	return resp, err
+}
+
 // do is the shared request composition used by Do and DoRaw. It
 // builds the URL, JSON-encodes the body, sets the canonical headers,
 // applies ExtraHeaders, optionally writes the verbose dump, and

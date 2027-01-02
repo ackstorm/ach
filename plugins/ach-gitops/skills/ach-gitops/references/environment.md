@@ -15,7 +15,7 @@ metadata:
 spec:
   description: |
     Backend dev: library docs (Context7), code-review plugin, PDF skill.
-  notice: "Re-run ach-cli environment hydrate after the weekly plugin update."
+  notice: "Re-run ach-cli environment install after the weekly plugin update."
   authorizedTeams:
     - backend
     - platform
@@ -55,9 +55,9 @@ spec:
 |-------|----------|---------|
 | `spec.authorizedTeams` | yes, >= 1 | LiteLLM team **aliases** whose members may use the Environment |
 | `spec.runtime` | no (defaults `{}`) | What LiteLLM lets callers reach |
-| `spec.context` | no (defaults `{}`) | What hydrate installs |
+| `spec.context` | no (defaults `{}`) | What `ach-cli` installs |
 | `spec.description` | no, <= 2048 chars | Catalog text shown by `ach-cli environment list` (truncated) and `environment describe` |
-| `spec.notice` | no, <= 2048 chars | Shown only after `ach-cli environment hydrate`; operational reminders |
+| `spec.notice` | no, <= 2048 chars | Shown only after `ach-cli environment install`; operational reminders |
 | `spec.budget.maxBudget` | when `budget` is set, >= 0 | Spend ceiling in USD |
 | `spec.budget.budgetDuration` | no | Reset window, e.g. `30d` or `7d`; defaults to `30d`, `none` means it never resets |
 
@@ -69,7 +69,7 @@ with only `authorizedTeams` is valid.
 | Field | Holds | Resolution |
 |-------|-------|------------|
 | `models` | LiteLLM `model_name` values | Exact string match. Provider-prefixed names (`openai/gpt-4o`) are allowed |
-| `modelGroups` | LiteLLM model access-group tags (`model_info.access_groups`) | Passed to LiteLLM as-is, which grants the tagged models at request time. The operator also expands them every reconcile so hydrate and the console list them; extras show in `status.expandedRuntime.models`. No need to repeat a group's models under `models` |
+| `modelGroups` | LiteLLM model access-group tags (`model_info.access_groups`) | Passed to LiteLLM as-is, which grants the tagged models at request time. The operator also expands them every reconcile so `ach-cli` and the console list them; extras show in `status.expandedRuntime.models`. No need to repeat a group's models under `models` |
 | `mcpServers` | LiteLLM MCP `server_name` values | Must exist in LiteLLM. No `/` allowed: the name is the `/mcp/<name>` route |
 | `mcpServerGroups` | MCP access-group tags (`mcp_access_groups`) | The operator expands them every reconcile; extras show in `status.expandedRuntime.mcpServers` |
 | `a2aAgents` | LiteLLM A2A agent names | Must exist in LiteLLM. Same no-`/` rule as MCP |
@@ -110,7 +110,7 @@ things before adding a name:
   each guardrail's MODE.
 
 An unknown guardrail name is a fail-open hole in LiteLLM, so ACH reports it as
-unresolved and blocks new `ek-` minting until you fix the name. Existing keys, hydrate
+unresolved and blocks new `ek-` minting until you fix the name. Existing keys, installs
 and traffic keep working, unprotected.
 
 ### context
@@ -147,7 +147,7 @@ What happens behind it, so you can reason about access:
   the access group of every Environment whose authorized teams the person belongs to.
   One person therefore reaches the union of all their Environments.
 
-Hydration scopes what a client loads; `authorizedTeams` is the actual access control.
+An install scopes what a client loads; `authorizedTeams` is the actual access control.
 
 ### budget
 
@@ -182,24 +182,24 @@ Useful status fields: `status.unresolvedRuntime.{models,mcpServers,a2aAgents,gua
 What each condition blocks:
 
 - `AccessGroupSynced=False` blocks minting **new** `ek-` keys (503 `not_ready`). Existing
-  keys, hydrate and forwarded traffic keep working on the last good grants.
+  keys, installs and forwarded traffic keep working on the last good grants.
 - `ExecutionResourcesResolved=False` only drops `Available`; LiteLLM gets the grants
   anyway.
 
 ## Patterns
 
 - **Layers, named by prefix.** The name says who uses an Environment and where it is
-  hydrated:
-  - a baseline everyone gets (`authorizedTeams: [default]`), hydrated globally;
-  - `team-<dept>`, hydrated globally by that team: its instructions and generic skills.
+  installed:
+  - a baseline everyone gets (`authorizedTeams: [default]`), installed globally;
+  - `team-<dept>`, installed globally by that team: its instructions and generic skills.
     Keep MCP servers out of it, or they load in every member's session;
   - `tools-<what>`: one system or data source (a cloud, mail, chat, search, the web) with
-    its MCP servers, skills and A2A agents together, hydrated where it is used: the
+    its MCP servers, skills and A2A agents together, installed where it is used: the
     project folders that need it, or globally for one used in every project. An add-on
     to a system is a suffix on the same name (`-ro`, `-rw`, `-admin`), not a new prefix;
-  - `extras-<what>`, opt-in and hydrated globally: ways of working that reach no system
+  - `extras-<what>`, opt-in and installed globally: ways of working that reach no system
     (commands, voice);
-  - `grants-<what>`: access only, never hydrated;
+  - `grants-<what>`: access only, never installed;
   - `agents-<name>`: one per service agent (below).
 
   Grants are a union, so a layer lists only what it adds to the baseline: models the

@@ -68,6 +68,10 @@ type Opts struct {
 	// --sync, state MERGED into the prior state instead of replacing it.
 	Only *Item
 
+	// Whole installs the whole Environment and drops the picked list a target
+	// keeps from earlier --only runs. Off, that target gets its picked items.
+	Whole bool
+
 	// EnvVersion is the Environment version fetched before this run: a full
 	// hydrate records it in state, --only just its item's revision. Nil leaves
 	// the recorded version as is.
@@ -125,7 +129,7 @@ type Opts struct {
 	BaseURL string
 
 	// Bearer is the resolved credential (pk-<…> or ek-<…>) for the
-	// POST /platform/hydrate Authorization header. Caller layer
+	// POST /platform/install Authorization header. Caller layer
 	// resolves per D-11 mutex / D-12 pk- + --environment gate.
 	Bearer string
 

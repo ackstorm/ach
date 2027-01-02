@@ -17,7 +17,7 @@ virtual machine or Docker Compose.
 | Replicas | Each service scales on its own | One container |
 | After a restart | Resumes from etcd | Resumes from `/var/lib/ach`; a resource deleted while ACH was down is cleaned up on start |
 
-Environments, content, hydrate, keys, sign-in, budgets, the forwarder and
+Environments, content, installs, keys, sign-in, budgets, the forwarder and
 backend identity tokens work the same.
 
 ## What you need
@@ -82,7 +82,7 @@ required ones:
 | `ACH_CREDENTIAL_HASH_PEPPER` | `openssl rand -base64 32`; never change it |
 | `ACH_DEX_ISSUER_URL`, `ACH_DEX_CLIENT_ID`, `ACH_DEX_CLIENT_SECRET` | Dex and the client for ACH, whose redirect address is `<ACH_BASE_URL>/platform/oauth/as-callback` |
 | `ACH_TEAMS_DEFAULT` | JSON list of the LiteLLM teams every user joins, for example `["default"]` |
-| `ACH_CREDENTIAL_HEADERS` | `[{"name":"x-ach-key","mode":"resolve"},{"name":"x-api-key","mode":"resolve"}]`, the chart's default: `ach-cli` and hydrate send `x-ach-key`, Claude Code's `apiKeyHelper` `x-api-key`. Without it only `Authorization` is read and they get 401 |
+| `ACH_CREDENTIAL_HEADERS` | `[{"name":"x-ach-key","mode":"resolve"},{"name":"x-api-key","mode":"resolve"}]`, the chart's default: `ach-cli` and the MCP entries it writes send `x-ach-key`, Claude Code's `apiKeyHelper` `x-api-key`. Without it only `Authorization` is read and they get 401 |
 | `ACH_GATEWAY_PLATFORM_API_URL`, `ACH_GATEWAY_FORWARDER_URL`, `ACH_GATEWAY_CONTENT_SERVICE_URL` | `http://127.0.0.1:8083`, `http://127.0.0.1:8084`, `http://127.0.0.1:8082` |
 
 Optional: `POD_NAMESPACE` (default `ach`), `ACH_STATE_DIR` (default

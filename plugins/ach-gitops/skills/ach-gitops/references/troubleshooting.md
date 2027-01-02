@@ -38,7 +38,7 @@ the GitOps sync succeeded before debugging ACH.
 | `UpstreamInvalid` | Fetched, but not usable: Plugin without `.claude-plugin/plugin.json`; Skill without a valid `SKILL.md` (frontmatter `name` kebab-case <= 64, `description` 1-1024); `path` missing or escaping the repo; unsafe archive entries (`..`, absolute paths, hardlinks, devices, out-of-tree symlinks); not gzip where a `.tar.gz` was expected | Point `path` at the real root; fix the upstream content |
 | `PluginTooLarge` | Filtered plugin or skill above the operator size cap (50 MiB default) | Slim the upstream, or raise the cap in the chart |
 | `Unreachable` | Network error, DNS, timeout, upstream 5xx | Usually transient; retries with backoff. Persistent: egress, proxy, host name |
-| `StaleCacheExpired` | Fetches kept failing longer than `maxStaleness`; the content is no longer served (hydrate 503 `stale_cache_expired`) | Fix the underlying fetch error; raise `maxStaleness` only if long outages are acceptable |
+| `StaleCacheExpired` | Fetches kept failing longer than `maxStaleness`; the content is no longer served (an install answers 503 `stale_cache_expired`) | Fix the underlying fetch error; raise `maxStaleness` only if long outages are acceptable |
 
 After fixing a Secret or the upstream, `ach-cli admin refresh <kind> <name>` retries now.
 
@@ -70,7 +70,7 @@ After fixing a Secret or the upstream, `ach-cli admin refresh <kind> <name>` ret
 | `Available` `PendingSubConditions` | First reconcile still running | Wait a few seconds |
 
 What still works while an Environment is unhealthy: `AccessGroupSynced=False` blocks only
-**new** `ek-` keys (503 `not_ready`); existing keys, hydrate and forwarded traffic keep
+**new** `ek-` keys (503 `not_ready`); existing keys, installs and forwarded traffic keep
 the last good grants. A typo in a guardrail name therefore leaves existing keys running
 without that guardrail.
 
@@ -84,5 +84,5 @@ without that guardrail.
 | A brand-new user's first sign-in waits on "Setting up your account", or is refused after 4 minutes | Their personal shell team is attached by a reconcile of each Environment they reach; the sign-in waits for it. Refused means the operator is down or one of those Environments is not syncing (`AccessGroupSynced`) |
 | `403 unauthorized_team` on an `ek-` key | The key's owner is no longer in an authorized team; the key is now invalid |
 | MCP backend sees no identity / tool list empty | No BackendIdentityPolicy, `forwardIdentityJWT: false`, or LiteLLM lacks `extra_headers: ["authorization"]` for that server |
-| Plugin or skill missing after hydrate | It is listed bare but lives in a marketplace (needs `@marketplace`), or the user has not re-hydrated since the change |
+| Plugin or skill missing after an install | It is listed bare but lives in a marketplace (needs `@marketplace`), or the user has not run `ach-cli environment install` since the change |
 | Budget 422 `Budget has been exceeded! Tag=environment:<name>` | The Environment's pooled `budget` is spent; raise `maxBudget` (takes ~10 s to a couple of minutes) or wait for the reset |

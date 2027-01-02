@@ -15,7 +15,7 @@ the `demo` Environment the example uses):
 
 ```bash
 ach-cli login https://ach.local.test           # one-time SSO (browser or device code)
-ach-cli environment hydrate demo --raw > hydrate.json
+ach-cli environment install demo --raw > hydrate.json
 ```
 
 The `hydrate.json` byte output reproduces `examples/hydrate.json`
@@ -34,7 +34,7 @@ flowchart LR
             OP["operator<br/>(reconcile)"]
             CS["content-service<br/>(sidecar, artifact PVC)"]
         end
-        PA["ach platform-api<br/>(REST + Dex SSO + /platform/hydrate)"]
+        PA["ach platform-api<br/>(REST + Dex SSO + /platform/install)"]
         FW["ach forwarder<br/>(JWT trust path, BIP+Env caches)"]
         GW["ach gateway (optional)<br/>(edge proxy)"]
         AG["ach-agent<br/>(separate project, self-hydrates at boot)"]
@@ -47,9 +47,9 @@ flowchart LR
     CRDS -- reconcile --> OP
     OP -- "project rows + NOTIFY" --> PG
     PG -. "READ ROWS + LISTEN ach_*_changed" .-> PA & FW & CS
-    CLI -- "login / environment hydrate" --> PA
+    CLI -- "login / environment install" --> PA
     PA --- DEX
-    PA -- "hydrate manifest → content" --> CS
+    PA -- "install manifest → content" --> CS
     AG -- "self-hydrate (ek_)" --> PA
     AG -- "backend calls" --> FW
     FW -- "per-target JWT mint" --> LLM

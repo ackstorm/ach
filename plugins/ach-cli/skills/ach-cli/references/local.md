@@ -3,7 +3,7 @@
 `ach-cli local` installs plugins and skills straight from a git repository into a tool,
 with no Environment, no platform and no sign-in. It is the quick path for trying
 something; nothing is governed, audited or shared. For anything a team relies on, ask a
-platform administrator to put it in an Environment and hydrate that instead.
+platform administrator to put it in an Environment and install that instead.
 
 ```bash
 ach-cli local repo add github:owner/repo --name <repo>                 # a marketplace, a plugin or a skills repo

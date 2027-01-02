@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// `ach-cli environment hydrate` ships in two dispatch modes per the Phase 7 W3-05
+// `ach-cli environment install` ships in two dispatch modes per the Phase 7 W3-05
 // refactor (D-03 + D-04):
 //
 //   - Engine path (default) — invokes the full
@@ -92,7 +92,7 @@ var hydrateHTTPClient *http.Client
 // pipeline. Mirrors the swapHTTPClientForTest seam.
 var hydrateRunFn = hydrate.Run
 
-// newHydrateCmd returns a fresh `ach-cli environment hydrate` cobra.Command. Factory
+// newHydrateCmd returns a fresh `ach-cli environment install` cobra.Command. Factory
 // shape matches login/whoami/logout so tests can construct an isolated
 // tree per t.Run.
 func newHydrateCmd() *cobra.Command {
@@ -109,7 +109,8 @@ func newHydrateCmd() *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:        "hydrate [env]",
+		Use:        "install [env]",
+		Aliases:    []string{"hydrate"},
 		SuggestFor: []string{"pull", "sync"},
 		Args:       cobra.MaximumNArgs(1),
 		Short:      "Install an Environment's content and MCP/A2A config into your agent tool",
@@ -126,10 +127,10 @@ Scope:
                       skill/<name>, mcp/<name> or a2a/<name>) and nothing
                       else of the environment. In a folder that does not
                       hold the whole environment the item is remembered:
-                      later hydrates without --only install the picked
-                      items only. To get the whole environment, uninstall
-                      it and hydrate again. Needs an environment; cannot
-                      be combined with --sync, --only-runtime.
+                      an install without a name updates the picked items
+                      only, and an install that names the environment
+                      brings all of it. Needs an environment; cannot be
+                      combined with --sync, --only-runtime.
   --models            Also route the tool's model traffic through ACH
                       (Claude Code apiKeyHelper + ANTHROPIC_BASE_URL, Codex
                       model provider, Codex with --global only; needs
@@ -150,16 +151,16 @@ Behavior:
                       prefix with the plugin name) | skip | overwrite | refuse.
 
 Locking:
-  --wait              Wait indefinitely if another hydrate holds the lock.
+  --wait              Wait indefinitely if another install holds the lock.
   --lock-timeout <d>  Wait up to <d> (e.g. 30s, 5m). Conflicts with --wait.
 
 Location:
   --dir <dir>         Workspace root (default: current directory).
-  -g, --global        Hydrate under $HOME/.ach/<env> instead of ./.ach.
+  -g, --global        Install under $HOME/.ach/<env> instead of ./.ach.
   --target <id[,id…]> Agent target(s): antigravity / claude-code / codex /
                       opencode / pi (comma-separated or repeated;
                       ACH_TARGET is the same). Omitted: the targets the
-                      Environment is already hydrated for, else
+                      Environment is already installed for, else
                       autodetected from the workspace.
 
 Credentials:
@@ -168,13 +169,14 @@ Credentials:
                       session (ach-cli login) is used.
 
 The positional <name> is the environment; with a key it is optional (the
-key is already scoped to one environment). Without <name>, every environment
-already hydrated in this folder (.ach/, or ~/.ach/ with -g) is updated with
-its recorded targets.
+key is already scoped to one environment). Naming it installs all of it,
+also in a folder that held only items picked with --only. Without <name>,
+every environment already installed in this folder (.ach/, or ~/.ach/ with -g)
+is updated with its recorded targets and its picked items.
 
 Examples:
-  ach-cli environment hydrate frontend-dev --only plugin/code-review -g --target claude-code
-  ach-cli environment hydrate tools-google-rw --only mcp/mcp-google-drive
+  ach-cli environment install frontend-dev --only plugin/code-review -g --target claude-code
+  ach-cli environment install tools-google-rw --only mcp/mcp-google-drive
 
 Exit codes:
   0 success   1 usage/credential error   2 local edits would be lost
@@ -226,7 +228,7 @@ Exit codes:
 	return cmd
 }
 
-// hydrateFlags are the hydrate flags `environment hydrate` and `launch` share; one
+// hydrateFlags are the hydrate flags `environment install` and `launch` share; one
 // registration keeps their names, defaults and help text identical.
 type hydrateFlags struct {
 	noWarnings  bool
@@ -321,6 +323,7 @@ type hydrateInputs struct {
 	global        bool
 	conflict      conflict.Policy
 	only          *hydrate.Item // --only
+	whole         bool          // the Environment is named, without --only
 	models        bool          // --models
 	telemetry     bool          // --telemetry
 
@@ -419,6 +422,7 @@ func runHydrate(cmd *cobra.Command, in hydrateInputs) error {
 			_, _ = fmt.Fprint(cmd.ErrOrStderr(), pkWarning)
 		}
 	} else if effectiveEnv != "" {
+		in.whole = in.only == nil
 		runErr = runHydrateEngine(cmd, in, baseURL, bearer, effectiveEnv)
 	} else {
 		runErr = runHydrateWorkspace(cmd, in, baseURL, bearer)
@@ -446,7 +450,7 @@ func assertScopeFlags(in hydrateInputs) error {
 		}
 		if in.environment == "" && in.envEnvironment == "" {
 			return &exit.CodedError{Code: exit.General,
-				Msg: "--only needs an environment: ach-cli environment hydrate <env> --only <kind>/<name>"}
+				Msg: "--only needs an environment: ach-cli environment install <env> --only <kind>/<name>"}
 		}
 	}
 	if in.wait && in.lockTimeout > 0 {
@@ -585,6 +589,7 @@ func hydrateEnv(cmd *cobra.Command, in hydrateInputs, baseURL, bearer, effective
 			Force:             in.force,
 			Conflict:          in.conflict,
 			Only:              in.only,
+			Whole:             in.whole,
 			EnvVersion:        ver,
 			Models:            in.models,
 			Telemetry:         in.telemetry,
@@ -611,9 +616,9 @@ func hydrateEnv(cmd *cobra.Command, in hydrateInputs, baseURL, bearer, effective
 	return results, nil
 }
 
-// runHydrateWorkspace drives the bare `environment hydrate` (no positional <name>, no
+// runHydrateWorkspace drives the bare `environment install` (no positional <name>, no
 // ACH_ENVIRONMENT): it re-hydrates every environment already recorded under
-// <root>/.ach/ (what `environment clone` or an earlier `environment hydrate` left behind;
+// <root>/.ach/ (what `environment clone` or an earlier `environment install` left behind;
 // $HOME/.ach/ under --global), each with its recorded targets, best-effort (a
 // failing env is recorded and the run continues), one row per env. Exits
 // non-zero if any env failed.
@@ -626,17 +631,17 @@ func runHydrateWorkspace(cmd *cobra.Command, in hydrateInputs, baseURL, bearer s
 	if err != nil {
 		return &exit.CodedError{Code: exit.General, Msg: err.Error(), Wrapped: err}
 	}
-	where, nothing := ".ach/", "nothing hydrated in this folder yet: name an Environment (or set "+
+	where, nothing := ".ach/", "nothing installed in this folder yet: name an Environment (or set "+
 		"ACH_ENVIRONMENT), or create the folder with `ach-cli environment clone <name>`"
 	if in.global {
-		where, nothing = "~/.ach/", "nothing hydrated globally yet: name an Environment (or set ACH_ENVIRONMENT)"
+		where, nothing = "~/.ach/", "nothing installed globally yet: name an Environment (or set ACH_ENVIRONMENT)"
 	}
 	if len(envs) == 0 {
 		return &exit.CodedError{Code: exit.General, Msg: nothing}
 	}
 
 	u := newUI(cmd.OutOrStdout(), in.verbose)
-	u.verb("Hydrating", "%s from %s", countNoun(len(envs), "environment", "environments"), where)
+	u.verb("Installing", "%s from %s", countNoun(len(envs), "environment", "environments"), where)
 	var notes bytes.Buffer
 	start := time.Now()
 	failed := 0
@@ -673,7 +678,7 @@ func runHydrateWorkspace(cmd *cobra.Command, in hydrateInputs, baseURL, bearer s
 	if failed > 0 {
 		return &exit.CodedError{
 			Code: exit.General,
-			Msg:  fmt.Sprintf("%d of %d environment(s) failed to hydrate", failed, len(envs)),
+			Msg:  fmt.Sprintf("%d of %d environment(s) failed to install", failed, len(envs)),
 		}
 	}
 	return nil
@@ -819,10 +824,10 @@ func scopeLabel(meta summaryMeta) string {
 // hydrate shows what it is doing.
 func hydrateHeader(u *ui, env string, targets []string, meta summaryMeta) {
 	if len(targets) == 1 {
-		u.verb("Hydrating", "%s → %s (%s)", env, targets[0], scopeLabel(meta))
+		u.verb("Installing", "%s → %s (%s)", env, targets[0], scopeLabel(meta))
 		return
 	}
-	u.verb("Hydrating", "%s (%s)", env, scopeLabel(meta))
+	u.verb("Installing", "%s (%s)", env, scopeLabel(meta))
 }
 
 // renderHydrate prints everything after the header: the item changes (one
@@ -960,7 +965,7 @@ func modelsLine(u *ui, results []hydrate.Result, meta summaryMeta) {
 func hydrateHints(results []hydrate.Result, meta summaryMeta) []string {
 	hints := make([]string, 0, len(meta.needConsent)+1)
 	if meta.cloneDir != "" {
-		hints = append(hints, fmt.Sprintf("cd %s && ach-cli environment hydrate  — to update later", meta.cloneDir))
+		hints = append(hints, fmt.Sprintf("cd %s && ach-cli environment install  — to update later", meta.cloneDir))
 	}
 	for _, server := range meta.needConsent {
 		hints = append(hints, fmt.Sprintf("%s needs your permission: ach-cli mcp login %s --device", server, server))
@@ -1094,7 +1099,7 @@ func runHydrateRaw(cmd *cobra.Command, baseURL, bearer, effectiveEnv string, ver
 		body = struct{}{}
 	}
 	hc := newAPIClient(baseURL, bearer, hydrateHTTPClient, verbose, cmd.ErrOrStderr())
-	resp, err := hc.DoRaw(cmd.Context(), http.MethodPost, "/platform/hydrate?intent=describe", body)
+	resp, err := hc.Install(cmd.Context(), "?intent=describe", body)
 	if err != nil {
 		return mapHydrateError(err)
 	}

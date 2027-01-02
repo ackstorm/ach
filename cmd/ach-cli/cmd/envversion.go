@@ -4,7 +4,8 @@ package cmd
 
 import (
 	"context"
-	"net/http"
+	"encoding/json"
+	"fmt"
 	"sort"
 	"strings"
 
@@ -17,15 +18,23 @@ type envVersionResponse struct {
 	Environment string `json:"environment"`
 	Version     string `json:"version"`
 	Items       []struct {
-		Kind string `json:"kind"`
-		Name string `json:"name"`
-		Rev  string `json:"rev"`
+		Kind        string `json:"kind"`
+		Name        string `json:"name"`
+		Rev         string `json:"rev"`
+		Description string `json:"description"`
 	} `json:"items"`
 }
 
 func postEnvVersion(ctx context.Context, hc *httpclient.Client, env string) (resp envVersionResponse, err error) {
-	err = hc.Do(ctx, http.MethodPost, "/platform/hydrate/version", map[string]string{"environment": env}, &resp)
-	return resp, err
+	r, err := hc.Install(ctx, "/version", map[string]string{"environment": env})
+	if err != nil {
+		return resp, err
+	}
+	defer func() { _ = r.Body.Close() }()
+	if err := json.NewDecoder(r.Body).Decode(&resp); err != nil {
+		return resp, fmt.Errorf("decode environment version: %w", err)
+	}
+	return resp, nil
 }
 
 // fetchEnvVersion asks the server for an Environment's version and items.

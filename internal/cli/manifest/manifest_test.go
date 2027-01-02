@@ -209,7 +209,7 @@ func TestDecode_UnknownField_Rejects(t *testing.T) {
 }
 
 // TestFetch_PostShape_BuildsCorrectBody asserts that Fetch sends a
-// POST to /platform/hydrate with body `{"environment": "<env>"}` when
+// POST to /platform/install with body `{"environment": "<env>"}` when
 // the environment arg is non-empty.
 func TestFetch_PostShape_BuildsCorrectBody(t *testing.T) {
 	var gotMethod, gotPath, gotIntent string
@@ -238,8 +238,8 @@ func TestFetch_PostShape_BuildsCorrectBody(t *testing.T) {
 	if gotMethod != http.MethodPost {
 		t.Errorf("method = %q, want POST", gotMethod)
 	}
-	if gotPath != "/platform/hydrate" {
-		t.Errorf("path = %q, want /platform/hydrate", gotPath)
+	if gotPath != "/platform/install" {
+		t.Errorf("path = %q, want /platform/install", gotPath)
 	}
 	if gotBody["environment"] != "demo" {
 		t.Errorf("body = %+v, want {environment: demo}", gotBody)

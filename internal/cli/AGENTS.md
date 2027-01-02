@@ -41,7 +41,7 @@ Boundary regression test: `go list -deps ./cmd/ach-cli` must show no
 
 Command groups. `--target` is the platform selector everywhere: a
 StringSlice (comma OR repeat), ONE parser (`parseTargets`, pkgcmd.go) shared by
-`environment hydrate` and `local`, ids + aliases from `adapter.Lookup`.
+`environment install` and `local`, ids + aliases from `adapter.Lookup`.
 
 ```
 # agent guide: the embedded plugins/ach-cli skill (package plugins)
@@ -61,11 +61,11 @@ ach-cli a2a list | call <agent> <message> [--context-id <id>]
 
 # governed remote object (CR-defined, server-mediated)
 ach-cli environment list [-o] | describe <env> | fetch <env> <kind> <name> [--file f]
-ach-cli environment hydrate [env] [--only plugin|skill|mcp|a2a/<name>] [--dir d] [-g] [--target a,b] [--only-runtime] [--sync] [--dry-run] [--models] [--telemetry]
-ach-cli environment clone <env> [dir] --target a,b [--only-runtime] [--models]   # git-clone shape: mkdir ./<env>, refuse non-empty, hydrate; rm the dir it created on failure. Bare `environment hydrate` updates every env recorded under .ach/
+ach-cli environment install [env] (alias: hydrate) [--only plugin|skill|mcp|a2a/<name>] [--dir d] [-g] [--target a,b] [--only-runtime] [--sync] [--dry-run] [--models] [--telemetry]
+ach-cli environment clone <env> [dir] --target a,b [--only-runtime] [--models]   # git-clone shape: mkdir ./<env>, refuse non-empty, install; rm the dir it created on failure. Bare `environment install` updates every env recorded under .ach/
 ach-cli environment status [env] [-g] [--dir d] [--files] [--offline] [-o] | uninstall <env> [--only kind/name] [--dir d] [-g] [--only-runtime]
 ach-cli tui   # full-screen view of the folder (bubbletea): tabs Installed, Add, MCP servers, Context; needs a terminal on stdin and stdout
-ach-cli launch <agy|claude|codex|opencode|pi> [--environment <env> | --update-environments] [hydrate flags] [-- tool args]   # runHydrate for that one target only when --environment/ACH_ENVIRONMENT (that env) or --update-environments/--update-envs (hidden alias, same var) (every env recorded under the folder's .ach/, or ~/.ach/ with -g, like bare environment hydrate); then exec.Command the tool in --dir with this terminal; exits with the tool's code, 128+signal when a signal killed it (silent: empty CodedError Msg). On Linux and macOS, when stdin is a terminal ach-cli holds in the foreground, the tool runs as a job (`runJob`, launch_unix.go): its own process group, made the terminal's foreground group, so the tool and not ach-cli leads it (pane UIs such as Ovis find the agent session from that process); Ctrl-C reaches the tool's group only; when the tool stops (Ctrl-Z) ach-cli stops its own group and waits for the terminal before continuing the tool. Otherwise, and on Windows, the tool shares ach-cli's group. Tool looked up on PATH BEFORE hydrating (`agy` starts Antigravity). Shares flags with environment hydrate via hydrateFlags (hydrate.go); no --dry-run/--only/--allow-symlinks/--target. Neither = no hydrate, the tool starts as the folder is (an alias claude='ach-cli launch claude --' must not rewrite the folder on every start). claude, and codex without --models: a loopback reverse proxy (launch_proxy.go) to the profile URL for the tool's lifetime, ANTHROPIC_BASE_URL → it; it sets x-ach-key from resolveCred (refresh under token.lock, JWT cached until 6 min before exp) and drops any other ek-/pk- header, Authorization (the Claude subscription) passes untouched; shell ANTHROPIC_BASE_URL/ANTHROPIC_CUSTOM_HEADERS warned + removed; a Claude settings env.ANTHROPIC_BASE_URL refuses (Claude Code applies it over the process env); --models refused for claude; codex gets `-c openai_base_url="<proxy>/v1" -c model_provider="openai" -c features.enable_request_compression=false` (ACH refuses compressed /v1 bodies) before its own args (its auth.json ChatGPT login passes untouched, OpenAI-shaped proxy errors), codex --models skips the proxy; warns (`claudeTrustWarning`, claude only) when the folder holds native Claude Code plugins and Claude Code does not trust it
+ach-cli launch <agy|claude|codex|opencode|pi> [--environment <env> | --update-environments] [install flags] [-- tool args]   # runHydrate for that one target only when --environment/ACH_ENVIRONMENT (that env) or --update-environments/--update-envs (hidden alias, same var) (every env recorded under the folder's .ach/, or ~/.ach/ with -g, like bare environment install); then exec.Command the tool in --dir with this terminal; exits with the tool's code, 128+signal when a signal killed it (silent: empty CodedError Msg). On Linux and macOS, when stdin is a terminal ach-cli holds in the foreground, the tool runs as a job (`runJob`, launch_unix.go): its own process group, made the terminal's foreground group, so the tool and not ach-cli leads it (pane UIs such as Ovis find the agent session from that process); Ctrl-C reaches the tool's group only; when the tool stops (Ctrl-Z) ach-cli stops its own group and waits for the terminal before continuing the tool. Otherwise, and on Windows, the tool shares ach-cli's group. Tool looked up on PATH BEFORE installing (`agy` starts Antigravity). Shares flags with environment install via hydrateFlags (hydrate.go); no --dry-run/--only/--allow-symlinks/--target. Neither = no install, the tool starts as the folder is, after `warnOutdated`: the Environments recorded for that tool, in the folder and globally, that changed on the server, checked in parallel within 2 s and silent on any error (an alias claude='ach-cli launch claude --' must not rewrite the folder on every start). claude, and codex without --models: a loopback reverse proxy (launch_proxy.go) to the profile URL for the tool's lifetime, ANTHROPIC_BASE_URL → it; it sets x-ach-key from resolveCred (refresh under token.lock, JWT cached until 6 min before exp) and drops any other ek-/pk- header, Authorization (the Claude subscription) passes untouched; shell ANTHROPIC_BASE_URL/ANTHROPIC_CUSTOM_HEADERS warned + removed; a Claude settings env.ANTHROPIC_BASE_URL refuses (Claude Code applies it over the process env); --models refused for claude; codex gets `-c openai_base_url="<proxy>/v1" -c model_provider="openai" -c features.enable_request_compression=false` (ACH refuses compressed /v1 bodies) before its own args (its auth.json ChatGPT login passes untouched, OpenAI-shaped proxy errors), codex --models skips the proxy; warns (`claudeTrustWarning`, claude only) when the folder holds native Claude Code plugins and Claude Code does not trust it
 ach-cli upgrade [--version X.Y.Z]   # GitHub release (latest by default), sha256 vs checksums.txt, renamed over os.Executable(); Windows renames the running .exe to .old first
 ach-cli keys create <env> --name n [--expires 90d] [--max-budget X] [-o] | list [--environment e] [--status …] [-o]
 ach-cli keys revoke|suspend|resume <name|id> | budget <name|id> --max-budget X
@@ -111,7 +111,7 @@ error code in `serverHints` (e.g. `environment_not_found` → `environment list`
 `withUsageOnArgErrors` (root.go) appends the usage line to every bare cobra
 arity error (a validator returning a `*exit.CodedError` is left alone).
 
-`env*` = the governed path (platform-api → Dex → hydrate). `local repo`/`plugin`/
+`env*` = the governed path (platform-api → Dex → install). `local repo`/`plugin`/
 `skill` = the local quick path. Files: `cmd/ach-cli/cmd/{env,local,repo,plugin,skill}.go`
 (parents) + `pkgcmd.go` (shared install/uninstall/update/outdated RunE for plugin+skill).
 
@@ -124,20 +124,20 @@ plan — written/removed nothing. `outdated` re-resolves each installed ref's SH
 per-file `remove`/`modify`/`skip`/`absent` verdict), so the `--dry-run` preview
 can never drift from the real removal.
 
-### Output of the workspace verbs (`environment clone`/`hydrate`/`status`/`uninstall`)
+### Output of the workspace verbs (`environment clone`/`install`/`status`/`uninstall`)
 
 One voice, rendered only through `cmd/ach-cli/cmd/ui.go`: a cargo-style
-right-aligned 12-col verb column (`Cloning`, `Hydrating`, `Removing`,
+right-aligned 12-col verb column (`Cloning`, `Installing`, `Removing`,
 `Finished`, `Environment`) framing a git-style per-item list (`+` added, `~`
 updated, `-` removed, `!` kept/edited, `✓` installed in status), collapsed to
 `… N more (--verbose)` after 8. `Finished` closes every successful run with the
 result + elapsed time; the Environment's notice, the engine's `note:`/`warning:`
 lines (buffered by the CLI, re-emitted as `Note`/`Warning`) and `hint`s come
-AFTER it. Hints: a hydrate (not `--dry-run`) with an OAuth session asks the MCP
+AFTER it. Hints: an install (not `--dry-run`) with an OAuth session asks the MCP
 servers it added for their tools (`serversWithoutConsent`) and names those that want
 the person's permission at their provider; one that writes the Codex instructions hook
 (`InstructionLoaderWritten`) prints `codex, then /hooks`; a clone and a first
-hydrate with a `pk-` have their own.
+install with a `pk-` have their own.
 Color only on a TTY without `NO_COLOR`. Errors from every command are
 `error: <msg>` + `hint: …` (`exit.DispatchAndRender`).
 The item list is not tracked by the engine: `hydrate.DiffItems(prev, next)`
@@ -148,7 +148,7 @@ to the stage (swept on every dry-run exit, failures included, so a dry run
 leaves no `.ach/` behind) and renders through a no-write dispatcher (`withDryRun` →
 `publishFile` classifies, writes nothing), so its list is the real run's —
 `~` included (#205). With several targets, each target's list is printed under
-its name unless all are identical (`ui.targetItems`, shared by hydrate and
+its name unless all are identical (`ui.targetItems`, shared by install and
 `environment uninstall`, #204); a target with no change gets its own row (`up to date`,
 or `nothing to remove` on uninstall), so the others stay labelled.
 
@@ -171,9 +171,9 @@ plugin), at 2.7 bytes per token; a plugin's Markdown rows under Claude Code's
 rules folder count in full, as instructions. One rule for every figure: it is
 the cost of the most expensive tool for what it describes, each file once. An
 Environment's figure is its most expensive target (`environmentCosts`); the
-folder total (`contextTotal`) is, per target, the union of the files of every
-Environment, folder and global, keyed by absolute path, and the largest target
-wins; the JSON names it (`context.target`), the text does not, since tools
+folder total (`contextTotal`) is, per target of the folder (per global target
+when the folder has none), the union of the files of every Environment, folder
+and global, keyed by absolute path, and the largest target wins; the JSON names it (`context.target`), the text does not, since tools
 load nearly the same and the name reads as a tool the user may not run. The
 split under the total is for that target, a shared file counting for the first
 Environment by name, so it can be lower than the sum of the Environments' own
@@ -186,7 +186,7 @@ it reads and runs, `tui_view.go` the rendering) is a view over the commands,
 with no logic of its own. It reads through the same values the commands print:
 `buildStatus` and `checkServer` for the home folder and the folder, the
 Environment list and describe calls, the MCP catalog. Every change runs this
-binary as a subprocess (`tuiCommand`: `environment hydrate`, `mcp login`), with
+binary as a subprocess (`tuiCommand`: `environment install`, `mcp login`), with
 `ACH_ENVIRONMENT` and `ACH_TARGET` removed from its environment because the
 view names the Environment and the targets itself. A load asks the server in
 turn (environments, check, MCP servers) and stops at the first failure. Every
@@ -197,7 +197,7 @@ seam the tests replace.
 
 **Both** paths converge on `route.Project`:
 
-- `environment hydrate` → `internal/cli/hydrate/wiring.go` type-asserts the adapter to
+- `environment install` → `internal/cli/hydrate/wiring.go` type-asserts the adapter to
   `route.RuleProvider` → `route.ProjectPlugin(adapter.ProjectionRules(), stageDir, plugin)`
   for a plugin, `route.Project(…)` for a standalone Skill.
 - local `plugin/skill install` → `manager.Project` (`localpkg/manager/manager.go`)
@@ -252,7 +252,7 @@ opencode ignores `disable-model-invocation` and has no slash invocation for
 skills, so its skill rule also emits each such user-only skill as a command
 (`UserOnlyCommandDir`) — the skill stays too, so the model may still pick it.
 
-**Migration**: a plain hydrate (no `--sync`) prunes the rows of a plugin or
+**Migration**: a plain install (no `--sync`) prunes the rows of a plugin or
 standalone Skill STILL in the Environment that it no longer writes
 (`keptSourceRows` in `hydrate/commit.go` → `Sync`), so a path that moved
 is removed, never orphaned; an edited file is kept with a warning. A plugin or Skill that LEFT
@@ -289,7 +289,7 @@ content and has no record is the user's own file, or another tool's: it is
 refused with `exit.CollisionRefuse` (7) unless `--force`. Identical content is
 adopted. Deep writes share their file by key and never refuse.
 
-- `environment hydrate`: `publishFile` (`hydrate/wiring.go`), record = the
+- `environment install`: `publishFile` (`hydrate/wiring.go`), record = the
   prior state row of that Environment and target, else a row another target
   of the same Environment recorded for the same destination (`sharedRows`:
   `.agents/skills` is written by four targets, so a target added later finds
@@ -299,12 +299,12 @@ adopted. Deep writes share their file by key and never refuse.
   exercise that path, so cover them through `commit.run`
   (`commit_envdir_test.go`). After writing its state, a target copies each whole-file hash
   into the other targets' rows for the same destination
-  (`commit.refreshSharedRows`), so their next hydrate or uninstall sees no
+  (`commit.refreshSharedRows`), so their next install or uninstall sees no
   local edit. `--dry-run` refuses too. A file missing from disk is always
   written, whatever a row says: there is no edit to protect.
-  A sibling Environment's row does not count, so the FIRST hydrate of an
+  A sibling Environment's row does not count, so the FIRST install of an
   Environment into a folder (or `-g`) where a sibling installed the same
-  plugin at an older revision stops here: hydrate the sibling first, or
+  plugin at an older revision stops here: install the sibling first, or
   `--force`. Once both have a row, the "disk already equals what we write"
   rule keeps them in step.
 - `local plugin|skill install|update`: `refuseUnowned` (`pkgcmd.go`) →
@@ -324,16 +324,16 @@ adopted. Deep writes share their file by key and never refuse.
 
 ### Multi-Environment workspaces — cross-env skill de-collision
 
-Several specialist Environments (slides / sheets / images / frontend) hydrated
+Several specialist Environments (slides / sheets / images / frontend) installed
 into ONE workspace is a supported, intended shape: a bare `ach-cli environment
-hydrate` re-hydrates every env recorded under `.ach/` best-effort. State is per-env (`.ach/<env>/state-<platform>.json`) but the
+install` updates every env recorded under `.ach/` best-effort. State is per-env (`.ach/<env>/state-<platform>.json`) but the
 adapter tree is single-path by construction, so the envs **union** in the same
 `.claude/` (`state.ResolvePath`'s doc comment is the contract).
 
 The union only collides on one axis: two envs shipping a skill of the SAME
 name project to the same `.claude/skills/<name>/`. `state.ForeignSkillNames`
 reads the sibling envs' per-platform state and `projectSkills` stages a
-claimed name as `<env>-<name>` instead — the incumbent (first hydrated)
+claimed name as `<env>-<name>` instead — the incumbent (first installed)
 keeps the bare name. Two properties worth not re-deriving:
 
 - **Prefixing is at SKILL granularity, not per file** — it is applied to
@@ -342,7 +342,7 @@ keeps the bare name. Two properties worth not re-deriving:
   incumbent's copy has fewer files.
 - **Sticky via our own state** (`s.Skills[].Source`): a name we already
   project prefixed stays prefixed after the other env drops its copy, so the
-  name a user types does not flap between hydrates.
+  name a user types does not flap between installs.
 
 The claim set reads the sibling states of every target whose skills rule
 lands in the same directory (`skillPlatforms`, from `ProjectionRules`, after
@@ -353,40 +353,40 @@ key-owned deep merges.
 
 **A whole file another Environment of the folder records, for any target, is
 never deleted** (`SiblingFiles`, `hydrate/wiring.go`): `environment uninstall`,
-`--only` and every prune of a hydrate hand `Sync` the prior state without those
+`--only` and every prune of an install hand `Sync` the prior state without those
 rows. The filter is for the deletion only; the state is rewritten from the
 unfiltered rows, or `--only` would forget files it kept. Not covered: a key two
 Environments write into one shared config (the same MCP server) goes with the
-first uninstall and comes back with the other's next hydrate, because the entry
+first uninstall and comes back with the other's next install, because the entry
 can carry the uninstalled Environment's key.
 
-### Hydrate state invariants — `Sync` keep set + `--only` merge
+### Install state invariants — `Sync` keep set + `--only` merge
 
 - **`hydrate.Sync`'s keep set is per CONTRIBUTION, not per Target**
   (`syncKeep` in `wiring.go`). A prev row survives when the next state still
   records it: any row on the Target for a whole-file row, EVERY key for a deep
   row (else only the uncovered keys are pruned). Keying on Target alone skips a row dropped from a
-  SHARED file, so `hydrate --sync` leaves a removed plugin's `.mcp.json` keys
+  SHARED file, so `install --sync` leaves a removed plugin's `.mcp.json` keys
   behind. Do NOT key on `Target+Keys` either: a runtime row whose key set
   GREW would then prune keys Render just wrote.
-- **Adapter runtime keys are pruned on EVERY hydrate, `--sync` or not**
+- **Adapter runtime keys are pruned on EVERY install, `--sync` or not**
   (`commit.step11Sync`): without `--sync` it runs `Sync` over the
   `Adapter` bucket only, so keys the render stopped emitting (the `--models`
   helper after a run without `--models`, an MCP server dropped from the
   Environment) leave the file. They are ACH-generated, never user content.
-  The `Instructions` bucket is pruned whole on every hydrate too (ACH-generated
+  The `Instructions` bucket is pruned whole on every install too (ACH-generated
   files). `--sync` widens it to every bucket (plugins/skills/instructions files).
 - **The keys ACH writes into a shared config are ACH's: a deep row has no
-  local-edit check.** `publishFile` merges our fields in on every hydrate (a
+  local-edit check.** `publishFile` merges our fields in on every install (a
   field we write is restored, a field the user added inside our entry stays)
   and skips the rewrite when the merge would change nothing (`deepHash` →
   `merge.Holds`, on the same document the write merges);
   `syncOne` prunes our keys whatever they hold. Exit 2 and `--force` apply to
   whole files only, as in the local package manager. A per-key drift hash was
-  tried and refused hydrates nobody had edited: the recorded hash covered the
+  tried and refused installs nobody had edited: the recorded hash covered the
   old key set, so a render that dropped and added keys together (one MCP
   server replaced by another, `mcp.<id>` → `mcp.servers.<id>`) never matched.
-- **`environment hydrate <env> --only plugin|skill|mcp|a2a/<name>`** (`Opts.Only`):
+- **`environment install <env> --only plugin|skill|mcp|a2a/<name>`** (`Opts.Only`):
   installs or refreshes that ONE item and nothing else. `commit.pick` cuts the
   manifest to it (`pickItems`, a ref's name or id; not in the Environment is an
   error), and `composeNextState` MERGES: every bucket is carried forward and
@@ -396,14 +396,14 @@ can carry the uninstalled Environment's key.
     plus any Source the fresh render carries — the per-run stage holds only
     that item). Other items' installed replace-files are collision claims
     (`installedClaims`: raw or namespaced Target) — namespace/refuse act as in
-    a full hydrate, skip/overwrite keep the incumbent; a plugin only takes its
+    a full install, skip/overwrite keep the incumbent; a plugin only takes its
     OWN row as publish prior; the runtime-wins MCP drop uses the prior state's
     `Adapter.Files` keys since runtime is not written. A reinstall whose new
     version drops/renames a file leaves the old file on disk untracked (same
-    as a non-sync hydrate); a full `environment hydrate --sync` cleans it.
+    as a non-sync install); a full `environment install --sync` cleans it.
   - **mcp / a2a**: context off (`includeContext`), `RenderRuntime` gets the
     one server, and its key is ADDED to the prior adapter rows (`withServers`)
-    so the every-hydrate adapter prune keeps the other servers. An agent is
+    so the every-install adapter prune keeps the other servers. An agent is
     the server `a2a-<agent>` (`Item.serverName`). The runtime mirror is not
     rewritten.
   - Instructions/artifacts are refused: they are delivered with the whole
@@ -411,12 +411,14 @@ can carry the uninstalled Environment's key.
 - **Picked items (`state.File.Only`).** A target that got the Environment
   through `--only` (no state yet, or a list already) records each item as
   `kind/name`; a target holding the whole Environment has no list and `--only`
-  leaves it whole. A hydrate WITHOUT `--only` (named, bare, `launch
+  leaves it whole. An install that names no Environment (bare, `launch
   --update-environments`) cuts the manifest to the list (`commit.pick`) and
-  then runs as any hydrate, so a folder that picked one server never fills up.
-  There is no flag back to the whole Environment: uninstall, then hydrate.
+  then runs as any install, so a folder that picked one server never fills up.
+  One that names it (`environment install <env>`, `launch --environment`) sets
+  `Opts.Whole`: all of it is installed and the list is dropped. The TUI updates
+  a picked Environment with one `--only` run per item (`tuiUpdateCmds`).
   `environment status` compares only the listed items with the server, each at the
-  revision it was hydrated at (`withItemVersion`: `--only` records its item's alone). The
+  revision it was installed at (`withItemVersion`: `--only` records its item's alone). The
   list is per target (one state file each). State is decoded strictly, so an
   ach-cli older than this field refuses a state file that carries a list.
 - **`environment uninstall <env> --only …`** feeds `BuildItemRemoved` to the
@@ -424,11 +426,11 @@ can carry the uninstalled Environment's key.
   item's rows, or minus its key in every adapter row (`withoutServer`; a row
   left with no key goes), and minus its entry in the picked list. Removing the
   LAST picked item returns the all-empty state, so the Environment leaves the
-  folder (an empty list would read as "whole" on the next hydrate). Any other
+  folder (an empty list would read as "whole" on the next install). Any other
   scoped removal keeps the list (`BuildScopedEmpty` for `--only-runtime`), and
   `cleanupState` keeps a state file that holds a list and no row. On a whole
-  Environment the item comes back with the next hydrate.
-- `environment uninstall` default removes EVERYTHING hydrate wrote
+  Environment the item comes back with the next install.
+- `environment uninstall` default removes EVERYTHING the install wrote
   (`BuildScopedEmpty(prev, !onlyRuntime, onlyRuntime)`); `--only-runtime` keeps
   context. Once no `state*.json` is left in `.ach/<env>/`, it also removes the
   `lock`, the empty `tmp/`, `.ach/<env>/` and `.ach/` (each only when empty;
@@ -436,32 +438,19 @@ can carry the uninstalled Environment's key.
 
 ### Credential safety — the `.gitignore` block (`internal/cli/gitignore`)
 
-The projected adapter config carries the forwarder bearer / LiteLLM key in
-plaintext (project-root `.mcp.json`, `.codex/config.toml`,
-`.opencode/opencode.json`, `.pi/mcp.json`,
-`.agents/mcp_config.json`). mode `0600`
-guards other local users; a `.gitignore` entry guards against an accidental
-`git add`/commit. BOTH write paths call `gitignore.Ensure(projectRoot, entries)`
-in PROJECT scope only (`--global` writes under the tool's global config dir, no repo):
+`hydrate.UpdateGitignore(root)` makes the marker-bounded block of the folder's
+`.gitignore` (`# BEGIN ach-cli …` / `# END ach-cli`) match what is on disk:
+`.ach/`, plus each `Adapter.Files` target whose content matches an ACH key
+(`[ep]k-` + 64 characters). Installed with a personal sign-in, the tool config
+holds no key, so only `.ach/` is listed. With no state file left under `.ach/`
+the block goes, and the file too when nothing else is in it.
 
-- `environment hydrate` → `commit.go` `step12bGitignore` (entries = `.ach/` + the
-  top-level dir/file of every projected/written file).
-- local `plugin/skill install`/`update` → `pkgcmd.go` `ensureProjectGitignore`
-  (entries = the top-level dir/file of every installed file).
-
-`gitignore.Ensure` maintains a marker-bounded block (`# BEGIN ach-cli …` / `#
-END ach-cli`), preserving any pre-existing `.gitignore` verbatim and
-accumulating the sorted, deduped union across runs (idempotent — no rewrite of a
-byte-identical file). It ignores **whole hydrated dirs** (`.claude/`, …), not
-just credential files, so e.g. `.claude/skills/` is also covered. Best-effort:
-a write failure warns but never fails the command. `TopLevelEntry` maps a
-written path to its top-level name (`.claude/agents/x.md` → `.claude/`; `.mcp.json` →
-`.mcp.json`), and `Ensure` writes every entry of the block anchored (`/.claude/`,
-`/.mcp.json`), entries an older ach-cli wrote bare included: a bare name also
-ignores it in every subfolder (a plugin's own `plugins/<name>/.mcp.json`).
-NOT removed on uninstall (an ignored absent dir is harmless;
-removal would need to know what every other Environment ignores). The hydrate engine guards
-`toolRoot == ""` so direct-struct unit tests never pollute cwd.
+`gitignore.Set` writes the block, keeps every other line verbatim, does not
+rewrite an unchanged file, and anchors each entry (`/.mcp.json`): a bare name
+would also ignore a plugin's own `plugins/<name>/.mcp.json`. Callers, PROJECT
+scope only: `commit.step12bGitignore` and the end of `runUninstall`. A failure
+warns and never fails the command. `ach-cli local` writes no key and does not
+touch `.gitignore`.
 
 ## The 5 adapters + their transforms (`internal/cli/adapter/<id>/`)
 
@@ -490,10 +479,10 @@ a personal session, or back, never holds both.
 (T) = has a content Transform. `hooks` is dropped everywhere (documented gap,
 asserted in e2e — not a bug).
 
-**Model-endpoint helper wiring (opt-in `--models`, person hydrate only).**
+**Model-endpoint helper wiring (opt-in `--models`, person install only).**
 Off by default — the tool keeps its own model login (and a helper that names
 `ach-cli` breaks the tool when the binary is only a shell alias, not on PATH).
-With `environment hydrate --models` and a PERSON bearer (OAuth JWS or `pk-`;
+With `environment install --models` and a PERSON bearer (OAuth JWS or `pk-`;
 `commit.renderContext` → `adapter.WithHelperBaseURL`), claude-code additionally deep-merges
 `.claude/settings.json` (`apiKeyHelper: "ach-cli token"` +
 `env.ANTHROPIC_BASE_URL: <hub>`) and codex adds `model_provider = "ach"` +
@@ -507,9 +496,9 @@ keys"), so `--models` with a codex target is refused without `--global`
 (`hydrateEnv`), and the `Models … add --models` line is not shown for codex in
 project scope. Codex's built-in apps tools exceed Bedrock's 64-character tool
 name limit; that is documented (`-c features.apps=false`), not written.
-Hydrate never writes the tool's `model` either: it is the user's choice, so
+The install never writes the tool's `model` either: it is the user's choice, so
 `modelsLine` prints the Environment's models (`Result.Models`) and the flag
-to start each wired tool on one (`helperTargets`), after a named hydrate and
+to start each wired tool on one (`helperTargets`), after a named install and
 after the bare form alike.
 `Render` calls `RenderRuntime` for an Environment with an MCP server or agent
 (`hasDirectRuntime`) or when the helper wiring is on (`wantsHelper`), and
@@ -590,18 +579,18 @@ target is the adapter's `InstructionFiles`, the global path goes through
   `cat '<abs>/.codex/ach'/*.md`, no matcher (it also fires on compact, clear and
   fork), `additionalContextLimit` 25000 (default 2,500 tokens). Codex runs a hook
   only after the user approves a hash of its config (command, limit), so the command
-  and limit must stay fixed; hydrate prints `codexHookHint`. None of the three
+  and limit must stay fixed; the install prints `codexHookHint`. None of the three
   is recorded in state: each exists exactly while its folder holds a `*.md`, created
   after the files are written and removed after pruning (`tidyInstructionLoader`) on
-  hydrate and on uninstall; other entries of the shared file stay. Each is shared by
+  install and on uninstall; other entries of the shared file stay. Each is shared by
   every Environment of the folder.
 - **State**: `state.Instructions` records the files. It is pruned whole on every
-  hydrate (an Instruction that left the Environment loses its file); a recorded file
+  install (an Instruction that left the Environment loses its file); a recorded file
   missing on disk is rewritten.
 
 ### Native plugin delivery (`adapter.NativeTarget`, `hydrate/native.go`)
 
-A plugin the hydrate manifest marks `delivery: "native"` (`ContentRef.Delivery`) is
+A plugin the install manifest marks `delivery: "native"` (`ContentRef.Delivery`) is
 not projected into files. Its tree is copied unchanged to
 `.ach/<env>/native/<tool>/plugins/<plugin>/` (one copy per tool) and registered with
 the tool's own plugin system. It writes ONE state row per plugin and tool
@@ -615,7 +604,7 @@ the tool's own plugin manifest), `NativeRegister(ctx, NativePlugin)` (idempotent
 returns the note to show), `NativeUnregister` (idempotent, runs before the tree goes).
 A plugin without that tool's manifest gets a
 warning and nothing: the plugin is never split into files instead. A missing tool
-command (`ErrToolMissing`) warns, records no row, and the next hydrate tries again.
+command (`ErrToolMissing`) warns, records no row, and the next install tries again.
 
 | tool | registration | note |
 |---|---|---|
@@ -626,7 +615,7 @@ command (`ErrToolMissing`) warns, records no row, and the next hydrate tries aga
 | antigravity | copy at `.agents/plugins/<plugin>/` plus the marker `.ach-native` | none |
 
 Claude Code and Codex key a marketplace by name for the whole user, so the name carries
-a hash of the folder path: two folders hydrating one Environment otherwise read each
+a hash of the folder path: two folders installing one Environment otherwise read each
 other's plugin (Claude Code) or the second is refused (Codex).
 
 Checked 2026-11-23 against the real tools, each with one headless session against a
@@ -638,17 +627,17 @@ fake model (the request shows what the tool loaded): Claude Code 2.1.330, Codex 
 | Claude Code | skill offered, SessionStart hook text reached the model, the plugin's local MCP server started. `claude plugin list` does NOT list the plugin ("No plugins installed"): Claude Code reads it in place. Uninstall removes both keys (the file when nothing else is in it) and the next session loads nothing |
 | pi | with `pi -a`: the extension's session-start hook ran and its MCP server started. Uninstall stops the hook; a server entry the extension wrote to `~/.pi/agent/mcp.json` stays |
 | opencode | `opencode run --standalone`: plugin loaded with no load error, skill offered, hook text reached the model, MCP server started. A plugin must be an OpenCode 2 module (default export with `id` and `setup`, `exports` in `package.json`) |
-| codex | `codex plugin list` shows it `installed, enabled`; config gains `[marketplaces.<name>]` and `[plugins."<plugin>@<name>"]`; skill offered and MCP server started; hooks did not run headless (approval needed). Uninstall removes both tables. `plugin remove` exits 0 for an unknown plugin, `marketplace add` of a registered path exits 0, `marketplace remove` of an unknown name exits 1; an unchanged re-hydrate runs no `codex` command |
+| codex | `codex plugin list` shows it `installed, enabled`; config gains `[marketplaces.<name>]` and `[plugins."<plugin>@<name>"]`; skill offered and MCP server started; hooks did not run headless (approval needed). Uninstall removes both tables. `plugin remove` exits 0 for an unknown plugin, `marketplace add` of a registered path exits 0, `marketplace remove` of an unknown name exits 1; an unchanged re-install runs no `codex` command |
 | antigravity | logged-in `agy -p`: the plugin's SessionStart hook ran; uninstall removes the copy and the `.agents/plugins/` and `.agents/` folders when empty |
 
 Also measured:
 
-- A plugin whose content changes between two hydrates shows as `~ plugin  <name>` and its tree is replaced. For Codex, `codex plugin marketplace add <root>` and `codex plugin add <plugin>@<marketplace>` run again, and that second `plugin add` refreshes the copy in Codex's own cache (`~/.codex/plugins/cache/<marketplace>/<plugin>/<version>/`) even when the plugin's version is unchanged. Claude Code reads the new files in place.
+- A plugin whose content changes between two installs shows as `~ plugin  <name>` and its tree is replaced. For Codex, `codex plugin marketplace add <root>` and `codex plugin add <plugin>@<marketplace>` run again, and that second `plugin add` refreshes the copy in Codex's own cache (`~/.codex/plugins/cache/<marketplace>/<plugin>/<version>/`) even when the plugin's version is unchanged. Claude Code reads the new files in place.
 - With `--global` the tree is at `~/.ach/<env>/native/<tool>/plugins/<plugin>/` and the registration is in the tool's user-level file: `~/.claude/settings.json`, `~/.pi/agent/settings.json`, `~/.config/opencode/opencode.json`, Codex's user config (as in project scope), and for Antigravity a copy at `~/.gemini/config/plugins/<plugin>/`. Claude Code and pi load a user-level entry without the trust step, and ach-cli prints no trust note there. `environment uninstall --global` removes the entries and the tree.
 
 Limits:
 
-- Codex installs for the whole user, whatever the hydrate scope.
+- Codex installs for the whole user, whatever the install scope.
 - Antigravity's copy lives in `.agents/plugins/<plugin>/`, one folder per plugin name for the whole workspace: two Environments holding a native plugin of the same name share it. Uninstalling one puts the other's version there (`siblingPlugin`).
 - Claude Code and pi load a project-scope plugin only in a trusted folder. Claude Code keeps trust per exact folder in `~/.claude.json` (`$CLAUDE_CONFIG_DIR/.claude.json`) `projects[<abs dir>].hasTrustDialogAccepted`; a trusted parent does not count, and an untrusted folder drops the plugin silently (`--debug`: "Skipping orphaned enabledPlugins entry"), measured 2026-11-23 on 2.1.330. `environment status` and `launch claude` warn (`claudeTrustWarning`, `claudecode.FolderUntrusted`) when a folder holding native Claude Code plugins is recorded as untrusted; a missing or unreadable config shows nothing.
 - Two Environments holding the same native plugin in one workspace load it twice in Claude Code, pi and OpenCode.
@@ -699,8 +688,8 @@ Hard-won details — do NOT re-derive:
   `state.FileEntry.Target` and `store.FileRec.RelPath`. An absolute target must
   sit under that adapter's `adapter.GlobalRoot`; `state.ValidateState` refuses
   any other, and every `Load` caller applies it.
-- **Project scope never follows a link out of the workspace.** Hydrate and
-  uninstall refuse (`refusing to hydrate:` / `refusing to uninstall:`, exit 1) a
+- **Project scope never follows a link out of the workspace.** Install and
+  uninstall refuse (`refusing to install:` / `refusing to uninstall:`, exit 1) a
   path that resolves outside the workspace, naming it; links staying inside are
   allowed. `--global` is exempt from the symlink rule, not from target
   validation. A tmp link is discarded, never followed. `Sync` is all or nothing
@@ -713,7 +702,7 @@ Hard-won details — do NOT re-derive:
 - **Conflict namespacing is rooted to the configured destination.** An absolute
   config root whose name contains `skills` must not be mistaken for the
   adapter's `skills/<name>/` route when the resource leaf is prefixed.
-- **Sync cleanup is boundary-safe.** `environment hydrate --sync` prunes empty
+- **Sync cleanup is boundary-safe.** `environment install --sync` prunes empty
   directories only beneath its known ACH and tool roots. Redirected external
   config roots remain intact after managed files are removed; stale empty
   directories there are harmless and are not traversed.
@@ -748,7 +737,7 @@ surgery per the Codex config reference).
 
 **opencode MCP — OpenCode 2 format only, under `mcp.servers`; CONVERTS
 per-entry shape (`opencodeMCPConvert`), NOT a bare rename.** Contributed keys
-are `mcp.servers.<id>` (`adapter.OpencodeMCPKeyPrefix`; hydrate's `mcpOpencodePrefix`
+are `mcp.servers.<id>` (`adapter.OpencodeMCPKeyPrefix`; install's `mcpOpencodePrefix`
 parses them, and an item's name is `<id>`, never `servers.<id>`). Source of truth:
 `anomalyco/opencode` v2.3.2, `packages/schema/src/mcp.ts` (`RemoteConfig`:
 `type:"remote"`, `url`, optional `headers`, `oauth`, `disabled`, `timeout`;
@@ -807,7 +796,7 @@ is not ground truth.**
   silently not loaded) and from `~/.pi/agent/extensions/`; the text reaches the
   system prompt once per request over two turns; a missing or empty `.pi/ach/` is
   silent; `import.meta.url` and `__dirname` both work.
-- Instruction loading in a folder per Environment (`env/` hydrated, tool started in
+- Instruction loading in a folder per Environment (`env/` installed, tool started in
   `env/proj`), checked 2026-11-22 the same way. OpenCode 2.3.2 (GitHub release
   binary): every case above behaves as on 1.19.6; a relative entry in `env/` is
   missed when `proj` is a git repo or no git exists (1.19.6: missed only with git),
@@ -878,18 +867,21 @@ arbitrary markdown) — mutates prose, edge-case-prone.
 
 ## Server contracts the CLI depends on
 
-- **Environment version.** A full hydrate fetches `POST /platform/hydrate/version`
+- **Install route.** `httpclient.Client.Install` posts to `/platform/install`
+  and, on a 404 `not_found`, to `/platform/hydrate`: the CLI ships before the
+  server, and a server before 1.6.0 has only that one.
+- **Environment version.** A full install fetches `POST /platform/install/version`
   (`{version, items[{kind,name,rev}]}`) before writing and records it as
   `envVersion` in each target's state (`--only`/`--only-runtime` keep the old
-  one; a failed fetch records nothing and the hydrate goes on). `environment
+  one; a failed fetch records nothing and the install goes on). `environment
   status` fetches it again per Environment and diffs the item maps
-  (`versionChanges`): `+`/`-` membership, `~` a moved revision. `--offline`,
-  `--files` and `-o json` never call the server.
+  (`versionChanges`): `+`/`-` membership, `~` a moved revision. Only `--offline`
+  skips the server.
 - **Environment visibility.** `environment list` (`GET /platform/environments`)
   shows only the Environments the caller's teams are authorized for, admins
   included. `environment list --admin` sends `?all=true`, the admin-only full
   inventory (403 `not_admin` otherwise); `admin list environments` always does.
-  `environment describe`, hydrate and the console reads let an admin read any
+  `environment describe`, install and the console reads let an admin read any
   Environment. `keys create` stays team-scoped: the `ek_` mint has no admin
   bypass. The console's Environments tab mirrors this (admin-only "Show all
   environments" toggle).
@@ -905,19 +897,19 @@ arbitrary markdown) — mutates prose, edge-case-prone.
   OLDER than the server (`hint: upgrade with \`ach-cli upgrade\``). A newer CLI
   is not warned; a version that is not plain major.minor.patch (`dev`) is not
   compared.
-- **Strict hydrate manifest.** `internal/cli/manifest` decodes
-  `POST /platform/hydrate` strictly, so a new response field breaks every older
+- **Strict manifest.** `internal/cli/manifest` decodes
+  `POST /platform/install` strictly, so a new response field breaks every older
   `ach-cli`: add it to `ContentRef` and release the CLI first.
 - **Model limits.** `runtime.models[].limits` (`{context, output}`, either key
   absent when unknown, no defaults) comes from `litellm.CapsCache`
   (`DeploymentCaps`, aliases resolved), the same view as the per-user OpenCode
-  config; a LiteLLM failure omits it and hydrate stays 200.
+  config; a LiteLLM failure omits it and install stays 200.
 - **Targets without `--target`** (`resolvePlatformsOrAutodetect`): `ACH_TARGET`,
-  else the targets the Environment is already hydrated for in that scope
+  else the targets the Environment is already installed for in that scope
   (`recordedTargets`: `.ach/<env>/state-<target>.json`, `~/.ach/` under `-g`;
   a state file of a target with no adapter is skipped), else the one agent
   detected in the workspace (none or several is an error). The same for a named
-  hydrate and for the bare form, which reads the Environments from the same
+  install and for the bare form, which reads the Environments from the same
   `.ach/` (`stateRoot`). `environment clone` requires `--target` (an empty
   folder has nothing to detect).
 - **State layout.** `.ach/<env>/state-<platform>.json` is the only workspace

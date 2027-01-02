@@ -4,7 +4,7 @@ An audit event is one JSON line on stdout that carries `"audit":true`. Two
 sources write them:
 
 - **ACH** (platform-api, content-service and the operator) records keys,
-  hydrates, admin actions and content fetches: see [Actions](#actions).
+  installs, admin actions and content fetches: see [Actions](#actions).
 - **LiteLLM** records every model, MCP tool and A2A agent call, through the
   callback ACH ships: see [Calls](#calls). The forwarder writes no audit
   events.
@@ -30,7 +30,7 @@ routes the audit lines wherever you keep them.
   "environment": "finance",
   "source.ip": "10.0.4.17",
   "source.user_agent": "curl/8.5.0",
-  "route": "/platform/hydrate"
+  "route": "/platform/install"
 }
 ```
 
@@ -79,7 +79,7 @@ An event never holds a key, a token, a request or response body, or raw error te
 | `platform.pk.revoke` | platform-api | A personal key is revoked, by its owner or an admin | | |
 | `platform.subscription.login` | platform-api | A user stores their ChatGPT subscription login | `subscription`, `chatgpt` | |
 | `platform.subscription.logout` | platform-api | A user removes their stored ChatGPT login | `subscription`, `chatgpt` | |
-| `platform.hydrate` | platform-api | An Environment's manifest is served or refused. The server does not see what the client writes: `hydrate.intent` says what `ach-cli` meant to do with it, `describe` (`environment describe`, `hydrate --raw`), `preview` (`hydrate --dry-run`) or `install` (a hydrate); absent from older clients and ach-agent | `environment` | `hydrate.intent` |
+| `platform.hydrate` | platform-api | An Environment's manifest is served or refused. The server does not see what the client writes: `hydrate.intent` says what `ach-cli` meant to do with it, `describe` (`environment describe`, `environment install --raw`), `preview` (`environment install --dry-run`) or `install` (an install); absent from older clients and ach-agent | `environment` | `hydrate.intent` |
 | `platform.admin.refresh` | platform-api | An admin forces a refresh of a resource | the resource kind and name | |
 | `platform.admin.authz` | platform-api | A caller without admin rights is refused on an admin route | | |
 | `platform.admin.users.revoke_keys` | platform-api | An admin revokes every key of a user | `user`, the email | `revoked_count` |
@@ -164,7 +164,7 @@ Environment. The forwarder's request log has its status and `request_id`.
 
 | Outcome | Meaning |
 |---|---|
-| `created` | A key was created; also a served hydrate manifest or a refresh |
+| `created` | A key was created; also a served install manifest or a refresh |
 | `revoked` | A key was revoked |
 | `suspended`, `resumed` | A key changed state |
 | `updated` | A budget or limit was changed |

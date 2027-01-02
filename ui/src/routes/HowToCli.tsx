@@ -170,7 +170,7 @@ ach-cli subscription logout chatgpt`}
             id="environments"
             icon={Layers}
             title="Environments"
-            sub="An Environment is what a tool may use: models, MCP servers and agents, plus plugins, skills, instructions and artifacts. Hydrating one writes it into your tool's config."
+            sub="An Environment is what a tool may use: models, MCP servers and agents, plus plugins, skills, instructions and artifacts. Installing one writes it into your tool's config."
           >
             <div className="flex flex-col gap-5">
               <Step
@@ -192,32 +192,32 @@ ach-cli a2a call <agent> '<message>'`}
               />
               <Step
                 note="Global install, for the organization's baseline: every project gets it."
-                code={`ach-cli environment hydrate <environment> -g --target claude-code`}
+                code={`ach-cli environment install <environment> -g --target claude-code`}
               />
               <Step
-                note="One folder per Environment: clone creates the folder and hydrates into it, like git clone. Every project under it picks the Environment up. Several tools at once: --target claude-code,opencode."
+                note="One folder per Environment: clone creates the folder and installs the Environment in it, like git clone. Every project under it picks the Environment up. Several tools at once: --target claude-code,opencode."
                 code={`cd ~/Projects && ach-cli environment clone <environment> --target claude-code
 # ~/Projects/<environment>/<project>/ …`}
               />
               <Step
-                note="Keep it up to date. A file you edited is never overwritten silently: hydrate stops with exit code 2, and --force overwrites it. The MCP servers it adds to a tool's own config file are written again on every hydrate; what you add around them stays. A file of your own that a plugin or skill would replace stops it with exit code 7; --force replaces it."
-                code={`cd ~/Projects/<environment> && ach-cli environment hydrate   # every Environment recorded here
-ach-cli environment hydrate <environment> --sync           # also remove what the Environment dropped
-ach-cli environment hydrate <environment> --dry-run        # preview the diff, write nothing
-ach-cli environment hydrate <environment> --only mcp/<name> # one server only (or a2a/, plugin/, skill/); later hydrates keep to what you picked
+                note="Keep it up to date. A file you edited is never overwritten silently: the install stops with exit code 2, and --force overwrites it. The MCP servers it adds to a tool's own config file are written again on every install; what you add around them stays. A file of your own that a plugin or skill would replace stops it with exit code 7; --force replaces it."
+                code={`cd ~/Projects/<environment> && ach-cli environment install   # every Environment recorded here
+ach-cli environment install <environment> --sync           # also remove what the Environment dropped
+ach-cli environment install <environment> --dry-run        # preview the diff, write nothing
+ach-cli environment install <environment> --only mcp/<name> # one server only (or a2a/, plugin/, skill/); an update with no name keeps to what you picked
 ach-cli environment status                                 # what is installed here, and whether it is up to date
 ach-cli tui                                                # the same in a full-screen view: update, add, MCP servers, context cost
-ach-cli environment uninstall <environment>                # remove what hydrate wrote`}
+ach-cli environment uninstall <environment>                # remove what the install wrote`}
               />
               <Step
-                note="Hydrate and start the tool in one step (agy, claude, codex, opencode or pi)."
+                note="Install and start the tool in one step (agy, claude, codex, opencode or pi)."
                 code={`ach-cli launch claude --environment <environment>
 ach-cli launch opencode --update-environments   # update this folder's Environments first
 ach-cli launch claude      # any folder: your Claude login, model traffic through ACH
 ach-cli launch codex       # the same with Codex's own ChatGPT login`}
               />
               <p className="font-sans text-sm leading-relaxed text-text-secondary">
-                Hydrated MCP servers sign in from inside each tool; see{' '}
+                Installed MCP servers sign in from inside each tool; see{' '}
                 <Link to="/howto" className="font-medium text-primary hover:underline">
                   How-to → MCP servers
                 </Link>

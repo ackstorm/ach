@@ -35,7 +35,7 @@ func TestHydrate_IntentInAudit(t *testing.T) {
 	} {
 		var buf bytes.Buffer
 		w := httptest.NewRecorder()
-		HydrateHandler(Deps{Audit: audit.NewLogger(&buf)}).ServeHTTP(w, pkRequest("/platform/hydrate"+tc.query))
+		HydrateHandler(Deps{Audit: audit.NewLogger(&buf)}).ServeHTTP(w, pkRequest("/platform/install"+tc.query))
 		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), audit.OutcomeMissingEnvironment) {
 			t.Fatalf("%q: status %d body %s, want 400 missing_environment", tc.query, w.Code, w.Body)
 		}
@@ -55,7 +55,7 @@ func TestHydrate_IntentInAudit(t *testing.T) {
 func TestHydrate_UnknownIntentRefused(t *testing.T) {
 	var buf bytes.Buffer
 	w := httptest.NewRecorder()
-	HydrateHandler(Deps{Audit: audit.NewLogger(&buf)}).ServeHTTP(w, pkRequest("/platform/hydrate?intent=steal"))
+	HydrateHandler(Deps{Audit: audit.NewLogger(&buf)}).ServeHTTP(w, pkRequest("/platform/install?intent=steal"))
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid_argument") {
 		t.Fatalf("status %d body %s, want 400 invalid_argument", w.Code, w.Body)
 	}
@@ -64,12 +64,12 @@ func TestHydrate_UnknownIntentRefused(t *testing.T) {
 	}
 }
 
-// A full hydrate calls /platform/hydrate/version and then /platform/hydrate;
+// A full hydrate calls /platform/install/version and then /platform/install;
 // only the second one audits, so a refusal is recorded once.
 func TestVersion_WritesNoAudit(t *testing.T) {
 	var buf bytes.Buffer
 	w := httptest.NewRecorder()
-	VersionHandler(Deps{Audit: audit.NewLogger(&buf)}).ServeHTTP(w, pkRequest("/platform/hydrate/version"))
+	VersionHandler(Deps{Audit: audit.NewLogger(&buf)}).ServeHTTP(w, pkRequest("/platform/install/version"))
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("status %d, want 400 missing_environment", w.Code)
 	}

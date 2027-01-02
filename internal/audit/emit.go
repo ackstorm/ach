@@ -41,7 +41,7 @@ import (
 //     RemoteAddr (preferring the first X-Forwarded-For hop) and the
 //     User-Agent header, captured by middleware. Optional — empty omits.
 //   - Route — G20 first-class: the chi route pattern the request matched
-//     (e.g. "/platform/hydrate"). Optional — empty omits.
+//     (e.g. "/platform/install"). Optional — empty omits.
 //   - Extra — optional additional context attributes (e.g. "team":
 //     "default" on the SSO-default-team-missing branch). MUST NOT
 //     carry plaintext, credential_hash, response bodies, or raw error

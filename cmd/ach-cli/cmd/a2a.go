@@ -46,11 +46,10 @@ func newA2AListCmd() *cobra.Command {
 				return nil
 			}
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
-			_, _ = fmt.Fprintln(w, "NAME\tDESCRIPTION\tSKILLS")
+			_, _ = fmt.Fprintln(w, "NAME\tENVIRONMENT\tDESCRIPTION")
 			for _, t := range targets {
-				description := strings.Join(strings.Fields(t.Description), " ")
-				skills := strings.Join(strings.Fields(strings.Join(t.Skills, ", ")), " ")
-				_, _ = fmt.Fprint(w, plain(fmt.Sprintf("%s\t%s\t%s\n", t.Name, description, skills)))
+				_, _ = fmt.Fprint(w, plain(fmt.Sprintf("%s\t%s\t%s\n",
+					t.Name, environmentCell(t.Environments), shortDescription(t.Description))))
 			}
 			return w.Flush()
 		},

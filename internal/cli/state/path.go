@@ -15,7 +15,7 @@ import (
 // without their caches/state colliding:
 //
 //   - Workspace scope (global=false): <workspaceCwd>/.ach/<environment>/state.json.
-//     workspaceCwd is the directory `ach-cli environment hydrate` was invoked from
+//     workspaceCwd is the directory `ach-cli environment install` was invoked from
 //     (the caller resolves it via os.Getwd at the cobra layer); this
 //     function does not call os.Getwd itself so tests can inject any
 //     path without chdir.

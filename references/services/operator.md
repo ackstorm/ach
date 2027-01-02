@@ -25,7 +25,7 @@ Reconciles ACH CRDs; `Environment.spec.budget` → the `environment:<name>` tag 
   `status.unresolvedContext{Plugins,Skills,Prompts,Instructions}`; a Prompt has no
   content check, no size cap, any format, unlike an Instruction) + `AccessGroupSynced` (LiteLLM: names →
   IDs each reconcile, then `POST /v1/access_group`) — plus the per-Environment deny-all shell team (`ShellTeamFailed` when it cannot be provisioned/repaired). Composite `Available=True`
-  rolls both up — that's what `ach-cli environment hydrate` / the demo gate on.
+  rolls both up — that's what `ach-cli environment install` / the demo gate on.
   While anything is unresolved (a runtime name missing from the LiteLLM
   snapshot, refreshed every 5 min, or context content not yet present) the
   Environment requeues every 30 s instead of 5 min, since neither enqueues it
@@ -38,7 +38,7 @@ Reconciles ACH CRDs; `Environment.spec.budget` → the `environment:<name>` tag 
   (a name that never appears) it resolves within about 5.5 min.
   `spec.runtime.{modelGroups,mcpServerGroups,agentGroups}` take LiteLLM
   access-group TAGS, all expanded by the operator from the LiteLLM snapshot
-  into `runtime_*` (`status.expandedRuntime`), which hydrate and the
+  into `runtime_*` (`status.expandedRuntime`), which install and the
   Environment views read. MCP/agent expansions also go to the access group by
   id; a model tag goes to the access group as-is and LiteLLM expands it at
   request time. No-match tags are ignored; stock LiteLLM stores
@@ -50,7 +50,7 @@ Reconciles ACH CRDs; `Environment.spec.budget` → the `environment:<name>` tag 
   global `default_on` guardrails run ungated and need no ACH config at all.
   It resolves against LiteLLM
   like the other runtime names; an unresolved one fails `AccessGroupSynced`,
-  blocking new `ek_` mints but not hydrate or forwarded traffic; while it is unresolved, removals
+  blocking new `ek_` mints but not install or forwarded traffic; while it is unresolved, removals
   still land (teams and models shrink to existing ∩ desired, an unresolved team leaves
   `assigned_team_ids`, an MCP or agent id leaves only when LiteLLM lists it and the spec drops it) and nothing is added. Guardrail coverage is **EK-only**. `ek_` keys live in the
   Environment's shell team and inherit its guardrails; `pk_` keys live in
@@ -63,7 +63,7 @@ Reconciles ACH CRDs; `Environment.spec.budget` → the `environment:<name>` tag 
 - **Skill content kind**: a `Skill` CR (agentskills.io `SKILL.md` directory)
   mirrors **Plugin** end-to-end (fetch → `SKILL.md` Stage-2 validation gate →
   `skill/<name>.tar.gz` → `skills` projection → content-service
-  `/content/skill/{name}` gzip). On hydrate it rides the plugin-mirrored stage
+  `/content/skill/{name}` gzip). On install it rides the plugin-mirrored stage
   root: extract to `<tmp>/skill/<name>`, nest under a synthetic `skills/<name>/`,
   then the EXISTING claudecode `skills/**/* → .claude/skills/**/*` rule projects
   it via `route.Project` (`projectSkills`). `SkillMarketplace` is a follow-up.
@@ -156,4 +156,4 @@ Reconciles ACH CRDs; `Environment.spec.budget` → the `environment:<name>` tag 
 - Revisions reach the admin inventory through `external_refs` (standalone kinds,
   read by scalar subquery in `db.List{Plugins,Skills,Prompts,Instructions,Artifacts}`) and the
   `marketplaces` / `skill_marketplaces` `upstream_rev` + `latest_upstream_rev`
-  columns. Content-service, hydrate and Environments never see a revision.
+  columns. Content-service, install and Environments never see a revision.

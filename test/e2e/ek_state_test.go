@@ -199,11 +199,11 @@ func forwarderStatus(t *testing.T, base, key string) int {
 	return resp.StatusCode
 }
 
-// hydrateStatus POSTs /platform/hydrate with the given key as x-ach-key.
+// hydrateStatus POSTs /platform/install with the given key as x-ach-key.
 func hydrateStatus(t *testing.T, base, key, env string) int {
 	t.Helper()
 	body, _ := json.Marshal(map[string]string{"environment": env})
-	req, err := http.NewRequest(http.MethodPost, base+"/platform/hydrate", bytes.NewReader(body))
+	req, err := http.NewRequest(http.MethodPost, base+"/platform/install", bytes.NewReader(body))
 	if err != nil {
 		t.Fatalf("hydrateStatus: new request: %v", err)
 	}

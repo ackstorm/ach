@@ -52,7 +52,7 @@ const (
 	EnvironmentMismatch Code = 4
 
 	// SchemaMismatch (5) — two trigger paths, same code:
-	// (a) STATE-09 — the POST /platform/hydrate manifest's
+	// (a) STATE-09 — the POST /platform/install manifest's
 	//     `schemaVersion` is not "v1alpha1" (CLI spec §6.2);
 	// (b) STATE-02 — the on-disk `state.json` `schemaVersion` is
 	//     not "2" (CLI spec §8.2).

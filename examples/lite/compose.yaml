@@ -86,7 +86,7 @@ services:
       ACH_DEX_CLIENT_SECRET: ach-example-secret
       ACH_TEAMS_DEFAULT: '["default"]'
       # The headers that carry an ACH credential besides Authorization: ach-cli
-      # and hydrate send x-ach-key, Claude Code's apiKeyHelper x-api-key.
+      # and install send x-ach-key, Claude Code's apiKeyHelper x-api-key.
       ACH_CREDENTIAL_HEADERS: '[{"name":"x-ach-key","mode":"resolve"},{"name":"x-api-key","mode":"resolve"}]'
       ACH_USER_MAX_KEYS: "5"   # environment keys per person; the default 0 allows none
       ACH_GATEWAY_PLATFORM_API_URL: http://127.0.0.1:8083

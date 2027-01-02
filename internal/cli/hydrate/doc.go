@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package hydrate is the engine-side 14-step commit-sequence orchestrator
-// behind `ach-cli environment hydrate` (CLI spec §6.7). It composes the W1 atomic
+// behind `ach-cli environment install` (CLI spec §6.7). It composes the W1 atomic
 // boundary primitives (state + lock + manifest + hash) into a single
 // fail-fast pipeline that materializes a workspace from the
-// platform-api's POST /platform/hydrate response.
+// platform-api's POST /platform/install response.
 //
 // # W1 atomic boundary (D-02)
 //
@@ -31,7 +31,7 @@
 //     → exit 5 unless --force; environment mismatch → exit 4 unless --force.
 //  4. reconcile   — silent prune of state entries whose target is missing
 //     on disk (STATE-04 "tracked file missing → silently pruned").
-//  5. manifest    — POST /platform/hydrate via manifest.Fetch; schema
+//  5. manifest    — POST /platform/install via manifest.Fetch; schema
 //     mismatch → exit 5.
 //  6. diff        — scope-aware iteration honoring STATE-10
 //     (--only-runtime / NoRuntime / --only) — out-of-scope state slices

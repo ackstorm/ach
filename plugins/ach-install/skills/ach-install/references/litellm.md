@@ -90,7 +90,7 @@ ready.
 ```yaml
 forwarder:
   headers:
-    - name: x-ach-key        # ach-cli, hydrate, ach-agent
+    - name: x-ach-key        # ach-cli, MCP entries, ach-agent
       mode: resolve
     - name: x-api-key        # Anthropic SDKs / Claude Code apiKeyHelper
       mode: resolve

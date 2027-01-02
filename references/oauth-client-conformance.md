@@ -1,7 +1,7 @@
 # OAuth client conformance — what ACH's authorization server must satisfy
 
-Research verified 2026-09-17 against the three human-facing tools ACH hydrates
-for. Each was checked from source (or the shipped binary) and from the version
+Research verified 2026-09-17 against the three human-facing tools ACH installs into.
+Each was checked from source (or the shipped binary) and from the version
 installed on the dev box, not from docs alone.
 
 | Tool | Version checked | Source read |
@@ -85,7 +85,7 @@ All three take a **command that prints a credential to stdout** instead:
 | opencode | `opencode auth login <url>` → fetches `<url>/.well-known/opencode` → `{"auth": {"command": [...], "env": "VAR"}}` | on `auth login` only; no auto-refresh | the same document may ship `config` / `remote_config` — the provider block, `baseURL`, `apiKey: "{env:VAR}"`, the model list |
 
 Consequence: `ach-cli` printing a short-lived token is the model-path
-credential for every tool. Hydrate writes the command into the config, not a
+credential for every tool. The install writes the command into the config, not a
 key.
 
 opencode's `.well-known/opencode` is more than a hook: it lets the server ship
@@ -99,9 +99,9 @@ opencode also exposes an undocumented plugin `auth` hook
 provider options. That is the path to genuine OAuth on opencode's model
 endpoint, if ever wanted.
 
-## 4. MCP entries of a personal hydrate
+## 4. MCP entries of a personal install
 
-Each tool takes the credential of an MCP server from a command, so hydrate writes
+Each tool takes the credential of an MCP server from a command, so the install writes
 no token and nobody signs in per server:
 
 | Tool | Field | Command | When it runs |
@@ -119,7 +119,7 @@ must leave the identity the other's servers name.
 
 The provider's consent is separate: with none, the gateway answers `initialize` with
 200 and `tools/list` with no tools and `_meta["litellm.ai/server_outcomes"]`
-`auth_required`, so the tool shows "connected". Hydrate asks each server it adds and
+`auth_required`, so the tool shows "connected". The install asks each server it adds and
 names those (`serversWithoutConsent`). Lost during a session, the tools stay listed and
 every call, mcp-oauth's `authenticate` included, returns `upstream authentication required
 (HTTP 401)` as a tool error: only `ach-cli mcp login` or a client's own OAuth cures it.

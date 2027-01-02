@@ -17,8 +17,9 @@ func TestA2AList(t *testing.T) {
 	envTestEnv(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/platform/hydrate/version":
-			fmt.Fprint(w, `{"items":[{"kind":"a2a","name":"accounting"},{"kind":"a2a","name":"unavailable"}]}`)
+		case "/platform/install/version":
+			fmt.Fprint(w, `{"environment":"sales","items":[`+
+				`{"kind":"a2a","name":"accounting"},{"kind":"a2a","name":"unavailable"}]}`)
 		case "/v1/agents":
 			if r.URL.Query().Get("health_check") != "false" {
 				t.Error("catalog must not probe agent health")
@@ -33,7 +34,7 @@ func TestA2AList(t *testing.T) {
 	t.Setenv("ACH_KEY", testEK)
 	t.Setenv("ACH_URL", srv.URL)
 	out, _, _, err := executeCommand(t, newA2ACmd(), "list")
-	if err != nil || !strings.Contains(out, "accounting") || !strings.Contains(out, "Forecasts") ||
+	if err != nil || !strings.Contains(out, "accounting  sales        Ledger") ||
 		strings.Contains(out, "other") || strings.Contains(out, "unavailable") {
 		t.Fatalf("list: %q, %v", out, err)
 	}
@@ -64,7 +65,7 @@ func TestA2ACallUsesBridge(t *testing.T) {
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return m },
 		&mcp.StreamableHTTPOptions{Stateless: true})
 	mux.Handle("/a2a/accounting/mcp", handler)
-	mux.HandleFunc("/platform/hydrate/version", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/platform/install/version", func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprint(w, `{"items":[{"kind":"a2a","name":"accounting"}]}`)
 	})
 	mux.HandleFunc("/v1/agents", func(w http.ResponseWriter, _ *http.Request) {

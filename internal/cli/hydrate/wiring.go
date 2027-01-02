@@ -1549,7 +1549,7 @@ func (d *adapterDispatcherImpl) refusal(
 		Code: exit.CollisionRefuse,
 		Msg: fmt.Sprintf("%s already exists with other content and this Environment did not install it\n"+
 			"hint: move it away, or re-run with --force to replace it "+
-			"(if another Environment in this folder installed it, hydrate that one first)", relToWd(finalAbs)),
+			"(if another Environment in this folder installed it, install that one again first)", relToWd(finalAbs)),
 	}
 }
 

@@ -19,6 +19,7 @@ import (
 	"github.com/ackstorm/ach/internal/cli/adapter"
 	"github.com/ackstorm/ach/internal/cli/exit"
 	"github.com/ackstorm/ach/internal/cli/render"
+	"github.com/ackstorm/ach/internal/cli/state"
 )
 
 func init() { rootCmd.AddCommand(newTUICmd()) }
@@ -26,13 +27,13 @@ func init() { rootCmd.AddCommand(newTUICmd()) }
 func newTUICmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "tui",
-		Short: "Browse, hydrate and update Environments in a full-screen terminal view",
-		Long: `Open a full-screen terminal view of this folder: the Environments hydrated
+		Short: "Browse, install and update Environments in a full-screen terminal view",
+		Long: `Open a full-screen terminal view of this folder: the Environments installed
 here and globally, whether the server changed them, the Environments you may
 add, the MCP servers a session gets and the context cost of it all.
 
 Every screen names the ach-cli command it ran or is about to run. Updating
-and hydrating run "ach-cli environment hydrate" for you.
+and installing run "ach-cli environment install" for you.
 
 It needs a terminal. In a script use "ach-cli environment status".`,
 		Args: cobra.NoArgs,
@@ -445,7 +446,7 @@ func (m tuiModel) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case k == keyEnter:
 			m.open, m.files, m.scroll = true, false, 0
 		case k == "u":
-			return m.runCommands(tuiUpdateArgs(e))
+			return m.runCommands(tuiUpdateCmds(e)...)
 		case k == "U":
 			return m.runCommands(m.updateAllArgs()...)
 		}
@@ -507,7 +508,7 @@ func (m tuiModel) openKey(k string) (tea.Model, tea.Cmd) {
 	case "f":
 		m.files, m.scroll = !m.files, 0
 	case "u":
-		return m.runCommands(tuiUpdateArgs(e))
+		return m.runCommands(tuiUpdateCmds(e)...)
 	}
 	return m, nil
 }
@@ -559,7 +560,7 @@ func (f *tuiForm) cmds() [][]string {
 	}
 	cmds := make([][]string, 0, len(f.envs))
 	for _, env := range f.envs {
-		args := []string{"environment", "hydrate", env, "--target", strings.Join(targets, ",")}
+		args := []string{"environment", "install", env, "--target", strings.Join(targets, ",")}
 		if f.global {
 			args = append(args, "-g")
 		}
@@ -593,34 +594,57 @@ func (m tuiModel) formKey(k string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func tuiUpdateArgs(e tuiEnv) []string {
-	args := []string{"environment", "hydrate", e.Name}
-	if e.global() {
-		args = append(args, "-g")
+// tuiUpdateCmds is what updates e as it is installed: naming an Environment
+// installs all of it, so a target that holds picked items names each of them.
+func tuiUpdateCmds(e tuiEnv) [][]string {
+	command := func(extra ...string) []string {
+		args := append([]string{"environment", "install", e.Name}, extra...)
+		if e.global() {
+			args = append(args, "-g")
+		}
+		return args
 	}
-	return args
+	if !slices.ContainsFunc(e.states, func(f *state.File) bool { return len(f.Only) > 0 }) {
+		return [][]string{command()}
+	}
+	var cmds [][]string
+	for _, f := range e.states {
+		if len(f.Only) == 0 {
+			cmds = append(cmds, command("--target", f.Adapter.ID))
+		}
+		for _, item := range f.Only {
+			cmds = append(cmds, command("--only", item, "--target", f.Adapter.ID))
+		}
+	}
+	return cmds
 }
 
 // updateAllArgs is one bare hydrate per scope that holds an Environment.
 func (m tuiModel) updateAllArgs() [][]string {
 	var cmds [][]string
 	if slices.ContainsFunc(m.envs, func(e tuiEnv) bool { return e.global() }) {
-		cmds = append(cmds, []string{"environment", "hydrate", "-g"})
+		cmds = append(cmds, []string{"environment", "install", "-g"})
 	}
 	if slices.ContainsFunc(m.envs, func(e tuiEnv) bool { return !e.global() }) {
-		cmds = append(cmds, []string{"environment", "hydrate"})
+		cmds = append(cmds, []string{"environment", "install"})
 	}
 	return cmds
+}
+
+// tuiCommandLine is the first command line and how many more follow it.
+func tuiCommandLine(cmds [][]string) string {
+	line := strings.Join(cmds[0], " ")
+	if len(cmds) > 1 {
+		line += fmt.Sprintf("  and %d more", len(cmds)-1)
+	}
+	return line
 }
 
 // runCommands runs each ach-cli command line and shows what they print.
 func (m tuiModel) runCommands(cmds ...[]string) (tea.Model, tea.Cmd) {
 	run := m.d.run
 	m.out, m.spin = nil, 0
-	m.running = "ach-cli " + strings.Join(cmds[0], " ")
-	if len(cmds) > 1 {
-		m.running += fmt.Sprintf("  and %d more", len(cmds)-1)
-	}
+	m.running = "ach-cli " + tuiCommandLine(cmds)
 	return m, tea.Batch(func() tea.Msg {
 		var b strings.Builder
 		failed := false

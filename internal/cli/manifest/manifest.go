@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 
 	"github.com/ackstorm/ach/internal/cli/httpclient"
 )
@@ -71,7 +70,7 @@ type ContextBlock struct {
 	Skills    []ContentRef `json:"skills"`
 }
 
-// Manifest is the decoded POST /platform/hydrate response.
+// Manifest is the decoded POST /platform/install response.
 type Manifest struct {
 	SchemaVersion string        `json:"schemaVersion"`
 	Environment   string        `json:"environment"`
@@ -113,7 +112,7 @@ func Decode(r io.Reader) (*Manifest, error) {
 	return &m, nil
 }
 
-// Fetch issues POST /platform/hydrate against the configured
+// Fetch issues POST /platform/install against the configured
 // httpclient.Client, buffers the response body, and runs Decode on it.
 // `environment` is sent as `{"environment": "<env>"}` in the request
 // body; when empty (ek_ + no --environment), an empty object `{}` is
@@ -137,7 +136,7 @@ func Fetch(ctx context.Context, client *httpclient.Client, environment, intent s
 	} else {
 		body = struct{}{}
 	}
-	resp, err := client.DoRaw(ctx, http.MethodPost, "/platform/hydrate?intent="+intent, body)
+	resp, err := client.Install(ctx, "?intent="+intent, body)
 	if err != nil {
 		return nil, err
 	}

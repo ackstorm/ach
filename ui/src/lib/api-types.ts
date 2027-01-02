@@ -154,6 +154,8 @@ export interface EnvironmentRow {
     a2aAgents?: string[];
     guardrails?: string[];
   };
+  /** spec.description of the context items that have one: kind → name → text. */
+  descriptions?: Record<string, Record<string, string>>;
   /** Declared context names (store.RowToView); each list omitted when empty. */
   context?: {
     plugins?: string[];

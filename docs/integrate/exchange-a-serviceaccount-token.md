@@ -78,7 +78,7 @@ grants them.
 
 `200`: `{"token": "<jwt>", "expires_in": 900, "key_id": "ekid_…"}`. Schedule
 the next exchange from `expires_in`. The JWT is accepted wherever an `ek_` is
-(`x-ach-key` or `Authorization: Bearer`) on the model, MCP, A2A, hydrate and
+(`x-ach-key` or `Authorization: Bearer`) on the model, MCP, A2A, install and
 content routes. Every exchange for the same identity, Environment and
 ServiceAccount returns the same `key_id`; a new JWT does not invalidate the
 previous one, which stays valid until it expires.
@@ -169,7 +169,7 @@ they are counted in `ach_key_exchange_rejected_total{reason}` with reason
 - Grant removal, key revoke and key suspend take effect within the 60 second
   resolver cache; suspend does not purge the cached JWT resolutions. When the
   operator revokes a key, forwarded LiteLLM traffic stops at once because the
-  LiteLLM key is revoked first, while hydrate and content reads can keep
+  LiteLLM key is revoked first, while install and content reads can keep
   working for up to 60 seconds.
 - `PATCH /platform/keys/{id}/budget` on an exchange key answers 409
   `budget_managed_by_environment`: the Environment's `spec.budget` is its

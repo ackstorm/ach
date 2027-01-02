@@ -18,7 +18,6 @@ import (
 
 	"github.com/ackstorm/ach/internal/cli/adapter"
 	"github.com/ackstorm/ach/internal/cli/exit"
-	"github.com/ackstorm/ach/internal/cli/gitignore"
 	"github.com/ackstorm/ach/internal/cli/hash"
 	"github.com/ackstorm/ach/internal/cli/httpclient"
 	"github.com/ackstorm/ach/internal/cli/lock"
@@ -252,7 +251,7 @@ func checkWorkspacePaths(root, achDir, statePath, platform string) error {
 		if err := state.CheckContained(root, p); err != nil {
 			return &exit.CodedError{
 				Code:    exit.General,
-				Msg:     fmt.Sprintf("refusing to hydrate: %v", err),
+				Msg:     fmt.Sprintf("refusing to install: %v", err),
 				Wrapped: err,
 			}
 		}
@@ -292,7 +291,7 @@ func (c *commit) run(ctx context.Context) (result Result, err error) {
 		if err := state.CheckContained(c.achDir, c.pluginStageRoot()); err != nil {
 			return result, &exit.CodedError{
 				Code:    exit.General,
-				Msg:     fmt.Sprintf("refusing to hydrate: %v", err),
+				Msg:     fmt.Sprintf("refusing to install: %v", err),
 				Wrapped: err,
 			}
 		}
@@ -495,9 +494,7 @@ func (c *commit) run(ctx context.Context) (result Result, err error) {
 	}
 	c.maybeKill(12)
 
-	// Step 12b: ensure the project .gitignore ignores the credential-bearing
-	// agent config this hydrate wrote (project scope only).
-	c.step12bGitignore(renderResult)
+	c.step12bGitignore()
 
 	// Step 13: cleanup tmp.
 	c.step13Cleanup()
@@ -520,9 +517,9 @@ func (c *commit) includeContext() bool {
 	return !c.opts.OnlyRuntime && !c.opts.Only.isRuntime()
 }
 
-// pick cuts the manifest down to what this run installs: the --only item, or
-// the items the folder holds when the Environment was installed with --only
-// (state.File.Only). Any other run takes the whole manifest.
+// pick cuts the manifest down to what this run installs: the --only item, or,
+// without Whole, the items the folder picked with --only (state.File.Only). Any
+// other run takes the whole manifest.
 func (c *commit) pick(m *manifest.Manifest, existing *state.File) (*manifest.Manifest, error) {
 	if it := c.opts.Only; it != nil {
 		m = pickItems(m, []string{it.Key()})
@@ -534,7 +531,7 @@ func (c *commit) pick(m *manifest.Manifest, existing *state.File) (*manifest.Man
 		}
 		return m, nil
 	}
-	if existing != nil && len(existing.Only) > 0 {
+	if !c.opts.Whole && existing != nil && len(existing.Only) > 0 {
 		return pickItems(m, existing.Only), nil
 	}
 	return m, nil
@@ -867,7 +864,7 @@ func (c *commit) pruneMissing(entries []state.FileEntry, base string, pruned int
 	return kept, pruned
 }
 
-// step5Manifest — POST /platform/hydrate via c.fetcher. Schema
+// step5Manifest — POST /platform/install via c.fetcher. Schema
 // mismatch (manifest.ErrSchemaMismatch) → exit.SchemaMismatch (5)
 // unless opts.Force. Other errors flow through as transport/general
 // failures; *httpclient.ServerError unwrap is the caller layer's
@@ -1164,7 +1161,9 @@ func (c *commit) composeNextState(existing *state.File, m *manifest.Manifest, re
 		next.RuntimeFiles = existing.RuntimeFiles
 		next.Adapter = existing.Adapter
 		next.EnvVersion = existing.EnvVersion
-		next.Only = existing.Only
+		if !c.opts.Whole {
+			next.Only = existing.Only
+		}
 	}
 	if m != nil && m.Environment != "" && next.Environment == "" {
 		next.Environment = m.Environment
@@ -1526,39 +1525,21 @@ func instructionsSectionFromRender(render RenderResult) []state.FileEntry {
 	return out
 }
 
-// step12bGitignore appends an ach-managed block to <toolRoot>/.gitignore listing
-// the top-level dirs/files this hydrate wrote under the project root (the adapter
-// dirs, a project-root .mcp.json when claude generated one, and ACH's own .ach/
-// cache) so the credential-bearing agent config is not accidentally committed.
-//
-// Project scope only — under --global toolRoot is $HOME (no repo to guard) — and
-// never on --dry-run. Best-effort: a .gitignore write failure warns but never
-// fails the hydrate (the config files are already published; the ignore block is
-// defense-in-depth on top of their 0600 mode).
-func (c *commit) step12bGitignore(render RenderResult) {
-	// toolRoot is always set in production (newCommit resolves workspaceCwd or
-	// $HOME). An empty toolRoot only occurs in direct-struct unit tests; guard
-	// it so we never write a .gitignore into the current working directory.
+// step12bGitignore keeps .ach/, and the tool config files that hold a key, out
+// of git. Project scope only: under --global toolRoot is $HOME. A failure warns
+// and does not fail the install, whose files are already published.
+func (c *commit) step12bGitignore() {
 	if c.opts.Global || c.opts.DryRun || c.toolRoot == "" {
 		return
 	}
-	entries := []string{".ach/"}
-	for _, set := range [][]FileWrite{render.WrittenFiles, render.ProjectedFiles, render.ProjectedSkillFiles, render.ProjectedInstructionFiles} {
-		for _, fw := range set {
-			if e := gitignore.TopLevelEntry(fw.Target); e != "" {
-				entries = append(entries, e)
-			}
-		}
-	}
-	wrote, err := gitignore.Ensure(c.toolRoot, entries)
-	if err != nil {
-		_, _ = fmt.Fprintf(c.opts.Stderr,
-			"warning: could not update .gitignore (agent config may be committable): %v\n", err)
-		return
-	}
-	if wrote {
-		_, _ = fmt.Fprintln(c.opts.Stderr,
-			"notice: updated .gitignore (ach-cli block: agent config carries credentials)")
+	changed, keyed, err := UpdateGitignore(c.toolRoot)
+	switch {
+	case err != nil:
+		_, _ = fmt.Fprintf(c.opts.Stderr, "warning: could not update .gitignore: %v\n", err)
+	case changed && len(keyed) > 0:
+		_, _ = fmt.Fprintf(c.opts.Stderr, "notice: updated .gitignore: %s holds your key\n", strings.Join(keyed, ", "))
+	case changed:
+		_, _ = fmt.Fprintln(c.opts.Stderr, "notice: updated .gitignore (.ach/)")
 	}
 }
 

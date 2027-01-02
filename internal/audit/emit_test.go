@@ -174,7 +174,7 @@ func TestEmitAudit_FirstClassFields(t *testing.T) {
 		Environment: "prod",
 		SourceIP:    "1.2.3.4",
 		UserAgent:   "ach-cli/1.0",
-		Route:       "/platform/hydrate",
+		Route:       "/platform/install",
 	})
 
 	m := decodeOne(t, buf)
@@ -182,7 +182,7 @@ func TestEmitAudit_FirstClassFields(t *testing.T) {
 		"environment":       "prod",
 		"source.ip":         "1.2.3.4",
 		"source.user_agent": "ach-cli/1.0",
-		"route":             "/platform/hydrate",
+		"route":             "/platform/install",
 	} {
 		got, _ := m[k].(string)
 		if got != want {
