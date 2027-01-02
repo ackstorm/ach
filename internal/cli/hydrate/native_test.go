@@ -43,6 +43,8 @@ var piPlugin = map[string]string{
 	"hooks/run.sh":      "#!/bin/sh\necho hi\n",
 }
 
+// piPackages lists the packages pi loads: an entry with its resources filtered
+// out is an object and loads nothing.
 func piPackages(t *testing.T, ws string) []string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(ws, ".pi", "settings.json"))
@@ -52,11 +54,17 @@ func piPackages(t *testing.T, ws string) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var doc struct{ Packages []string }
+	var doc struct{ Packages []any }
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		t.Fatal(err)
 	}
-	return doc.Packages
+	var out []string
+	for _, p := range doc.Packages {
+		if s, ok := p.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 func TestNative_InstallsTheTreeIntactAndRecordsOneRow(t *testing.T) {
@@ -67,7 +75,7 @@ func TestNative_InstallsTheTreeIntactAndRecordsOneRow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Render: %v", err)
 	}
-	dir := filepath.Join(ws, ".ach", "dev", "native", "pi", "plugins", "memory")
+	dir := filepath.Join(ws, ".ach", ".native", "pi", "plugins", "memory")
 	for rel, want := range piPlugin {
 		got, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
 		if err != nil || string(got) != want {
@@ -82,7 +90,7 @@ func TestNative_InstallsTheTreeIntactAndRecordsOneRow(t *testing.T) {
 		t.Fatalf("ProjectedFiles = %d rows; want 1", len(rr.ProjectedFiles))
 	}
 	row := rr.ProjectedFiles[0]
-	if row.Target != ".ach/dev/native/pi/plugins/memory" || row.Merge != "native" || row.Source != "memory" || row.Hash == "" {
+	if row.Target != ".ach/.native/pi/plugins/memory" || row.Merge != "native" || row.Source != "memory" || row.Hash == "" {
 		t.Fatalf("row = %+v", row)
 	}
 	if got := piPackages(t, ws); len(got) != 1 || got[0] != dir {
@@ -195,7 +203,7 @@ func TestNative_SyncRemovesTheTreeAndTheRegistration(t *testing.T) {
 	if stats.Pruned != 1 || stats.Preserved != 0 {
 		t.Errorf("stats = %+v; want 1 pruned", stats)
 	}
-	if _, err := os.Stat(filepath.Join(achDir, "native")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(ws, ".ach", ".native")); !os.IsNotExist(err) {
 		t.Error("the native folder was left behind")
 	}
 	if got := piPackages(t, ws); len(got) != 0 {
@@ -235,8 +243,8 @@ func TestNative_ToolMissingInstallsNothing(t *testing.T) {
 		".codex-plugin/plugin.json": `{"name":"memory"}`,
 	})
 	orig := adapter.RunTool
-	adapter.RunTool = func(context.Context, string, ...string) error {
-		return fmt.Errorf("codex: %w", adapter.ErrToolMissing)
+	adapter.RunTool = func(context.Context, []string, string, ...string) (string, error) {
+		return "", fmt.Errorf("codex: %w", adapter.ErrToolMissing)
 	}
 	t.Cleanup(func() { adapter.RunTool = orig })
 	_, disp := hydrate.NewWiring(nil, "codex", extract.DefaultLimits(), false, false, false, conflict.Namespace)
@@ -250,7 +258,63 @@ func TestNative_ToolMissingInstallsNothing(t *testing.T) {
 	if len(rr.NativeWarnings) != 1 || !strings.Contains(rr.NativeWarnings[0], "memory") {
 		t.Errorf("NativeWarnings = %v; want one naming the plugin", rr.NativeWarnings)
 	}
-	if _, err := os.Stat(filepath.Join(stage, "native", "codex", "plugins", "memory")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(ws, ".ach", ".native", "codex", "plugins", "memory")); !os.IsNotExist(err) {
 		t.Errorf("the plugin folder was left behind: %v", err)
+	}
+}
+
+// Two Environments of a folder share one copy of a plugin, and hydrating again
+// one whose version differs from what the tool was last given puts it back.
+func TestNative_EnvironmentsOfAFolderShareOneCopy(t *testing.T) {
+	ws, stage, m := nativeWorkspace(t, manifest.DeliveryNative, piPlugin)
+	other := filepath.Join(ws, ".ach", "ops")
+	stagePluginTree(t, other, "memory", map[string]string{"package.json": piPlugin["package.json"], "ext.js": "// ops\n"})
+	_, disp := hydrate.NewWiring(nil, "pi", extract.DefaultLimits(), false, false, false, conflict.Namespace)
+	ext := filepath.Join(ws, ".ach", ".native", "pi", "plugins", "memory", "ext.js")
+	for _, step := range []struct{ stage, want string }{{stage, piPlugin["ext.js"]}, {other, "// ops\n"}, {stage, piPlugin["ext.js"]}} {
+		if _, err := disp.Render(context.Background(), m, nil, step.stage, ws, true, false); err != nil {
+			t.Fatalf("Render %s: %v", step.stage, err)
+		}
+		if got, _ := os.ReadFile(ext); string(got) != step.want {
+			t.Errorf("after %s ext.js = %q; want %q", filepath.Base(step.stage), got, step.want)
+		}
+		if got := piPackages(t, ws); len(got) != 1 {
+			t.Errorf("pi loads %v; want one copy", got)
+		}
+	}
+}
+
+// A plugin stored under its Environment's folder moves to the shared one: the
+// next hydrate's Sync removes the old registration and keeps the new.
+func TestNative_SyncMovesAPerEnvironmentPlugin(t *testing.T) {
+	ws, stage, m := nativeWorkspace(t, manifest.DeliveryNative, piPlugin)
+	oldTarget := ".ach/dev/native/pi/plugins/memory"
+	oldDir := filepath.Join(ws, filepath.FromSlash(oldTarget))
+	if err := os.MkdirAll(oldDir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	settings := filepath.Join(ws, ".pi", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(settings), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(settings, []byte(`{"packages":["`+oldDir+`"]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	prev := &state.File{SchemaVersion: "3", Environment: "dev", Plugins: []state.FileEntry{{Target: oldTarget, Merge: "native", Source: "memory"}}}
+	_, disp := hydrate.NewWiring(nil, "pi", extract.DefaultLimits(), false, false, false, conflict.Namespace)
+	rr, err := disp.Render(context.Background(), m, prev, stage, ws, true, false)
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	row := rr.ProjectedFiles[0]
+	next := &state.File{SchemaVersion: "3", Environment: "dev", Plugins: []state.FileEntry{{Target: row.Target, Hash: row.Hash, Merge: row.Merge, Source: row.Source}}}
+	if _, err := hydrate.Sync(prev, next, filepath.Join(ws, ".ach", "dev"), ws, hydrate.SyncOptions{Stderr: &bytes.Buffer{}}); err != nil {
+		t.Fatalf("Sync: %v", err)
+	}
+	if got := piPackages(t, ws); len(got) != 1 || got[0] != filepath.Join(ws, filepath.FromSlash(row.Target)) {
+		t.Errorf("pi loads %v; want only the shared copy", got)
+	}
+	if _, err := os.Stat(filepath.Join(ws, ".ach", "dev", "native")); !os.IsNotExist(err) {
+		t.Error("the per-Environment folder was left behind")
 	}
 }

@@ -861,7 +861,7 @@ func (d *adapterDispatcherImpl) projectPlugins(ctx context.Context, ad adapter.A
 	// prefixed paths for identical manifests.
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
 
-	entries, err = d.installNativePlugins(ctx, ad, s, entries, pluginRoot, envDir, toolRoot, result)
+	entries, err = d.installNativePlugins(ctx, ad, entries, pluginRoot, envDir, toolRoot, result)
 	if err != nil {
 		return err
 	}

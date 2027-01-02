@@ -40,14 +40,34 @@ type NativeTarget interface {
 }
 
 // NativePlugin locates one natively delivered plugin. Root holds every native
-// plugin of one Environment for one tool, as Root/plugins/<Name>.
+// plugin of one scope (a folder, or the user under --global) for one tool, as
+// Root/plugins/<Name>: the Environments of a scope share one copy per name.
 type NativePlugin struct {
+	// Env is set only for a plugin stored under its Environment's own folder,
+	// .ach/<env>/native, which is read to remove it.
 	Env, Name string
 	Root      string // absolute
 	ToolRoot  string // absolute: the workspace, or the home directory under --global
 	Global    bool
 	// Changed is false when the tool already holds this exact tree.
 	Changed bool
+}
+
+// NativeRoot is the Root of a tool's native plugins in the scope whose state
+// lives under achRoot (<folder>/.ach or ~/.ach). No Environment name starts
+// with a dot.
+func NativeRoot(achRoot, tool string) string { return filepath.Join(achRoot, ".native", tool) }
+
+// GlobalCopy locates the copy a --global hydrate makes of this plugin, present
+// or not, so a folder can turn it off. ok is false for that copy itself.
+func (p NativePlugin) GlobalCopy() (g NativePlugin, ok bool) {
+	home, err := os.UserHomeDir()
+	if err != nil || p.Global || p.Env != "" {
+		return NativePlugin{}, false
+	}
+	g = NativePlugin{Name: p.Name, ToolRoot: home, Global: true,
+		Root: NativeRoot(filepath.Join(home, ".ach"), filepath.Base(p.Root))}
+	return g, g.Root != p.Root
 }
 
 // Dir is the plugin's own folder.
@@ -57,11 +77,14 @@ var notMarketplaceChar = regexp.MustCompile(`[^a-z0-9-]+`)
 
 // Marketplace names Root for the tools that load plugins through a
 // marketplace. Claude Code and Codex key a marketplace by name for the whole
-// user, so the suffix keeps two folders holding the same Environment apart.
+// user, so the hash keeps two folders holding the same plugin apart.
 func (p NativePlugin) Marketplace() string {
 	sum := sha256.Sum256([]byte(p.Root))
-	env := notMarketplaceChar.ReplaceAllString(strings.ToLower(p.Env), "-")
-	return "ach-" + env + "-" + hex.EncodeToString(sum[:4])
+	name := "ach-"
+	if p.Env != "" {
+		name += notMarketplaceChar.ReplaceAllString(strings.ToLower(p.Env), "-") + "-"
+	}
+	return name + hex.EncodeToString(sum[:4])
 }
 
 // Names lists the plugins present under Root, sorted.
@@ -92,12 +115,12 @@ func (p NativePlugin) Others() ([]string, error) {
 	return slices.DeleteFunc(names, func(n string) bool { return n == p.Name }), nil
 }
 
-// EditJSON applies edit to the JSON object stored at path and removes the
-// file when the object ends up empty. A missing file is an empty object.
-func EditJSON(path string, edit func(doc map[string]any) (changed bool, err error)) error {
-	empty := false
+// EditDoc applies edit to the JSON or TOML (.toml) document stored at path and
+// removes the file when it ends up empty. A missing file is an empty document.
+func EditDoc(path string, edit func(doc map[string]any) (changed bool, err error)) error {
+	empty, isTOML := false, filepath.Ext(path) == ".toml"
 	err := state.RewriteFile(path, 0o600, func(cur []byte) ([]byte, bool, error) {
-		doc, err := merge.ParseDoc(cur, false)
+		doc, err := merge.ParseDoc(cur, isTOML)
 		if err != nil {
 			return nil, false, fmt.Errorf("%s: %w", path, err)
 		}
@@ -109,7 +132,7 @@ func EditJSON(path string, edit func(doc map[string]any) (changed bool, err erro
 		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 			return nil, false, err
 		}
-		out, err := merge.EncodeDoc(doc, false)
+		out, err := merge.EncodeDoc(doc, isTOML)
 		return out, true, err
 	})
 	if err == nil && empty {
@@ -138,18 +161,72 @@ func JSONObject(doc map[string]any, key string) (map[string]any, error) {
 // ErrToolMissing reports that a tool's own command is not on PATH.
 var ErrToolMissing = errors.New("not found on PATH")
 
-// RunTool runs a tool's own command and returns its last output line on
-// failure. Tests replace it.
-var RunTool = func(ctx context.Context, bin string, args ...string) error {
+// ErrToolTooOld reports that the installed tool cannot load a plugin for one
+// folder only.
+var ErrToolTooOld = errors.New("too old")
+
+// RunTool runs a tool's own command with env added to the environment and
+// returns its output; the error carries the last output line. Tests replace it.
+var RunTool = func(ctx context.Context, env []string, bin string, args ...string) (string, error) {
 	path, err := exec.LookPath(bin)
 	if err != nil {
-		return fmt.Errorf("%s: %w", bin, ErrToolMissing)
+		return "", fmt.Errorf("%s: %w", bin, ErrToolMissing)
 	}
-	out, err := exec.CommandContext(ctx, path, args...).CombinedOutput() // #nosec G204 — a fixed tool name and arguments ach-cli builds
+	cmd := exec.CommandContext(ctx, path, args...) // #nosec G204 — a fixed tool name and arguments ach-cli builds
+	cmd.Env = append(os.Environ(), env...)
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		lines := bytes.Split(bytes.TrimSpace(out), []byte("\n"))
-		return fmt.Errorf("%s %s: %w: %s", bin, strings.Join(args, " "), err, lines[len(lines)-1])
+		return "", fmt.Errorf("%s %s: %w: %s", bin, strings.Join(args, " "), err, lines[len(lines)-1])
 	}
+	return string(out), nil
+}
+
+// nativeMarker tells a copy ach-cli placed from a folder the user made. It
+// holds the path of the plugin it is a copy of.
+const nativeMarker = ".ach-native"
+
+// PlaceCopy puts a copy of the plugin at dest, for a tool that loads every
+// folder of a plugin directory. A folder ach-cli did not put there is refused.
+func (p NativePlugin) PlaceCopy(dest string) error {
+	if _, err := os.Stat(dest); err == nil {
+		if _, err := os.Stat(filepath.Join(dest, nativeMarker)); err != nil {
+			return fmt.Errorf("%s exists and ach-cli did not put it there: remove it or rename the plugin", dest)
+		}
+		if !p.Changed {
+			return nil
+		}
+	}
+	// A copy without its marker would be refused as the user's on every later run.
+	err := CopyTree(p.Dir(), dest)
+	if err == nil {
+		err = os.WriteFile(filepath.Join(dest, nativeMarker), []byte(p.Dir()+"\n"), 0o600)
+	}
+	if err != nil {
+		_ = os.RemoveAll(dest)
+	}
+	return err
+}
+
+// RemoveCopy removes what PlaceCopy put at dest and the folders that leaves
+// empty. A copy of another plugin folder that still exists stays.
+func (p NativePlugin) RemoveCopy(dest string) error {
+	raw, err := os.ReadFile(filepath.Join(dest, nativeMarker)) // #nosec G304 — ach-cli's own marker
+	if err != nil {
+		return nil
+	}
+	if src := strings.TrimSpace(string(raw)); src != p.Dir() {
+		if _, err := os.Stat(src); err == nil {
+			return nil
+		}
+	}
+	if err := os.RemoveAll(dest); err != nil {
+		return err
+	}
+	// os.Remove refuses a folder that still holds something.
+	parent := filepath.Dir(dest)
+	_ = os.Remove(parent)
+	_ = os.Remove(filepath.Dir(parent))
 	return nil
 }
 

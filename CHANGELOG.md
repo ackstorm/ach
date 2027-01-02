@@ -8,6 +8,14 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 - `ach-cli local` (`local repo`, `local plugin`, `local skill`) is removed: a plugin or a skill comes from an Environment (`ach-cli environment hydrate`). Before you upgrade `ach-cli`, run `ach-cli local plugin list` and `ach-cli local skill list`, uninstall each item with `ach-cli local plugin|skill uninstall <name>@<repo>` (add `-g` or `--dir` for where it was installed), then delete `~/.config/ach/local/`: its `credentials.json` holds the tokens you gave to `local repo add`. Upgraded already? The installed files keep working; install the earlier version again to uninstall them.
 
+### Changed
+
+- A plugin that your tool installs itself (`delivery: native`) is kept once per folder and once for `-g`, whatever number of Environments bring it, under `.ach/.native/`. In a folder that has its own copy, that copy runs and the global one is off (not verified in Antigravity); before, Claude Code and OpenCode ran the global one, and Codex and pi ran both. After you upgrade `ach-cli`, run `ach-cli environment hydrate -g` and `ach-cli environment hydrate` in each folder you hydrated: until then the earlier copies stay active. Codex asks you once more to approve the plugin's hooks.
+
+### Fixed
+
+- A plugin hydrated into a folder for Codex is active only in that folder. Before, it was active in every folder, beside any other copy, each at its own version, and two copies of a plugin's hooks could run on the same prompt. It needs Codex 0.151.0 or later: with an older one, hydrate warns and installs the plugin only with `-g`. Codex reads a folder's configuration only inside its git repository, so a plugin hydrated into a folder that holds several repositories no longer loads inside them: use `-g`, or hydrate in each.
+
 ## [1.5.8] - 2027-01-02
 
 ### Fixed

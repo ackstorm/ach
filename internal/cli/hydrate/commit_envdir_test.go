@@ -109,9 +109,9 @@ func (piPluginExtractor) ExtractContent(_ context.Context, ref manifest.ContentR
 		[]byte(`{"name":"plug","pi":{"extensions":["./ext.js"]}}`), 0o644)
 }
 
-// A natively delivered plugin lands in the Environment's directory, not in
+// A natively delivered plugin lands beside the folder's Environments, not in
 // the stage the run sweeps.
-func TestCommit_NativePluginLandsInTheEnvironmentDir(t *testing.T) {
+func TestCommit_NativePluginLandsBesideTheEnvironments(t *testing.T) {
 	c, _, _ := newTestCommit(t)
 	c.toolRoot = t.TempDir()
 	c.achDir = filepath.Join(c.toolRoot, ".ach", "demo")
@@ -121,7 +121,7 @@ func TestCommit_NativePluginLandsInTheEnvironmentDir(t *testing.T) {
 	if err := runTarget(t, c, "pi", plugins); err != nil {
 		t.Fatal(err)
 	}
-	if !exists(filepath.Join(c.achDir, "native", "pi", "plugins", "plug", "package.json")) {
-		t.Fatal("the native plugin is not in the Environment's directory")
+	if !exists(filepath.Join(c.toolRoot, ".ach", ".native", "pi", "plugins", "plug", "package.json")) {
+		t.Fatal("the native plugin is not in the folder's .ach/.native")
 	}
 }

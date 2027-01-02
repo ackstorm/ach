@@ -141,20 +141,33 @@ included, instead of being split into files. Hydrate lists it like any plugin
 
 | Tool | What hydrate does | What you do |
 |---|---|---|
-| Claude Code | registers the folder `.ach/<env>/native/claude-code/` in `.claude/settings.json` | trust the folder; the note reads `Claude Code loads <plugin> once you trust this folder` |
+| Claude Code | registers the folder `.ach/.native/claude-code/` in `.claude/settings.json` | trust the folder; the note reads `Claude Code loads <plugin> once you trust this folder` |
 | pi | adds the plugin folder to `packages` in `.pi/settings.json` | start pi with `pi -a`; the note reads `pi loads <plugin> only in a trusted project (pi -a)` |
-| OpenCode | adds the plugin folder to `plugins` in `.opencode/opencode.json` | nothing |
-| Codex | runs `codex plugin marketplace add` and `codex plugin add` | approve the plugin's hooks when Codex asks; the note reads `Codex installs plugins for your user: <plugin> is active in every folder, and Codex may ask you to approve its hooks` |
+| OpenCode | copies the plugin to `.opencode/plugins/<plugin>/` | nothing |
+| Codex (0.151.0 or later) | adds the plugin to Codex's cache and enables it in `.codex/config.toml` | trust the folder, and approve the plugin's hooks when Codex asks; the note reads `Codex loads <plugin> once you trust this folder, and may ask you to approve its hooks` |
 | Antigravity | copies the plugin to `.agents/plugins/<plugin>/` | nothing |
 
-Codex installs for your whole user, whatever the hydrate scope. With `--global`,
-Antigravity's copy goes to `~/.gemini/config/plugins/<plugin>/`. Claude Code does
-not list the plugin in `claude plugin list`: it reads it from the folder under
-`.ach/`. Claude Code trusts each folder on its own (trusting a parent folder does not count) and skips the plugin without a word in a folder it does not trust; `ach-cli environment status` and `ach-cli launch claude` warn when that is the case.
+With `--global` the plugin goes to your user configuration instead, and no
+folder has to be trusted.
 
-If you already installed the same plugin yourself, from its own marketplace or
-in another scope, remove your copy: the tool runs only one of the two, and it
-can be yours instead of the Environment's.
+A folder, and your user configuration, each hold one copy of a plugin, whatever
+number of Environments bring it: the last one hydrated decides the version. When
+you have a plugin both with `--global` and in a folder, the folder's copy runs in
+that folder and the global one everywhere else. Antigravity is the exception not
+yet checked: it may load both.
+
+Codex reads a folder's configuration only inside its git repository, or, outside
+one, only when started in that very folder. A plugin hydrated into a folder that
+holds several repositories does not load inside them: hydrate it with `--global`,
+or in each repository. An older Codex cannot load a plugin for one folder:
+hydrate prints a warning and does not install it there.
+
+Claude Code does not list the plugin in `claude plugin list`: it reads it from
+the folder under `.ach/`. Claude Code trusts each folder on its own (trusting a parent folder does not count) and skips the plugin without a word in a folder it does not trust; `ach-cli environment status` and `ach-cli launch claude` warn when that is the case.
+
+If you already installed the same plugin yourself, from its own marketplace,
+remove your copy: depending on the tool, it runs beside the Environment's or
+instead of it.
 
 A tool the plugin ships no manifest for gets a warning and nothing else:
 `plugin <name> uses native delivery and carries no <tool> plugin manifest: not

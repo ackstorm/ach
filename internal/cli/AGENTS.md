@@ -538,7 +538,7 @@ target is the adapter's `InstructionFiles`, the global path goes through
 
 A plugin the hydrate manifest marks `delivery: "native"` (`ContentRef.Delivery`) is
 not projected into files. Its tree is copied unchanged to
-`.ach/<env>/native/<tool>/plugins/<plugin>/` (one copy per tool) and registered with
+`.ach/.native/<tool>/plugins/<plugin>/` (`adapter.NativeRoot`) and registered with
 the tool's own plugin system. It writes ONE state row per plugin and tool
 (`merge: "native"`, Target = the plugin folder, Hash = `treeHash` of the tree);
 `syncOne` routes that row to `removeNative`, which unregisters, deletes the tree and
@@ -548,21 +548,36 @@ changes in the per-kind table.
 `adapter.NativeTarget` (`adapter/native.go`): `NativeSupports(dir)` (the tree carries
 the tool's own plugin manifest), `NativeRegister(ctx, NativePlugin)` (idempotent,
 returns the note to show), `NativeUnregister` (idempotent, runs before the tree goes).
+**One copy per plugin name, scope and tool; a folder's copy wins over the global one.**
+The path and the marketplace name depend on the scope (folder or `-g`), never on the
+Environment, so a folder knows the global copy's name whether or not it is installed
+(`NativePlugin.GlobalCopy`) and install order does not matter. Environments of one scope
+share the copy: the last hydrated writes it (`<plugin>.sum` beside it holds the digest of
+what the tool was given, so a hydrate that wants other bytes puts them back), and
+`SiblingFiles` keeps it on uninstall while another Environment records it.
+A plugin at `.ach/<env>/native/<tool>/plugins/<plugin>` (`NativePlugin.Env` set) moves on
+the next hydrate: Render registers the new path, then `Sync` unregisters the old row, so
+`NativeUnregister` of an old row must not undo what the new one wrote.
 A plugin without that tool's manifest gets a
 warning and nothing: the plugin is never split into files instead. A missing tool
 command (`ErrToolMissing`) warns, records no row, and the next hydrate tries again.
 
-| tool | registration | note |
-|---|---|---|
-| claude-code | `extraKnownMarketplaces["ach-<env>-<8 hex>"]` (directory source = `.ach/<env>/native/claude-code`) and `enabledPlugins["<plugin>@ach-<env>-<8 hex>"]` in `.claude/settings.json` | loads once the folder is trusted |
-| pi | absolute folder in `packages` of `.pi/settings.json` | loads only in a trusted project (`pi -a`) |
-| opencode | absolute folder in `plugins` of `.opencode/opencode.json` | loads by itself |
-| codex | `codex plugin marketplace add <abs>/.ach/<env>/native/codex`, then `codex plugin add <plugin>@ach-<env>-<8 hex>`; uninstall runs `plugin remove`, then `marketplace remove` | active for the user; Codex may ask to approve the plugin's hooks |
-| antigravity | copy at `.agents/plugins/<plugin>/` plus the marker `.ach-native` | none |
+| tool | registration in a folder | the global copy, in that folder | note |
+|---|---|---|---|
+| claude-code | `extraKnownMarketplaces["ach-<8 hex>"]` (directory source = `.ach/.native/claude-code`) and `enabledPlugins["<plugin>@ach-<8 hex>"]` in `.claude/settings.json` | `enabledPlugins[…] = false`; with both on, Claude Code loads the user's | loads once the folder is trusted |
+| pi | absolute folder in `packages` of `.pi/settings.json` | an entry for its path with every resource list empty; pi takes the project's entry for a path | loads only in a trusted project (`pi -a`) |
+| opencode | copy at `.opencode/plugins/<plugin>/` plus the marker `.ach-native`; `-g` uses the `plugins` array of the global `opencode.json` | nothing to write: of two plugins with one `id` OpenCode keeps the first, and a scanned one comes before the arrays (`["-<id>", "<folder>"]` still loads the global one) | loads by itself |
+| codex | `codex plugin marketplace add` + `plugin add` in a throwaway `CODEX_HOME`, its `plugins/cache/<marketplace>/<plugin>` copied to the real one, and `[plugins."<plugin>@ach-<8 hex>"] enabled = true` in `.codex/config.toml`; `-g` runs the two commands in the real home | `enabled = false` | loads in a trusted folder; Codex may ask to approve the hooks |
+| antigravity | copy at `.agents/plugins/<plugin>/` plus the marker `.ach-native` | not checked (needs a sign-in) | none |
 
 Claude Code and Codex key a marketplace by name for the whole user, so the name carries
-a hash of the folder path: two folders hydrating one Environment otherwise read each
-other's plugin (Claude Code) or the second is refused (Codex).
+a hash of the folder path: two folders holding one plugin otherwise read each
+other's (Claude Code) or the second is refused (Codex).
+
+Checked 2027-01-02 with the built `ach-cli` and a fake Hub, in isolated homes: Codex
+0.151.0 and 0.180.0 (`hooks/list` on `codex app-server`), Claude Code 2.1.358, OpenCode
+2.6.7, pi 1.11.0, over upgrade from 1.5.5, two Environments in a folder, uninstall of each
+scope and both install orders. Codex 0.145.0 and 0.150.0 ignore the folder's `[plugins]`.
 
 Checked 2026-11-23 against the real tools, each with one headless session against a
 fake model (the request shows what the tool loaded): Claude Code 2.1.330, Codex CLI
@@ -573,20 +588,23 @@ fake model (the request shows what the tool loaded): Claude Code 2.1.330, Codex 
 | Claude Code | skill offered, SessionStart hook text reached the model, the plugin's local MCP server started. `claude plugin list` does NOT list the plugin ("No plugins installed"): Claude Code reads it in place. Uninstall removes both keys (the file when nothing else is in it) and the next session loads nothing |
 | pi | with `pi -a`: the extension's session-start hook ran and its MCP server started. Uninstall stops the hook; a server entry the extension wrote to `~/.pi/agent/mcp.json` stays |
 | opencode | `opencode run --standalone`: plugin loaded with no load error, skill offered, hook text reached the model, MCP server started. A plugin must be an OpenCode 2 module (default export with `id` and `setup`, `exports` in `package.json`) |
-| codex | `codex plugin list` shows it `installed, enabled`; config gains `[marketplaces.<name>]` and `[plugins."<plugin>@<name>"]`; skill offered and MCP server started; hooks did not run headless (approval needed). Uninstall removes both tables. `plugin remove` exits 0 for an unknown plugin, `marketplace add` of a registered path exits 0, `marketplace remove` of an unknown name exits 1; an unchanged re-hydrate runs no `codex` command |
+| codex | `codex plugin list` shows it `installed, enabled`; with `-g` the user's config gains `[marketplaces.<name>]` and `[plugins."<plugin>@<name>"]`; skill offered and MCP server started; hooks did not run headless (approval needed). Uninstall removes both tables. `plugin remove` exits 0 for an unknown plugin, `marketplace add` of a registered path exits 0, `marketplace remove` of an unknown name exits 1; an unchanged re-hydrate runs no `codex` command |
 | antigravity | logged-in `agy -p`: the plugin's SessionStart hook ran; uninstall removes the copy and the `.agents/plugins/` and `.agents/` folders when empty |
 
 Also measured:
 
 - A plugin whose content changes between two hydrates shows as `~ plugin  <name>` and its tree is replaced. For Codex, `codex plugin marketplace add <root>` and `codex plugin add <plugin>@<marketplace>` run again, and that second `plugin add` refreshes the copy in Codex's own cache (`~/.codex/plugins/cache/<marketplace>/<plugin>/<version>/`) even when the plugin's version is unchanged. Claude Code reads the new files in place.
-- With `--global` the tree is at `~/.ach/<env>/native/<tool>/plugins/<plugin>/` and the registration is in the tool's user-level file: `~/.claude/settings.json`, `~/.pi/agent/settings.json`, `~/.config/opencode/opencode.json`, Codex's user config (as in project scope), and for Antigravity a copy at `~/.gemini/config/plugins/<plugin>/`. Claude Code and pi load a user-level entry without the trust step, and ach-cli prints no trust note there. `environment uninstall --global` removes the entries and the tree.
+- With `--global` the tree is at `~/.ach/.native/<tool>/plugins/<plugin>/` and the registration is in the tool's user-level file: `~/.claude/settings.json`, `~/.pi/agent/settings.json`, `~/.config/opencode/opencode.json`, Codex's user config, and for Antigravity a copy at `~/.gemini/config/plugins/<plugin>/`. Claude Code and pi load a user-level entry without the trust step, and ach-cli prints no trust note there. `environment uninstall --global` removes the entries and the tree.
+- Codex keys a hook approval by `<plugin>@<marketplace>`: a marketplace name that changes asks the user again. `codex plugin add` always enables the plugin in the config of its `CODEX_HOME`, hence the throwaway one.
 
 Limits:
 
-- Codex installs for the whole user, whatever the hydrate scope.
-- Antigravity's copy lives in `.agents/plugins/<plugin>/`, one folder per plugin name for the whole workspace: two Environments holding a native plugin of the same name share it. Uninstalling one puts the other's version there (`siblingPlugin`).
+- Codex reads a project `.codex/config.toml` from the cwd up to the git root, and outside a
+  repository only from the cwd: a plugin hydrated into a folder does not load in the
+  repositories inside it.
+- After uninstalling one of two Environments that hold different versions of a plugin, the
+  remaining version stays as last written until the other is hydrated.
 - Claude Code and pi load a project-scope plugin only in a trusted folder. Claude Code keeps trust per exact folder in `~/.claude.json` (`$CLAUDE_CONFIG_DIR/.claude.json`) `projects[<abs dir>].hasTrustDialogAccepted`; a trusted parent does not count, and an untrusted folder drops the plugin silently (`--debug`: "Skipping orphaned enabledPlugins entry"), measured 2026-11-23 on 2.1.330. `environment status` and `launch claude` warn (`claudeTrustWarning`, `claudecode.FolderUntrusted`) when a folder holding native Claude Code plugins is recorded as untrusted; a missing or unreadable config shows nothing.
-- Two Environments holding the same native plugin in one workspace load it twice in Claude Code, pi and OpenCode.
 - What a plugin writes outside its folder (for example a server entry in pi's `mcp.json`) is not removed by uninstall.
 - `claude plugin list` does not show a plugin Claude Code reads in place.
 
@@ -631,7 +649,7 @@ Hard-won details — do NOT re-derive:
   Render just wrote.
 - **Recorded destinations MAY be absolute under `--global`.** Join them with
   `adapter.ResolveDest`, NEVER bare `filepath.Join`. Applies to
-  `state.FileEntry.Target` and `store.FileRec.RelPath`. An absolute target must
+  `state.FileEntry.Target`. An absolute target must
   sit under that adapter's `adapter.GlobalRoot`; `state.ValidateState` refuses
   any other, and every `Load` caller applies it.
 - **Project scope never follows a link out of the workspace.** Hydrate and

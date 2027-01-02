@@ -15,9 +15,10 @@ import (
 
 func nativePlugin(t *testing.T, name string) adapter.NativePlugin {
 	t.Helper()
+	t.Setenv("HOME", t.TempDir())
 	ws := t.TempDir()
-	p := adapter.NativePlugin{Env: "dev", Name: name, ToolRoot: ws,
-		Root: filepath.Join(ws, ".ach", "dev", "native", "claude-code")}
+	p := adapter.NativePlugin{Name: name, ToolRoot: ws,
+		Root: adapter.NativeRoot(filepath.Join(ws, ".ach"), "claude-code")}
 	if err := os.MkdirAll(filepath.Join(p.Dir(), ".claude-plugin"), 0o750); err != nil {
 		t.Fatal(err)
 	}
@@ -75,6 +76,19 @@ func TestNative_RegisterWritesTheTwoKeysAndTheListing(t *testing.T) {
 	}
 	if doc["enabledPlugins"].(map[string]any)["memory@"+mkt] != true {
 		t.Errorf("enabledPlugins = %v; want memory@%s", doc["enabledPlugins"], mkt)
+	}
+	g, _ := p.GlobalCopy()
+	if doc["enabledPlugins"].(map[string]any)["memory@"+g.Marketplace()] != false {
+		t.Errorf("enabledPlugins = %v; want the global copy off", doc["enabledPlugins"])
+	}
+	// Removing the per-Environment registration leaves both.
+	old := p
+	old.Env, old.Root = "dev", filepath.Join(p.ToolRoot, ".ach", "dev", "native", "claude-code")
+	if err := a.NativeUnregister(context.Background(), old); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(readJSON(t, settings)["enabledPlugins"].(map[string]any)); n != 2 {
+		t.Errorf("enabledPlugins holds %d entries after the old registration went; want 2", n)
 	}
 	listing := readJSON(t, filepath.Join(p.Root, ".claude-plugin", "marketplace.json"))
 	if listing["name"] != mkt {

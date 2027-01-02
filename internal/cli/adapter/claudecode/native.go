@@ -5,11 +5,13 @@ package claudecode
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
 
 	"github.com/ackstorm/ach/internal/cli/adapter"
+	"github.com/ackstorm/ach/internal/cli/merge"
 	"github.com/ackstorm/ach/internal/cli/state"
 )
 
@@ -40,7 +42,7 @@ func (a *Adapter) NativeRegister(_ context.Context, p adapter.NativePlugin) (str
 	}
 	mkt := p.Marketplace()
 	source := map[string]any{"source": map[string]any{"source": "directory", "path": p.Root}}
-	err = adapter.EditJSON(a.nativeSettings(p), func(doc map[string]any) (bool, error) {
+	err = adapter.EditDoc(a.nativeSettings(p), func(doc map[string]any) (bool, error) {
 		known, err := adapter.JSONObject(doc, "extraKnownMarketplaces")
 		if err != nil {
 			return false, err
@@ -49,11 +51,16 @@ func (a *Adapter) NativeRegister(_ context.Context, p adapter.NativePlugin) (str
 		if err != nil {
 			return false, err
 		}
-		key := p.Name + "@" + mkt
-		if reflect.DeepEqual(known[mkt], source) && enabled[key] == true {
+		want := map[string]any{p.Name + "@" + mkt: true}
+		// With both enabled Claude Code loads the user's copy, not the folder's.
+		if g, ok := p.GlobalCopy(); ok {
+			want[g.Name+"@"+g.Marketplace()] = false
+		}
+		if reflect.DeepEqual(known[mkt], source) && merge.Holds(enabled, want) {
 			return false, nil
 		}
-		known[mkt], enabled[key] = source, true
+		known[mkt] = source
+		maps.Copy(enabled, want)
 		return true, nil
 	})
 	if err != nil || p.Global {
@@ -68,7 +75,7 @@ func (a *Adapter) NativeUnregister(_ context.Context, p adapter.NativePlugin) er
 		return err
 	}
 	mkt := p.Marketplace()
-	err = adapter.EditJSON(a.nativeSettings(p), func(doc map[string]any) (bool, error) {
+	err = adapter.EditDoc(a.nativeSettings(p), func(doc map[string]any) (bool, error) {
 		changed := false
 		drop := func(key, entry string) {
 			obj, ok := doc[key].(map[string]any)
@@ -84,6 +91,9 @@ func (a *Adapter) NativeUnregister(_ context.Context, p adapter.NativePlugin) er
 			}
 		}
 		drop("enabledPlugins", p.Name+"@"+mkt)
+		if g, ok := p.GlobalCopy(); ok {
+			drop("enabledPlugins", g.Name+"@"+g.Marketplace())
+		}
 		if len(rest) == 0 {
 			drop("extraKnownMarketplaces", mkt)
 		}
