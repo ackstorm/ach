@@ -51,3 +51,50 @@ func TestUpsertGetListSkills(t *testing.T) {
 		t.Fatalf("DeleteSkill: %v", err)
 	}
 }
+
+// Every content kind and marketplace keeps its spec.description; an update
+// replaces it and an empty one is not listed.
+func TestListDescriptions(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	pool, cleanup := setupPostgresForPhase2(t, ctx)
+	defer cleanup()
+
+	seed := func(text string) {
+		t.Helper()
+		for kind, err := range map[string]error{
+			"plugin":      dbtest.UpsertPlugin(ctx, pool, db.PluginRow{Namespace: "desc", Name: "a", ResourceVersion: "1", Description: text}),
+			"skill":       dbtest.UpsertSkill(ctx, pool, db.SkillRow{Namespace: "desc", Name: "a", ResourceVersion: "1", Description: text}),
+			"prompt":      dbtest.UpsertPrompt(ctx, pool, db.PromptRow{Namespace: "desc", Name: "a", ResourceVersion: "1", Description: text}),
+			"instruction": dbtest.UpsertInstruction(ctx, pool, db.InstructionRow{Namespace: "desc", Name: "a", ResourceVersion: "1", Description: text}),
+			"artifact":    dbtest.UpsertArtifact(ctx, pool, db.ArtifactRow{Namespace: "desc", Name: "a", Scope: "object", ResourceVersion: "1", Description: text}),
+			"pluginmarketplace": dbtest.UpsertMarketplace(ctx, pool, db.MarketplaceRow{
+				Namespace: "desc", Name: "a", ResourceVersion: "1", Description: text}),
+			"skillmarketplace": dbtest.UpsertSkillMarketplace(ctx, pool, db.SkillMarketplaceRow{
+				Namespace: "desc", Name: "a", ResourceVersion: "1", Description: text}),
+		} {
+			if err != nil {
+				t.Fatalf("seed %s: %v", kind, err)
+			}
+		}
+	}
+	for _, text := range []string{"first", "second", ""} {
+		seed(text)
+		got, err := db.ListDescriptions(ctx, pool, "desc")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := 7
+		if text == "" {
+			want = 0
+		}
+		if len(got) != want {
+			t.Errorf("%q: %v, want %d entries", text, got, want)
+		}
+		for key, v := range got {
+			if v != text || key[1] != "a" {
+				t.Errorf("%v = %q, want %q", key, v, text)
+			}
+		}
+	}
+}

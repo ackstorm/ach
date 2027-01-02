@@ -25,6 +25,13 @@ type InstructionSpec struct {
 	// +kubebuilder:validation:Required
 	Refresh RefreshBlock `json:"refresh"`
 
+	// Description says what this object is for. ach-cli search, environment
+	// describe and the console show it. Plain text, not interpreted.
+	//
+	// +optional
+	// +kubebuilder:validation:MaxLength=2048
+	Description string `json:"description,omitempty"`
+
 	// GitHub source. Required when spec.type == "github".
 	//
 	// +optional

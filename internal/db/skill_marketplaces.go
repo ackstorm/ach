@@ -34,6 +34,7 @@ type SkillMarketplaceRow struct {
 	SyncedReason    string // condition Reason when not Synced
 	SkillsCount     int
 	ResourceVersion string
+	Description     string // spec.description; ListDescriptions reads it
 	UpdatedAt       time.Time
 	// UpstreamRev / LatestUpstreamRev mirror status: the catalog's served
 	// commit and the head of the watched ref.
@@ -44,9 +45,10 @@ type SkillMarketplaceRow struct {
 const upsertSkillMarketplaceSQL = `
 	INSERT INTO skill_marketplaces
 	    (namespace, name, synced_status, synced_reason, skills_count,
-	     resource_version, updated_at, upstream_rev, latest_upstream_rev)
-	VALUES ($1, $2, $3, $4, $5, $6, now(), $7, $8)
+	     resource_version, updated_at, upstream_rev, latest_upstream_rev, description)
+	VALUES ($1, $2, $3, $4, $5, $6, now(), $7, $8, $9)
 	ON CONFLICT (namespace, name) DO UPDATE SET
+	    description             = EXCLUDED.description,
 	    synced_status      = EXCLUDED.synced_status,
 	    synced_reason      = EXCLUDED.synced_reason,
 	    skills_count       = EXCLUDED.skills_count,
@@ -61,7 +63,7 @@ const upsertSkillMarketplaceSQL = `
 func UpsertSkillMarketplaceTx(ctx context.Context, tx pgx.Tx, row SkillMarketplaceRow) error {
 	if _, err := tx.Exec(ctx, upsertSkillMarketplaceSQL,
 		row.Namespace, row.Name, row.SyncedStatus, row.SyncedReason,
-		row.SkillsCount, row.ResourceVersion, row.UpstreamRev, row.LatestUpstreamRev,
+		row.SkillsCount, row.ResourceVersion, row.UpstreamRev, row.LatestUpstreamRev, row.Description,
 	); err != nil {
 		if isTransientPgErr(err) {
 			return err
