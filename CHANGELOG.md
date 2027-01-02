@@ -4,6 +4,8 @@ All notable changes documented per [Keep a Changelog](https://keepachangelog.com
 
 ## [Unreleased]
 
+## [1.6.0] - 2027-01-02
+
 ### Breaking
 
 - `ach-cli local` (`local repo`, `local plugin`, `local skill`) is removed: a plugin or a skill comes from an Environment (`ach-cli environment install`). Before you upgrade `ach-cli`, run `ach-cli local plugin list` and `ach-cli local skill list`, uninstall each item with `ach-cli local plugin|skill uninstall <name>@<repo>` (add `-g` or `--dir` for where it was installed), then delete `~/.config/ach/local/`: its `credentials.json` holds the tokens you gave to `local repo add`. Upgraded already? The installed files keep working; install the earlier version again to uninstall them.
