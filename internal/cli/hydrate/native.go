@@ -22,6 +22,10 @@ import (
 // Target is the plugin's folder and its Hash covers the tree.
 const MergeNative = "native"
 
+// nativeSumExt names, beside a plugin's folder, the digest of the tree the tool
+// was last given.
+const nativeSumExt = ".sum"
+
 // nativePlugins returns the stage directory names of the plugins the manifest
 // delivers through the tool's own plugin system.
 func nativePlugins(m *manifest.Manifest) map[string]bool {
@@ -40,7 +44,7 @@ func nativePlugins(m *manifest.Manifest) map[string]bool {
 
 // installNativePlugins installs the entries delivered natively and returns the
 // rest, which are projected as files.
-func (d *adapterDispatcherImpl) installNativePlugins(ctx context.Context, ad adapter.Adapter, s *state.File,
+func (d *adapterDispatcherImpl) installNativePlugins(ctx context.Context, ad adapter.Adapter,
 	entries []os.DirEntry, pluginRoot, envDir, toolRoot string, result *RenderResult) ([]os.DirEntry, error) {
 	split := entries[:0:0]
 	for _, ent := range entries {
@@ -51,7 +55,7 @@ func (d *adapterDispatcherImpl) installNativePlugins(ctx context.Context, ad ada
 		if verr := validatePluginName(ent.Name()); verr != nil {
 			return nil, fmt.Errorf("adapter %s plugin directory %q: %w", d.platformID, ent.Name(), verr)
 		}
-		if err := d.installNative(ctx, ad, s, ent.Name(), filepath.Join(pluginRoot, ent.Name()), envDir, toolRoot, result); err != nil {
+		if err := d.installNative(ctx, ad, ent.Name(), filepath.Join(pluginRoot, ent.Name()), envDir, toolRoot, result); err != nil {
 			return nil, err
 		}
 	}
@@ -61,7 +65,7 @@ func (d *adapterDispatcherImpl) installNativePlugins(ctx context.Context, ad ada
 // installNative puts the staged plugin, unchanged, where the tool loads it
 // from and registers it there. A tool the plugin has no manifest for gets
 // nothing: the plugin is never split into files instead.
-func (d *adapterDispatcherImpl) installNative(ctx context.Context, ad adapter.Adapter, s *state.File,
+func (d *adapterDispatcherImpl) installNative(ctx context.Context, ad adapter.Adapter,
 	plugin, src, envDir, toolRoot string, result *RenderResult) error {
 	nt, ok := ad.(adapter.NativeTarget)
 	if !ok {
@@ -74,10 +78,9 @@ func (d *adapterDispatcherImpl) installNative(ctx context.Context, ad adapter.Ad
 			fmt.Sprintf("plugin %s uses native delivery and carries no %s plugin manifest: not installed", plugin, d.platformID))
 		return nil
 	}
-	// removeNative reads the same Environment name back from the path.
 	p := adapter.NativePlugin{
-		Env: filepath.Base(envDir), Name: plugin, ToolRoot: toolRoot, Global: d.global,
-		Root: filepath.Join(envDir, "native", d.platformID),
+		Name: plugin, ToolRoot: toolRoot, Global: d.global,
+		Root: adapter.NativeRoot(filepath.Dir(envDir), d.platformID),
 	}
 	target, err := filepath.Rel(toolRoot, p.Dir())
 	if err != nil || !filepath.IsLocal(target) {
@@ -93,23 +96,25 @@ func (d *adapterDispatcherImpl) installNative(ctx context.Context, ad adapter.Ad
 		return fmt.Errorf("plugin %s: %w", plugin, err)
 	}
 	entry := FileWrite{Target: filepath.ToSlash(target), Hash: sum, Merge: MergeNative, Source: plugin}
-	var prior *state.FileEntry
-	if s != nil {
-		prior = findEntry(s.Plugins, entry.Target)
-	}
+	// The copy is shared by the scope's Environments, so what it holds is
+	// recorded beside it, not in one Environment's state.
+	registered, _ := os.ReadFile(p.Dir() + nativeSumExt) // #nosec G304 — ach-cli's own record
 	_, statErr := os.Stat(p.Dir())
-	p.Changed = prior == nil || prior.Hash != sum || statErr != nil
+	p.Changed = string(registered) != sum || statErr != nil
 	if d.dryRun {
 		result.ProjectedFiles = append(result.ProjectedFiles, entry)
 		return nil
 	}
 	if p.Changed {
+		if err := os.Remove(p.Dir() + nativeSumExt); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("plugin %s: %w", plugin, err)
+		}
 		if err := adapter.CopyTree(src, p.Dir()); err != nil {
 			return fmt.Errorf("plugin %s: %w", plugin, err)
 		}
 	}
 	note, err := nt.NativeRegister(ctx, p)
-	if errors.Is(err, adapter.ErrToolMissing) {
+	if errors.Is(err, adapter.ErrToolMissing) || errors.Is(err, adapter.ErrToolTooOld) {
 		// No row is recorded, so the next hydrate tries again.
 		_ = os.RemoveAll(p.Dir())
 		result.NativeWarnings = append(result.NativeWarnings, fmt.Sprintf("plugin %s not installed for %s: %v", plugin, d.platformID, err))
@@ -118,28 +123,38 @@ func (d *adapterDispatcherImpl) installNative(ctx context.Context, ad adapter.Ad
 	if err != nil {
 		return fmt.Errorf("plugin %s: register with %s: %w", plugin, d.platformID, err)
 	}
-	if note != "" && p.Changed {
-		result.NativeNotes = append(result.NativeNotes, note)
+	if p.Changed {
+		if err := state.WriteAtomic(p.Dir()+nativeSumExt, []byte(sum), 0o600); err != nil {
+			return fmt.Errorf("plugin %s: %w", plugin, err)
+		}
+		if note != "" {
+			result.NativeNotes = append(result.NativeNotes, note)
+		}
 	}
 	result.ProjectedFiles = append(result.ProjectedFiles, entry)
 	return nil
 }
 
 // removeNative unregisters a natively delivered plugin and deletes its tree.
-// abs is <state dir>/native/<tool>/plugins/<plugin>.
+// abs is adapter.NativeRoot(…)/plugins/<plugin>, or the per-Environment
+// .ach/<env>/native/<tool>/plugins/<plugin>.
 func removeNative(abs string, opts SyncOptions) error {
 	root := filepath.Dir(filepath.Dir(abs))
-	if filepath.Base(filepath.Dir(abs)) != "plugins" || filepath.Base(filepath.Dir(root)) != "native" {
-		return fmt.Errorf("native row %q is not <state dir>/native/<tool>/plugins/<plugin>: nothing removed", abs)
+	tool, holder := filepath.Base(root), filepath.Dir(root)
+	env := ""
+	if filepath.Base(holder) == "native" {
+		env = filepath.Base(filepath.Dir(holder))
 	}
-	if ad, ok := adapter.Lookup(filepath.Base(root)); ok {
+	if filepath.Base(filepath.Dir(abs)) != "plugins" || env == "" && root != adapter.NativeRoot(filepath.Dir(holder), tool) {
+		return fmt.Errorf("native row %q is not a native plugin folder: nothing removed", abs)
+	}
+	if ad, ok := adapter.Lookup(tool); ok {
 		if nt, ok := ad.(adapter.NativeTarget); ok {
 			err := nt.NativeUnregister(context.Background(), adapter.NativePlugin{
-				Env:  filepath.Base(filepath.Dir(filepath.Dir(root))),
-				Name: filepath.Base(abs), Root: root, ToolRoot: opts.toolRoot, Global: opts.Global,
+				Env: env, Name: filepath.Base(abs), Root: root, ToolRoot: opts.toolRoot, Global: opts.Global,
 			})
 			if errors.Is(err, adapter.ErrToolMissing) {
-				_, _ = fmt.Fprintf(opts.Stderr, "warning: %s still holds %s: %v\n", filepath.Base(root), filepath.Base(abs), err)
+				_, _ = fmt.Fprintf(opts.Stderr, "warning: %s still holds %s: %v\n", tool, filepath.Base(abs), err)
 			} else if err != nil {
 				return err
 			}
@@ -148,9 +163,9 @@ func removeNative(abs string, opts SyncOptions) error {
 	if err := os.RemoveAll(abs); err != nil {
 		return err
 	}
-	// Drop the folders this left empty, up to <state dir>/native. os.Remove
-	// refuses a folder that still holds another plugin.
-	for _, dir := range []string{filepath.Dir(abs), root, filepath.Dir(root)} {
+	// Drop the folders this left empty. os.Remove refuses a folder that still
+	// holds another plugin.
+	for _, dir := range []string{abs + nativeSumExt, filepath.Dir(abs), root, holder} {
 		_ = os.Remove(dir)
 	}
 	return nil

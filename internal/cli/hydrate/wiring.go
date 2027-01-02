@@ -862,7 +862,7 @@ func (d *adapterDispatcherImpl) projectPlugins(ctx context.Context, ad adapter.A
 	// prefixed paths for identical manifests.
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
 
-	entries, err = d.installNativePlugins(ctx, ad, s, entries, pluginRoot, envDir, toolRoot, result)
+	entries, err = d.installNativePlugins(ctx, ad, entries, pluginRoot, envDir, toolRoot, result)
 	if err != nil {
 		return err
 	}
@@ -1974,9 +1974,8 @@ func pruneEmptyDirs(parents map[string]struct{}, roots ...string) {
 		//
 		// That is acceptable because the worst case is a leftover empty
 		// directory: this is cleanup, the caller has already committed the
-		// hydrate, and pruneEmptyDirs has no error return by design — both
-		// callers (wiring.go step 6, localpkg/manager/commit.go) treat pruning
-		// as advisory. If a failed prune ever needs to be actionable, the
+		// hydrate, and pruneEmptyDirs has no error return by design —
+		// its callers treat pruning as advisory. If a failed prune ever needs to be actionable, the
 		// signature has to change first; narrowing the check alone would only
 		// move the silence.
 		_ = os.Remove(d)

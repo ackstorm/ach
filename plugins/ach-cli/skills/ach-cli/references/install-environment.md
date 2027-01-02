@@ -105,8 +105,9 @@ starts Codex on the ACH provider `--models` writes (the ChatGPT login stored wit
 ## Plugins the tool installs itself
 
 A plugin the administrator marked for native delivery is installed whole under
-`.ach/<env>/native/<tool>/plugins/<plugin>/` and registered with the tool's own plugin
-system (hooks and local MCP servers work). The install lists it as `+ plugin  <name>`, then a note:
+`.ach/.native/<tool>/plugins/<plugin>/` and registered with the tool's own plugin
+system (hooks and local MCP servers work). A folder holds one copy per plugin, whatever number of
+Environments bring it, and so does `-g`; in a folder that has its own copy, the global one is off. The install lists it as `+ plugin  <name>`, then a note:
 
 - Claude Code: `Claude Code loads <plugin> once you trust this folder`. `claude plugin list`
   does not show it; Claude Code reads it in place. Claude Code trusts each folder on its
@@ -114,9 +115,13 @@ system (hooks and local MCP servers work). The install lists it as `+ plugin  <n
   folder it does not trust; `ach-cli environment status` and `ach-cli launch claude` warn
   when that is the case.
 - pi: `pi loads <plugin> only in a trusted project (pi -a)`.
-- OpenCode: loads the plugin by itself, no note.
-- Codex: `Codex installs plugins for your user: <plugin> is active in every folder, and Codex may
-  ask you to approve its hooks`. It installs for the whole user, whatever the scope.
+- OpenCode: copied to `.opencode/plugins/<plugin>/` (with `-g`, an entry in the global
+  `opencode.json`), no note.
+- Codex: `Codex loads <plugin> once you trust this folder, and may ask you to approve its hooks`.
+  It is enabled in the folder's `.codex/config.toml`, which Codex reads only inside that git
+  repository (outside one, only when started in that folder): for a folder that holds several
+  repositories, use `-g` or install in each. Needs Codex 0.151.0 or later; with an older one
+  the install warns `too old` and does not install it in the folder (`-g` works).
 - Antigravity: copied to `.agents/plugins/<plugin>/` (`~/.gemini/config/plugins/<plugin>/` with
   `--global`), no note.
 

@@ -11,7 +11,7 @@
 | 4 | wrong Environment for this key | An `ek-` works for its own Environment only |
 | 5 | state mismatch | The `.ach/` state does not match the files; `environment status`, then install again |
 | 6 | network error | Check the URL in `ach-cli whoami` and the connection; retry |
-| 7 | a file `ach-cli` did not install is in the way | A plugin or skill would replace a file that exists with other content. Show the user the file; move it away, or `--force` on their say-so. Also from `local plugin|skill install` and `update` |
+| 7 | a file `ach-cli` did not install is in the way | A plugin or skill would replace a file that exists with other content. Show the user the file; move it away, or `--force` on their say-so. |
 | 8 | config read/write error | `~/.config/ach/config.yaml` or the tool's config is unreadable or not writable |
 
 ## Common situations
@@ -36,7 +36,7 @@
   server`): run `ach-cli upgrade` ([install](install.md)). Commands usually keep working
   until then. An `unknown field` error from the install has this same cause, and older CLIs
   print no warning, so upgrade on that error too.
-- **An MCP server from ACH or from `local plugin install` gives no tools in OpenCode**: one
+- **An MCP server gives no tools in OpenCode**: one
   from ACH needs the user's permission ([mcp](mcp.md)) and another its own sign-in, not a restart:
   OpenCode (checked on 2.6.7) loads added servers and plugins by itself. In OpenChamber, `opencode mcp list` without `--server` describes another
   OpenCode server. An install made in an OpenChamber chat works only in that chat.
@@ -45,9 +45,6 @@
 - **Install or uninstall fails `refusing to install:` / `refusing to uninstall:`** (exit 1): a path
   in the workspace is a symlink that leaves it. Remove the link or point it inside the folder;
   links that stay inside are fine, and `-g` (global) is exempt from the symlink rule.
-  `ach-cli local plugin|skill install|update|uninstall` refuse the same way (`commit:` /
-  `uninstall:` ... `leaves the workspace`, exit 1), for example a `.claude` or `.mcp.json`
-  linked outside the project.
   `state file tracks "<path>"` (install exit 1, uninstall exit 8) means a recorded target is outside
   the tool's root: restore the config-dir variable used at install time, or remove the state file.
 - **The install cannot detect the tool**: pass `--target`.

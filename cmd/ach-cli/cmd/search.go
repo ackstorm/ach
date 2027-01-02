@@ -15,11 +15,15 @@ import (
 	"github.com/ackstorm/ach/internal/cli/render"
 )
 
-const mcpToolKind = "mcp-tool"
+const (
+	kindPlugin  = "plugin"
+	kindSkill   = "skill"
+	mcpToolKind = "mcp-tool"
+)
 
 // searchKinds is every --kind value, in the order search prints them.
 var searchKinds = []string{
-	"environment", string(kindPlugin), string(kindSkill), "instruction", "prompt", "artifact",
+	"environment", kindPlugin, kindSkill, "instruction", "prompt", "artifact",
 	kindMCP, "model", a2aKind, mcpToolKind,
 }
 
@@ -208,7 +212,7 @@ func writeSearch(cmd *cobra.Command, o outputFlag, hits []*searchHit) error {
 	for _, h := range hits {
 		_, _ = fmt.Fprint(tw, render.Plain(fmt.Sprintf("%s\t%s\t%s\t%s\n",
 			h.Kind, h.Name, environmentCell(h.Environments), h.Description)))
-		installable = installable || h.Kind == string(kindPlugin) || h.Kind == string(kindSkill) || h.Kind == kindMCP
+		installable = installable || h.Kind == kindPlugin || h.Kind == kindSkill || h.Kind == kindMCP
 	}
 	if err := tw.Flush(); err != nil {
 		return err

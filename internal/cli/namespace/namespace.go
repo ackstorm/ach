@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package namespace provides the leaf-prefixing scheme used to de-collide two
-// resources that project to the SAME workspace-relative path. Both the governed
-// hydrate engine (internal/cli/hydrate) and the local package manager
-// (internal/cli/localpkg/manager) apply this identical `<plugin>-<name>` rule,
-// so a command/skill name clash resolves the same way regardless of which
-// install path produced it.
+// resources that project to the SAME workspace-relative path. The
+// hydrate engine (internal/cli/hydrate) applies the `<plugin>-<name>` rule.
 package namespace
 
 import (

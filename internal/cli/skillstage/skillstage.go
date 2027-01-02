@@ -5,9 +5,7 @@
 // the adapter projection rule (`skills/**/* → .claude/skills/**/*`) — which
 // classifies on the FIRST path element — fires.
 //
-// Both the hydrate engine (internal/cli/hydrate) and the local-package manager
-// (internal/cli/localpkg/manager) stage skills this way; the logic lives here
-// once to keep the two install paths byte-for-byte identical.
+// The hydrate engine (internal/cli/hydrate) stages skills this way.
 package skillstage
 
 import (

@@ -60,8 +60,7 @@ declarative agent configuration management: operator + platform API + forwarder
 + content service + CLI. The long-running services ship as a **single Go binary**
 (`ach`) with cobra subcommands selected at process start; the user-facing CLI
 ships as a **separate `ach-cli` binary** (login/logout/whoami/token/profile/environment/
-keys/admin; hydrate/status/uninstall/fetch live under `environment`; plus the serverless
-local package manager `local repo`/`local plugin`/`local skill`) that drops the
+keys/admin; hydrate/status/uninstall/fetch live under `environment`) that drops the
 k8s.io/* + controller-runtime deps. Both
 share `internal/cli/*`. Go (controller-runtime, k8s.io/* per `go.mod`).
 
@@ -199,8 +198,7 @@ key exchange and `KeyGrant` → `references/services/key-exchange.md`.
 User CLI = separate `ach-cli` binary (NOT in the service image), sharing `internal/cli/*`:
 login/profiles, `environment` (list, search, describe, clone, install, status, uninstall,
 fetch), `mcp` (list, search, describe, call, login), `a2a` (list, search, call),
-`launch`, `keys`, `admin`, `upgrade`, and the serverless local package manager
-`local repo|plugin|skill`. Command surface, conventions and the server contracts it
+`launch`, `keys`, `admin`, `upgrade`. Command surface, conventions and the server contracts it
 depends on → `internal/cli/AGENTS.md`.
 
 Critical paths:

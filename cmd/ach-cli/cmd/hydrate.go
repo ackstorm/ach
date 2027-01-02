@@ -1053,6 +1053,38 @@ func stateRoot(in hydrateInputs) (string, error) {
 	return os.Getwd()
 }
 
+// parseTargets is the ONE --target / ACH_TARGET parser: values split on commas
+// AND repeat, each part resolves through hydrate.ResolvePlatform (adapter ids + aliases; an unknown
+// part's error lists every registered id), deduped in order. An effectively
+// empty value is an error.
+func parseTargets(values []string) ([]string, error) {
+	seen := map[string]bool{}
+	var out []string
+	for _, v := range values {
+		for _, part := range strings.Split(v, ",") {
+			part = strings.TrimSpace(part)
+			if part == "" {
+				continue
+			}
+			id, err := hydrate.ResolvePlatform(part)
+			if err != nil {
+				return nil, err
+			}
+			if !seen[id] {
+				seen[id] = true
+				out = append(out, id)
+			}
+		}
+	}
+	if len(out) == 0 {
+		return nil, &exit.CodedError{
+			Code: exit.General,
+			Msg:  "--target is empty: provide one or more platform ids (e.g. claude-code,codex)",
+		}
+	}
+	return out, nil
+}
+
 // resolvePlatformsOrAutodetect picks the targets of one Environment's hydrate:
 // --target, else ACH_TARGET, else the targets env is already hydrated for in
 // this scope, else the one autodetected in the folder ($HOME under --global).
