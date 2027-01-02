@@ -30,15 +30,16 @@ func TestMCPLoginUsesOriginalCredential(t *testing.T) {
 	}{
 		{"granted", []string{"zoho"}, true, true, true},
 		{"device code", []string{"zoho", "--device"}, true, false, true},
-		{"device code over SSH", []string{"zoho"}, true, false, true},
+		{"device code without a display", []string{"zoho"}, true, false, true},
 		{"wrong browser account", []string{"zoho"}, false, true, false},
 		{"outside grant", []string{"unknown"}, false, false, false},
 		{"conflicting modes", []string{"zoho", "--device", "--no-browser"}, false, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			loginTestEnv(t)
-			if strings.HasSuffix(tc.name, "over SSH") {
-				t.Setenv("SSH_CONNECTION", "192.0.2.1 50000 192.0.2.2 22")
+			if strings.HasSuffix(tc.name, "without a display") {
+				t.Setenv("DISPLAY", "")
+				t.Setenv("WAYLAND_DISPLAY", "")
 			}
 			t.Setenv("XDG_CACHE_HOME", t.TempDir())
 			issuer := newLoginTestServer(t, "unused.browser.token")

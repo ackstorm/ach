@@ -60,7 +60,7 @@ the profile-name and URL prompts, on a terminal it asks how to finish:
      device grant).
   3) Cancel.
 
-Over SSH, or on Linux without a display (a container, a Coder workspace), it
+On Linux without a display (an SSH session, a container, a Coder workspace) it
 does not ask: it shows the code.
 
 Either way the profile stores a short-lived access token + refresh token;
@@ -334,13 +334,13 @@ const (
 )
 
 // resolvePreOpen decides between the loopback flow (actOpen), the device
-// grant (actPrint) and cancel. `--no-browser`, or a machine whose browser is
-// not the user's → actPrint. Otherwise, on a fully interactive
+// grant (actPrint) and cancel. `--no-browser`, or a machine that cannot open
+// a browser → actPrint. Otherwise, on a fully interactive
 // TTY (both stdin and stdout) the user is asked; on any non-interactive
 // session (pipe / CI / test) actOpen, so nothing blocks on a prompt that
 // can never be answered.
 func resolvePreOpen(noBrowser bool, stdin io.Reader, stdout io.Writer) openAction {
-	if noBrowser || !oauthlogin.BrowserIsLocal() {
+	if noBrowser || !oauthlogin.CanOpenBrowser() {
 		return actPrint
 	}
 	if !isTerminal(stdin) || !isTerminal(stdout) {

@@ -29,9 +29,9 @@ ach-cli login https://ach.example.com --profile default
 
 ## Sign in from a machine without a browser
 
-Over SSH, in a container or in a Coder workspace there is no menu: `login`
-prints the URL and the code for another device, and waits. To get the code on
-your own computer too, add `--no-browser`.
+On Linux without a display (an SSH session, a container, a Coder workspace)
+there is no menu: `login` prints the URL and the code for another device, and
+waits. To get the code on your own computer too, add `--no-browser`.
 
 ## Check who you are
 

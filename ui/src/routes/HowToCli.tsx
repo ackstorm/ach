@@ -140,7 +140,7 @@ ach-cli upgrade --version <x.y.z>  # a given release`}
           >
             <div className="flex flex-col gap-5">
               <Step
-                note="On a desktop a browser opens and the result comes back on its own. On a remote or headless machine (SSH, a container, a Coder workspace) it prints a URL and a code to enter on any other device; --no-browser does the same anywhere."
+                note="On a desktop a browser opens and the result comes back on its own. On Linux without a display (an SSH session, a container, a Coder workspace) it prints a URL and a code to enter on any other device; --no-browser does the same anywhere."
                 code={`ach-cli login ${url}
 ach-cli login ${url} --no-browser
 ach-cli whoami      # who you are, your budget and how many keys you may create

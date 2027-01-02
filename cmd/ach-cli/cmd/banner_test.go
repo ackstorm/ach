@@ -148,10 +148,9 @@ func TestRoot_BareBannerGatedAndHelp(t *testing.T) {
 }
 
 // TestResolvePreOpen_Gating asserts the non-prompt arms: --no-browser and a
-// machine whose browser the user cannot see → print, and non-TTY → auto-open
+// machine without a display → print, and non-TTY → auto-open
 // (never blocks on an unanswerable prompt).
 func TestResolvePreOpen_Gating(t *testing.T) {
-	t.Setenv("SSH_CONNECTION", "")
 	t.Setenv("DISPLAY", ":0")
 	// --no-browser overrides everything.
 	if got := resolvePreOpen(true, strings.NewReader("1\n"), &bytes.Buffer{}); got != actPrint {
@@ -162,8 +161,9 @@ func TestResolvePreOpen_Gating(t *testing.T) {
 	if got := resolvePreOpen(false, in, &bytes.Buffer{}); got != actOpen {
 		t.Errorf("non-tty → %d; want actOpen (no prompt)", got)
 	}
-	t.Setenv("SSH_CONNECTION", "192.0.2.1 50000 192.0.2.2 22")
+	t.Setenv("DISPLAY", "")
+	t.Setenv("WAYLAND_DISPLAY", "")
 	if got := resolvePreOpen(false, in, &bytes.Buffer{}); got != actPrint {
-		t.Errorf("SSH session → %d; want actPrint", got)
+		t.Errorf("no display → %d; want actPrint", got)
 	}
 }

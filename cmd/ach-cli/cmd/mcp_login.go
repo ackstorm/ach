@@ -31,8 +31,8 @@ func newMCPLoginCmd() *cobra.Command {
 		Short:   "Approve provider access for an MCP server in your browser",
 		Long: `Open the authorization URL and sign in with the account for your active
 ACH profile. A local browser returns to the CLI automatically. With --device
-it shows a code to confirm in any browser; that is the default over SSH and on
-Linux without a display (a container, a Coder workspace). With --no-browser, open
+it shows a code to confirm in any browser; that is the default on Linux without a
+display (an SSH session, a container, a Coder workspace). With --no-browser, open
 the authorization URL on your own machine and paste the final loopback
 URL into this terminal, even if the browser says it could not connect.
 The permission you give is kept for you, so ach-cli and every coding tool
@@ -59,7 +59,7 @@ Use the exact server name shown by ach-cli mcp list for your active credential.`
 			}
 			resource := strings.TrimRight(c.BaseURL, "/") + "/mcp/" + url.PathEscape(name)
 			client := oauthlogin.Client{BaseURL: c.BaseURL, LoginHint: jwtSub(c.Bearer)}
-			if device || (!noBrowser && !oauthlogin.BrowserIsLocal()) {
+			if device || (!noBrowser && !oauthlogin.CanOpenBrowser()) {
 				_, err = client.DeviceLogin(ctx, c.OAuthClientID, resource, deviceLoginPrompt(cmd.ErrOrStderr()))
 			} else {
 				prompt := mcpLoginPrompt(noBrowser, cmd.InOrStdin(), cmd.ErrOrStderr())

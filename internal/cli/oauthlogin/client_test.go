@@ -17,24 +17,20 @@ import (
 	"github.com/ackstorm/ach/internal/cli/config"
 )
 
-func TestBrowserIsLocal(t *testing.T) {
+func TestCanOpenBrowser(t *testing.T) {
 	for _, tc := range []struct {
-		name, ssh, display, wayland string
-		want                        bool
+		display, wayland string
+		want             bool
 	}{
-		{"X display", "", ":0", "", true},
-		{"Wayland display", "", "", "wayland-0", true},
-		{"no display", "", "", "", false}, // the suite runs on Linux
-		{"SSH with X forwarding", "192.0.2.1 50000 192.0.2.2 22", "localhost:10.0", "", false},
+		{":0", "", true},
+		{"", "wayland-0", true},
+		{"", "", false}, // the suite runs on Linux
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("SSH_CONNECTION", tc.ssh)
-			t.Setenv("DISPLAY", tc.display)
-			t.Setenv("WAYLAND_DISPLAY", tc.wayland)
-			if got := BrowserIsLocal(); got != tc.want {
-				t.Errorf("BrowserIsLocal() = %v, want %v", got, tc.want)
-			}
-		})
+		t.Setenv("DISPLAY", tc.display)
+		t.Setenv("WAYLAND_DISPLAY", tc.wayland)
+		if got := CanOpenBrowser(); got != tc.want {
+			t.Errorf("DISPLAY=%q WAYLAND_DISPLAY=%q: got %v, want %v", tc.display, tc.wayland, got, tc.want)
+		}
 	}
 }
 
